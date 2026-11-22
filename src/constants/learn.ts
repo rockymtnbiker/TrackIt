@@ -97,16 +97,3 @@ export const LEARN_ITEMS: LearnItem[] = [
 export function learnItem(id: string): LearnItem | undefined {
   return LEARN_ITEMS.find((item) => item.id === id);
 }
-
-export type LearnVideo = {
-  id: string;
-  title: string;
-  /** Real video URL. Null until the video is ready. */
-  url: string | null;
-};
-
-export const LEARN_VIDEOS: LearnVideo[] = [
-  { id: 'welcome', title: 'Welcome', url: null },
-  { id: 'setting-a-goal', title: 'Setting a goal', url: null },
-  { id: 'weekly-review', title: 'Your weekly review', url: null },
-];

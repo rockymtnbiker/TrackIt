@@ -63,7 +63,7 @@ function HowItWorksView({
 
   return (
     <OnboardingFrame
-      step={1}
+      step={0}
       showProgress={showProgress}
       headerRight={
         last ? null : (

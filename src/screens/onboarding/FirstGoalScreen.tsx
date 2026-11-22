@@ -51,7 +51,7 @@ export default function FirstGoalScreen({ navigation }: Props) {
 
   return (
     <OnboardingFrame
-      step={3}
+      step={2}
       footer={
         <GoalSetupChoices
           selected={setupChoice}

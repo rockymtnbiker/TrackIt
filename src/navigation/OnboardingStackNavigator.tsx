@@ -6,11 +6,9 @@ import type { CommunityStackParamList } from './CommunityStackNavigator';
 import FirstGoalScreen from '../screens/onboarding/FirstGoalScreen';
 import HowItWorksScreen from '../screens/onboarding/HowItWorksScreen';
 import NameScreen from '../screens/onboarding/NameScreen';
-import WelcomeScreen from '../screens/onboarding/WelcomeScreen';
 import type { GoalsStackParamList } from './GoalsStackNavigator';
 
 export type OnboardingStackParamList = {
-  Welcome: undefined;
   HowItWorks: undefined;
   Name: undefined;
   FirstGoal: undefined;
@@ -43,7 +41,6 @@ function OnboardingGoalSetup(
 export default function OnboardingStackNavigator() {
   return (
     <Stack.Navigator screenOptions={{ headerTitleAlign: 'center' }}>
-      <Stack.Screen name="Welcome" component={WelcomeScreen} options={{ headerShown: false }} />
       <Stack.Screen
         name="HowItWorks"
         component={HowItWorksScreen}

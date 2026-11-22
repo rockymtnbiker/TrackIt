@@ -66,7 +66,7 @@ export default function NameScreen({ navigation }: Props) {
 
   return (
     <OnboardingFrame
-      step={2}
+      step={1}
       keyboard
       footer={<OnboardingButton label={copy.next} onPress={save} disabled={!canSave} />}
     >

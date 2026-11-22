@@ -1,14 +1,8 @@
-export const ONBOARDING_STEP_COUNT = 4;
+export const ONBOARDING_STEP_COUNT = 3;
 export const DISPLAY_NAME_MIN = 1;
 export const DISPLAY_NAME_MAX = 40;
 
 export const ONBOARDING = {
-  welcome: {
-    headline: 'Set goals. Do the work. See yourself level up.',
-    next: 'Next',
-    skip: 'Skip',
-    comingSoon: 'Coming soon',
-  },
   howItWorks: {
     cards: [
       {

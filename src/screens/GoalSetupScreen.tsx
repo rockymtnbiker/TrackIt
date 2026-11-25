@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -276,6 +278,7 @@ export default function GoalSetupScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const tabBarHeight = useFloatingTabBarHeight();
   const { settings } = useSettings();
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [areaKey, setAreaKey] = useState<string | null>(null);
   const [skippedStarters, setSkippedStarters] = useState(false);
@@ -283,6 +286,17 @@ export default function GoalSetupScreen({ navigation }: Props) {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [dateOpen, setDateOpen] = useState(false);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const show = Keyboard.addListener(showEvent, () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener(hideEvent, () => setKeyboardOpen(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   const goBack = () => {
     setCreateError(null);
@@ -380,6 +394,7 @@ export default function GoalSetupScreen({ navigation }: Props) {
   return (
     <KeyboardSafe style={styles.safe}>
       <ScrollView
+        style={styles.form}
         contentContainerStyle={[
           styles.content,
           { paddingBottom: 24 + (step === 3 ? 0 : tabBarHeight) },
@@ -632,7 +647,18 @@ export default function GoalSetupScreen({ navigation }: Props) {
       </ScrollView>
 
       {step === 3 ? (
-        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) + tabBarHeight }]}>
+        <View
+          style={[
+            styles.footer,
+            {
+              paddingBottom: keyboardOpen
+                ? 12
+                : tabBarHeight > 0
+                  ? tabBarHeight
+                  : Math.max(insets.bottom, 12),
+            },
+          ]}
+        >
           {createError ? <Text style={styles.error}>{createError}</Text> : null}
           <Pressable
             onPress={() => void create()}
@@ -704,6 +730,9 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: '#f2f2f7',
+  },
+  form: {
+    flex: 1,
   },
   content: {
     padding: 16,

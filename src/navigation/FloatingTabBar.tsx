@@ -2,11 +2,11 @@ import { BlurView } from 'expo-blur';
 import { CommonActions } from '@react-navigation/native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { Dimensions, Keyboard, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
+import { Dimensions, Keyboard, Platform, Pressable, StyleSheet, useColorScheme, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors, radius, space, tap } from '../theme';
 
-/** Capsule height. Icon, label, and the Connect badge fit inside it. */
+/** Capsule height: one 44pt circle plus 10pt above and below. */
 export const FLOATING_TAB_PILL_HEIGHT = 64;
 /** Space between the capsule and the screen edges. */
 export const FLOATING_TAB_EDGE = 16;
@@ -34,21 +34,18 @@ export function useFloatingTabBarHeight(): number {
   return useContext(FloatingTabBarHeightContext);
 }
 
-type Props = Omit<BottomTabBarProps, 'insets'> & {
-  /** Fractional page index, updated while the pager scrolls. */
-  progress: SharedValue<number>;
-};
+type Props = Omit<BottomTabBarProps, 'insets'>;
 
 /**
- * iOS-style floating capsule. It sits over the pager, so the pages draw behind it.
+ * Version 2 bottom bar: one floating frosted capsule of identical 44pt circles, icons only.
+ * Only routes with a tabBarIcon get a circle. The focused one is a blue circle with a white icon.
  * Hidden while the keyboard is open so it does not ride up with the window.
  */
-export function FloatingTabBar({ state, navigation, descriptors, progress }: Props) {
+export function FloatingTabBar({ state, navigation, descriptors }: Props) {
   const insets = useSafeAreaInsets();
   const scheme = useColorScheme();
   const dark = scheme === 'dark';
   const [keyboardOpen, setKeyboardOpen] = useState(false);
-  const tabWidth = useSharedValue(0);
 
   useEffect(() => {
     const covered = (event: { endCoordinates: { screenY: number } }) =>
@@ -71,30 +68,20 @@ export function FloatingTabBar({ state, navigation, descriptors, progress }: Pro
     };
   }, []);
 
-  const highlightStyle = useAnimatedStyle(() => ({
-    width: Math.max(0, tabWidth.value - 8),
-    opacity: tabWidth.value > 0 ? 1 : 0,
-    transform: [{ translateX: progress.value * tabWidth.value + 4 }],
-  }));
-
   if (keyboardOpen) {
     return null;
   }
 
+  // Frosted glass tints, kept from version 1's capsule (translucent, not theme colors).
   const fallback = dark ? 'rgba(28,28,30,0.78)' : 'rgba(245,245,247,0.78)';
   const border = dark ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.7)';
-  const highlight = dark ? 'rgba(255,255,255,0.16)' : 'rgba(120,120,128,0.16)';
+
+  const items = state.routes.filter((route) => descriptors[route.key]?.options.tabBarIcon);
 
   return (
     <View pointerEvents="box-none" style={[styles.anchor, { bottom: insets.bottom + FLOATING_TAB_GAP }]}>
       <View style={styles.shadow}>
-        <View
-          style={[styles.pill, { borderColor: border }]}
-          onLayout={(event) => {
-            const width = event.nativeEvent.layout.width;
-            tabWidth.value = state.routes.length > 0 ? width / state.routes.length : 0;
-          }}
-        >
+        <View style={[styles.pill, { borderColor: border }]}>
           <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: fallback }]} />
           <BlurView
             pointerEvents="none"
@@ -102,28 +89,21 @@ export function FloatingTabBar({ state, navigation, descriptors, progress }: Pro
             tint={dark ? 'dark' : 'light'}
             style={StyleSheet.absoluteFill}
           />
-          <Animated.View
-            pointerEvents="none"
-            style={[styles.highlight, { backgroundColor: highlight }, highlightStyle]}
-          />
           <View style={styles.row}>
-            {state.routes.map((route, index) => {
+            {items.map((route) => {
               const { options } = descriptors[route.key];
-              const focused = state.index === index;
+              const focused = state.routes[state.index]?.key === route.key;
               const color = focused
-                ? (options.tabBarActiveTintColor ?? '#007AFF')
-                : (options.tabBarInactiveTintColor ?? '#8E8E93');
+                ? (options.tabBarActiveTintColor ?? colors.card)
+                : (options.tabBarInactiveTintColor ?? colors.text);
               const rawLabel = options.tabBarLabel;
               const label = typeof rawLabel === 'string' ? rawLabel : (options.title ?? route.name);
-              const accessibilityLabel =
-                options.tabBarAccessibilityLabel ??
-                (Platform.OS === 'ios' ? `${label}, tab, ${index + 1} of ${state.routes.length}` : label);
               return (
                 <Pressable
                   key={route.key}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: focused }}
-                  accessibilityLabel={accessibilityLabel}
+                  accessibilityLabel={options.tabBarAccessibilityLabel ?? label}
                   onPress={() => {
                     const event = navigation.emit({
                       type: 'tabPress',
@@ -141,12 +121,9 @@ export function FloatingTabBar({ state, navigation, descriptors, progress }: Pro
                   onLongPress={() => {
                     navigation.emit({ type: 'tabLongPress', target: route.key });
                   }}
-                  style={styles.tab}
+                  style={[styles.circle, focused ? styles.circleActive : null]}
                 >
-                  {options.tabBarIcon?.({ focused, color, size: 24 })}
-                  <Text style={[styles.label, { color }]} numberOfLines={1}>
-                    {label}
-                  </Text>
+                  {options.tabBarIcon?.({ focused, color, size: 22 })}
                 </Pressable>
               );
             })}
@@ -162,11 +139,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: FLOATING_TAB_EDGE,
     right: FLOATING_TAB_EDGE,
+    alignItems: 'center',
     zIndex: 20,
   },
   shadow: {
-    borderRadius: FLOATING_TAB_PILL_HEIGHT / 2,
-    shadowColor: '#000',
+    borderRadius: radius.pill,
+    shadowColor: colors.text,
     shadowOpacity: 0.18,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
@@ -174,28 +152,26 @@ const styles = StyleSheet.create({
   },
   pill: {
     height: FLOATING_TAB_PILL_HEIGHT,
-    borderRadius: FLOATING_TAB_PILL_HEIGHT / 2,
+    borderRadius: radius.pill,
     overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
-  },
-  highlight: {
-    position: 'absolute',
-    top: 4,
-    bottom: 4,
-    borderRadius: 999,
   },
   row: {
     flex: 1,
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingHorizontal: (FLOATING_TAB_PILL_HEIGHT - tap) / 2,
   },
-  tab: {
-    flex: 1,
+  circle: {
+    width: tap,
+    height: tap,
+    borderRadius: radius.pill,
+    backgroundColor: colors.fill,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
   },
-  label: {
-    fontSize: 10,
-    fontWeight: '500',
+  circleActive: {
+    backgroundColor: colors.blue,
   },
 });

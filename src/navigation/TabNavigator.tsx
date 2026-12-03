@@ -1,4 +1,4 @@
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import {
   type BottomTabBarProps,
   type BottomTabNavigationEventMap,
@@ -21,14 +21,13 @@ import {
   type NavigatorScreenParams,
 } from '@react-navigation/native';
 import { SafeAreaProviderCompat } from '@react-navigation/elements';
-import { useSharedValue } from 'react-native-reanimated';
 import { FloatingTabBar, FloatingTabBarHeightProvider } from './FloatingTabBar';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useEffect, useRef, useState } from 'react';
 import {
-  Platform,
   ScrollView,
   StyleSheet,
+  Text,
   View,
   type LayoutChangeEvent,
   type NativeScrollEvent,
@@ -48,6 +47,9 @@ import WeeklyReflectionScreen from '../screens/WeeklyReflectionScreen';
 import GoalScreen from '../screens/GoalScreen';
 import GoalSetupScreen from '../screens/GoalSetupScreen';
 import TodayScreen from '../screens/TodayScreen';
+import { CreatePlaceholderScreen, YouPlaceholderScreen } from '../screens/PlaceholderScreens';
+import { getDisplayName } from '../lib/profileApi';
+import { colors, fonts, radius } from '../theme';
 import CommunityStackNavigator from './CommunityStackNavigator';
 import GoalsStackNavigator, {
   type ChatParams,
@@ -60,9 +62,19 @@ export type RootTabParamList = {
   Goals: undefined;
   Dashboard: NavigatorScreenParams<DashboardStackParamList> | undefined;
   Community: undefined;
+  /** The + button. Placeholder until the Create sheet slice. */
+  Create: undefined;
+  /** The J circle. Placeholder until the You slice (journey 9). */
+  You: undefined;
 };
 
 export type { TodayStackParamList };
+
+/** Swipeable pages behind the bar: Home (v1 Do) and People (v1 Connect). */
+const PAGE_ROUTES: readonly string[] = ['Today', 'Community'];
+/** Full-screen routes that cover the bar. */
+const FULL_SCREEN_ROUTES: readonly string[] = ['Create', 'You'];
+// Every other route (Plan and Reflect) draws over the pages with the bar still showing.
 
 export type DashboardStackParamList = {
   DashboardMain: undefined;
@@ -88,20 +100,31 @@ function SlidingPager({ state, navigation, descriptors }: Omit<BottomTabBarProps
   const placed = useRef(false);
   const initialOffset = useRef<{ x: number; y: number } | null>(null);
   const [frame, setFrame] = useState({ width: 0, height: 0 });
-  const progress = useSharedValue(state.index);
   const focused = state.routes[state.index];
   const nestedIndex =
     focused?.state && typeof focused.state.index === 'number' ? focused.state.index : 0;
 
+  const pages = state.routes.filter((route) => PAGE_ROUTES.includes(route.name));
+  const covers = state.routes.filter((route) => !PAGE_ROUTES.includes(route.name));
+  const focusedPage = pages.findIndex((route) => route.key === focused?.key);
+  const onPage = focusedPage >= 0;
+  // While a covering route is open, the pager stays on the last page shown.
+  const lastPage = useRef(Math.max(0, focusedPage));
+  if (onPage) {
+    lastPage.current = focusedPage;
+  }
+  const pageIndex = onPage ? focusedPage : lastPage.current;
+  const showBar = !FULL_SCREEN_ROUTES.includes(focused?.name ?? '');
+
   if (initialOffset.current == null && frame.width > 0) {
-    initialOffset.current = { x: state.index * frame.width, y: 0 };
+    initialOffset.current = { x: pageIndex * frame.width, y: 0 };
   }
 
   useEffect(() => {
     if (frame.width <= 0) {
       return;
     }
-    const target = state.index * frame.width;
+    const target = pageIndex * frame.width;
     if (!placed.current) {
       placed.current = true;
       offsetX.current = target;
@@ -115,7 +138,7 @@ function SlidingPager({ state, navigation, descriptors }: Omit<BottomTabBarProps
     }
     offsetX.current = target;
     scrollRef.current?.scrollTo({ x: target, y: 0, animated: !widthChanged });
-  }, [frame.width, state.index]);
+  }, [frame.width, pageIndex]);
 
   const onPagerLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
@@ -130,12 +153,9 @@ function SlidingPager({ state, navigation, descriptors }: Omit<BottomTabBarProps
     }
     const x = event.nativeEvent.contentOffset.x;
     offsetX.current = x;
-    const next = Math.max(
-      0,
-      Math.min(state.routes.length - 1, Math.round(x / frame.width)),
-    );
-    const route = state.routes[next];
-    if (!route || next === state.index) {
+    const next = Math.max(0, Math.min(pages.length - 1, Math.round(x / frame.width)));
+    const route = pages[next];
+    if (!route || route.key === focused?.key) {
       return;
     }
     navigation.dispatch({
@@ -159,21 +179,14 @@ function SlidingPager({ state, navigation, descriptors }: Omit<BottomTabBarProps
             nestedScrollEnabled
             keyboardShouldPersistTaps="handled"
             showsHorizontalScrollIndicator={false}
-            scrollEnabled={nestedIndex === 0}
+            scrollEnabled={onPage && nestedIndex === 0}
             contentInsetAdjustmentBehavior="never"
             contentOffset={initialOffset.current ?? undefined}
-            scrollEventThrottle={16}
-            onScroll={(event) => {
-              if (frame.width <= 0) {
-                return;
-              }
-              progress.value = event.nativeEvent.contentOffset.x / frame.width;
-            }}
             onMomentumScrollEnd={onSettle}
             removeClippedSubviews={false}
             style={styles.pager}
           >
-            {state.routes.map((route) => (
+            {pages.map((route) => (
               <View
                 key={route.key}
                 collapsable={false}
@@ -185,12 +198,22 @@ function SlidingPager({ state, navigation, descriptors }: Omit<BottomTabBarProps
           </ScrollView>
         ) : null}
       </View>
-      <FloatingTabBar
-        state={state}
-        navigation={navigation}
-        descriptors={descriptors}
-        progress={progress}
-      />
+      {covers.map((route) => {
+        const shown = route.key === focused?.key;
+        return (
+          <View
+            key={route.key}
+            collapsable={false}
+            pointerEvents={shown ? 'auto' : 'none'}
+            style={[StyleSheet.absoluteFill, { display: shown ? 'flex' : 'none' }]}
+          >
+            {descriptors[route.key].render()}
+          </View>
+        );
+      })}
+      {showBar ? (
+        <FloatingTabBar state={state} navigation={navigation} descriptors={descriptors} />
+      ) : null}
     </View>
     </FloatingTabBarHeightProvider>
     </SafeAreaProviderCompat>
@@ -385,83 +408,93 @@ function ConnectDot() {
   );
 }
 
+/** First letter of the person's name for the J circle, until icon letters exist (slice A3). */
+function useProfileLetter(): string {
+  const [letter, setLetter] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    getDisplayName()
+      .then((name) => {
+        if (!cancelled) {
+          setLetter(name.trim().charAt(0).toUpperCase());
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return letter;
+}
+
 function TabScreens() {
   const { hasAttention } = useCommunity();
+  const letter = useProfileLetter();
 
   return (
     <Tab.Navigator
       initialRouteName="Today"
+      backBehavior="history"
       detachInactiveScreens={false}
       screenOptions={{
         headerShown: false,
         lazy: false,
         animation: 'none',
-        tabBarActiveTintColor: Platform.OS === 'ios' ? '#007AFF' : '#007aff',
-        tabBarInactiveTintColor: Platform.OS === 'ios' ? '#8E8E93' : '#737373',
+        tabBarActiveTintColor: colors.card,
+        tabBarInactiveTintColor: colors.text,
       }}
     >
-      <Tab.Screen
-        name="Goals"
-        component={GoalsStackNavigator}
-        options={{
-          tabBarLabel: 'Plan',
-          tabBarIcon: ({ focused, color }) => (
-            <MaterialCommunityIcons
-              name={focused ? 'clipboard-edit' : 'clipboard-edit-outline'}
-              size={24}
-              color={color}
-              style={styles.tabIcon}
-            />
-          ),
-        }}
-      />
+      {/* TEMP: remove when replaced. Version 1 Plan; no bar button, opened from the You placeholder. */}
+      <Tab.Screen name="Goals" component={GoalsStackNavigator} options={{ tabBarLabel: 'Plan' }} />
       <Tab.Screen
         name="Today"
         component={TodayStackNavigator}
         options={{
-          tabBarLabel: 'Do',
-          tabBarIcon: ({ focused, color }) => (
-            <Ionicons
-              name={focused ? 'calendar' : 'calendar-outline'}
-              size={24}
-              color={color}
-              style={styles.tabIcon}
-            />
+          tabBarLabel: 'Home',
+          tabBarIcon: ({ focused, color, size }) => (
+            <Ionicons name={focused ? 'home' : 'home-outline'} size={size} color={color} />
           ),
         }}
       />
+      {/* TEMP: remove when replaced. Version 1 Reflect; no bar button, opened from the You placeholder. */}
       <Tab.Screen
         name="Dashboard"
         component={DashboardStackNavigator}
-        options={{
-          tabBarLabel: 'Reflect',
-          tabBarIcon: ({ focused, color }) => (
-            <Ionicons
-              name={focused ? 'stats-chart' : 'stats-chart-outline'}
-              size={24}
-              color={color}
-              style={styles.tabIcon}
-            />
-          ),
-        }}
+        options={{ tabBarLabel: 'Reflect' }}
       />
       <Tab.Screen
         name="Community"
         component={CommunityStackNavigator}
         options={{
-          tabBarLabel: 'Connect',
-          tabBarAccessibilityLabel: hasAttention ? 'Connect, new activity' : 'Connect',
-          tabBarIcon: ({ focused, color }) => (
-            <View style={styles.connectIcon} collapsable={false}>
-              <MaterialCommunityIcons
-                name={focused ? 'handshake' : 'handshake-outline'}
-                size={24}
-                color={color}
-                style={styles.tabIcon}
-              />
+          tabBarLabel: 'People',
+          tabBarAccessibilityLabel: hasAttention ? 'People, new activity' : 'People',
+          tabBarIcon: ({ focused, color, size }) => (
+            <View style={styles.peopleIcon} collapsable={false}>
+              <Ionicons name={focused ? 'people' : 'people-outline'} size={size} color={color} />
               {hasAttention ? <ConnectDot /> : null}
             </View>
           ),
+        }}
+      />
+      <Tab.Screen
+        name="Create"
+        component={CreatePlaceholderScreen}
+        options={{
+          tabBarLabel: 'Create a goal',
+          tabBarIcon: ({ color, size }) => <Ionicons name="add" size={size + 4} color={color} />,
+        }}
+      />
+      <Tab.Screen
+        name="You"
+        component={YouPlaceholderScreen}
+        options={{
+          tabBarLabel: 'You',
+          tabBarIcon: ({ color, size }) =>
+            letter ? (
+              <Text style={[styles.letter, { color }]}>{letter}</Text>
+            ) : (
+              <Ionicons name="person-outline" size={size} color={color} />
+            ),
         }}
       />
     </Tab.Navigator>
@@ -483,28 +516,29 @@ const styles = StyleSheet.create({
   pager: {
     flex: 1,
   },
-  tabIcon: {
-    marginTop: 2,
-  },
-  connectIcon: {
+  peopleIcon: {
     overflow: 'visible',
   },
+  // Puts the dot on the top-right edge of the 44pt circle around a 22pt icon.
   dotRing: {
     position: 'absolute',
-    // 24pt icon, 2pt top margin. About a third of the 10pt dot covers its top-right corner.
-    top: -7,
-    right: -9,
+    top: -12,
+    right: -12,
     width: 14,
     height: 14,
-    borderRadius: 7,
-    backgroundColor: '#fff',
+    borderRadius: radius.pill,
+    backgroundColor: colors.card,
     alignItems: 'center',
     justifyContent: 'center',
   },
   dot: {
     width: 10,
     height: 10,
-    borderRadius: 5,
-    backgroundColor: '#007AFF',
+    borderRadius: radius.pill,
+    backgroundColor: colors.blue,
+  },
+  letter: {
+    fontFamily: fonts.body.semibold,
+    fontSize: 18,
   },
 });

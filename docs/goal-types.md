@@ -42,6 +42,9 @@ One thing with a finish line, marked done or set by percent (version 1's Once + 
 ## Maya nudge to talk about later
 Rich wants to steer people to break a monthly goal into something smaller (for example a weekly step). Maya could offer it, probably at creation and in reflection. Not designed.
 
+## Storage note
+Dec 3: daily goals are still saved as weekly with 7 days and amount x 7. Moving to repeat_period = 'day' needs the read mappers (goalTreeApi, communityApi) and group connect updated; do that as a separate slice.
+
 ## Not drawn yet / open
 - Where he changes the plan for the week after creating the goal (Details, or in Reflect when planning next week).
 - Units: free text only, or common units too (pages, minutes, miles, dollars).

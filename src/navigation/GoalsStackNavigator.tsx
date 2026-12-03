@@ -55,6 +55,8 @@ export type GoalsStackParamList = {
 export type TodayStackParamList = {
   TodayMain: { focusToday?: number; freshGoalId?: string } | undefined;
   GoalSetup: undefined;
+  /** Version 2 Create sheet, opened by the bottom bar's +. */
+  CreateGoal: undefined;
   Maya: undefined;
   Goal: GoalRouteParams;
   Chat: ChatParams;

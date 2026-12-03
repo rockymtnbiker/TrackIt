@@ -46,6 +46,8 @@ import { HowItWorksReplayScreen } from '../screens/onboarding/HowItWorksScreen';
 import WeeklyReflectionScreen from '../screens/WeeklyReflectionScreen';
 import GoalScreen from '../screens/GoalScreen';
 import GoalSetupScreen from '../screens/GoalSetupScreen';
+import CreateGoalScreen from '../screens/CreateGoalScreen';
+import { GoalAddedToast } from '../components/GoalAddedToast';
 import TodayScreen from '../screens/TodayScreen';
 import { CreatePlaceholderScreen, YouPlaceholderScreen } from '../screens/PlaceholderScreens';
 import { getDisplayName } from '../lib/profileApi';
@@ -62,7 +64,7 @@ export type RootTabParamList = {
   Goals: undefined;
   Dashboard: NavigatorScreenParams<DashboardStackParamList> | undefined;
   Community: undefined;
-  /** The + button. Placeholder until the Create sheet slice. */
+  /** The + button. Its press opens the Create sheet (Today > CreateGoal); this screen is not shown. */
   Create: undefined;
   /** The J circle. Placeholder until the You slice (journey 9). */
   You: undefined;
@@ -212,6 +214,11 @@ function SlidingPager({ state, navigation, descriptors }: Omit<BottomTabBarProps
         );
       })}
       {showBar ? (
+        <GoalAddedToast
+          onView={(goalId) => navigation.navigate('Today', { screen: 'Goal', params: { goalId } })}
+        />
+      ) : null}
+      {showBar ? (
         <FloatingTabBar state={state} navigation={navigation} descriptors={descriptors} />
       ) : null}
     </View>
@@ -284,6 +291,11 @@ function TodayStackNavigator() {
         name="GoalSetup"
         component={GoalSetupScreen}
         options={{ title: 'Step 1 of 3', headerTitleAlign: 'center' }}
+      />
+      <TodayStack.Screen
+        name="CreateGoal"
+        component={CreateGoalScreen}
+        options={{ presentation: 'modal', headerShown: false }}
       />
       <TodayStack.Screen
         name="Maya"
@@ -479,6 +491,13 @@ function TabScreens() {
       <Tab.Screen
         name="Create"
         component={CreatePlaceholderScreen}
+        listeners={({ navigation }) => ({
+          // The + opens the Create sheet over Home instead of switching to this tab.
+          tabPress: (e) => {
+            e.preventDefault();
+            navigation.navigate('Today', { screen: 'CreateGoal' });
+          },
+        })}
         options={{
           tabBarLabel: 'Create a goal',
           tabBarIcon: ({ color, size }) => <Ionicons name="add" size={size + 4} color={color} />,

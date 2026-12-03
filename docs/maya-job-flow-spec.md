@@ -35,8 +35,11 @@ Put ALL Maya text for this flow in one file, `src/constants/maya/jobFlow.ts` (ty
 ### 2B. Job flow, in this order
 
 5. Why: "Finish this sentence: I want to get a job so that I can…"
-   Example chips: pay for tuition and other expenses · do work I actually care about · ✏️ In my own words
-   [Tapping an example puts it in the text box to edit; it does not submit. Save goals.why as the full sentence "I want to get a job so that I can ___."]
+   Options (shown directly under Maya's bubble, in this order): pay for tuition and other expenses · do work I actually care about · ✏️ In my own words
+   [Layout: the three options come first. No text box is visible until one is tapped.
+   - ✏️ In my own words → open an empty text box BELOW the options, focused, with the keyboard up.
+   - Either example → open the same text box below the options, prefilled with that example, so the user can edit it. Tapping an example does not submit.
+   - User submits from the text box. Save goals.why as the full sentence "I want to get a job so that I can ___."]
 
 6. "On a scale of 1–10, how important is this to you right now?"
    [7+ continue. 6 or lower → "Fair. What would make it an 8? Or is something else actually more important right now?" with options "Keep going" (continue) and "Something else is more important" (back to step 4).]
@@ -211,11 +214,11 @@ Options: Lots of encouragement · Occasional · Self-motivated
 [If maya_level is 'self', the sentence after "Your goal is set." becomes: "I won't bug you, but I'm always here in Connect if you need me."]
 
 "If you'd like more help along the way, an Achievement Coach is a real person who works with you one-on-one. They can help you break down your next steps, work through anything that gets in the way, and keep your momentum going. Want to talk with one?"
-Options: Talk with an Achievement Coach · Let's write another goal · I'm good for now
-- Coach → open the existing Talk to someone request sheet over the chat. On send: close it; Maya says "Got it. A coach will reach out soon." On close without sending: back to the same three choices.
+Options: Talk with an Achievement Coach · Let's write another goal · Close chat
+- Coach → open the existing Talk to someone request sheet over the chat. On send: close it; Maya says "Got it. A coach will reach out soon." On close without sending: back to the same choices.
 - Another goal → stay in the chat, go back to step 4 (don't re-ask age or temperature).
-- I'm good for now → "Sounds good. You can reach an Achievement Coach anytime from Connect."
-- A "Close chat" button in the chat ends it and opens the new goal's Goal page.
+- Close chat → end the chat and open the new goal's Goal page.
+[No "I'm good for now" option; it duplicated Close chat.]
 
 ### 2C. What gets saved
 - Top-level goal: title "Get a job", why (step 5), target_end_date (step 8), category = the existing job/career area key, status active, actual_start_date today, unit null.
@@ -225,6 +228,16 @@ Options: Talk with an Achievement Coach · Let's write another goal · I'm good 
   3. Under the starting branch: the steps he kept (one-time), plus "Put my job search time on my calendar" if added in (c).
   4. "Apply to 5 jobs a week" — whenever kept, save it as a REPEATING weekly step under "Apply and interview": unit 'applications' (custom unit), target_amount 5, planned_days []. Never as a one-time step.
 - Keep the existing Maya cancel behavior (save and finish on my own / discard / keep going).
+
+### 2D. Chat scrolling when Maya says a lot (applies to ALL Maya chats)
+Problem: when Maya posts several bubbles in a row, auto-scroll to the bottom pushes her first bubble off the top, and the user has to scroll back up.
+- Anchor to the start of her turn: after the user answers, scroll so the TOP of Maya's first new bubble sits just below the header. Don't scroll to the bottom.
+- Then stop auto-scrolling for that turn. The rest of her bubbles and the options can extend below the fold; the user scrolls down at their own pace.
+- If her turn fits on screen, behave as today.
+- While there's content below the visible area, show a small round "↓" button above the input/options area. Tap = smooth-scroll to the bottom. Hide it once the user is within ~40px of the bottom.
+- If the user has scrolled up on purpose, never yank them; show the "↓" button instead.
+- No "tap to continue" pauses. Keep the existing typing delay between bubbles.
+[Measure bubble positions with onLayout. If the chat list is inverted, account for that. If the existing scroll logic makes this hard, STOP and describe it instead of rewriting the chat screen.]
 
 ---
 

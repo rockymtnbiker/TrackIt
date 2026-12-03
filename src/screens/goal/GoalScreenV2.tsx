@@ -1,0 +1,961 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useCallback, useLayoutEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { ShareWithSection } from '../../components/GroupGoalShare';
+import { KeyboardSafe } from '../../components/KeyboardSafe';
+import ProgressSheet from '../../components/ProgressSheet';
+import { showActionSheet } from '../../components/showActionSheet';
+import { useAuth } from '../../context/AuthContext';
+import { useSettings } from '../../context/SettingsContext';
+import { getMyConnections, getSharesForGoal } from '../../lib/communityApi';
+import { formatAmount } from '../../lib/goalShape';
+import { buildChildrenMap, dayTotal, latestDayEntry, yesNoLogAction } from '../../lib/goalTree';
+import {
+  deleteEntry,
+  deleteEntryById,
+  deleteGoal,
+  getAllGoals,
+  getEntries,
+  insertEntry,
+  saveGoalProgress,
+  setGoalStatus,
+} from '../../lib/goalTreeApi';
+import { todayLocal } from '../../lib/localDate';
+import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
+import type { GoalsStackParamList } from '../../navigation/GoalsStackNavigator';
+import { colors, radius, space, tap, text } from '../../theme';
+import type { Goal, GoalEntry, GoalStatus } from '../../types/goal';
+import GoalScreen from '../GoalScreen';
+import { GoalDetailsTab } from './GoalDetailsTab';
+import { summaryFor, type RingModel } from './goalSummary';
+
+type Props = NativeStackScreenProps<GoalsStackParamList, 'Goal'>;
+
+type TabKey = 'summary' | 'progress' | 'steps' | 'details';
+
+const TABS: { key: TabKey; label: string }[] = [
+  { key: 'summary', label: 'Summary' },
+  { key: 'progress', label: 'Progress' },
+  { key: 'steps', label: 'Steps' },
+  { key: 'details', label: 'Details' },
+];
+
+const LOG_BUTTON_HEIGHT = 56;
+
+/**
+ * The Goal route. Version 2's goal screen (slice 8a) is for the person's own top-level goals;
+ * reflect mode, a partner's shared goal, coming back to a reflection, and steps stay on the
+ * version 1 screen for now.
+ */
+export default function GoalRoute(props: Props) {
+  const { readOnly, reflect, fromReflection } = props.route.params;
+  if (readOnly || reflect || fromReflection) {
+    return <GoalScreen {...props} />;
+  }
+  return <GoalShell {...props} />;
+}
+
+function subtreeIds(rootId: string, nodes: Goal[]): string[] {
+  const children = buildChildrenMap(nodes);
+  const ids: string[] = [];
+  const stack = [rootId];
+  while (stack.length > 0) {
+    const id = stack.pop();
+    if (id == null || ids.includes(id)) {
+      continue;
+    }
+    ids.push(id);
+    for (const child of children.get(id) ?? []) {
+      stack.push(child.id);
+    }
+  }
+  return ids;
+}
+
+/** "Sam sees this goal", "Sam and Alex see this goal", "Sam and 2 others see this goal". */
+function seesLine(names: string[]): string {
+  if (names.length === 1) {
+    return `${names[0]} sees this goal`;
+  }
+  if (names.length === 2) {
+    return `${names[0]} and ${names[1]} see this goal`;
+  }
+  return `${names[0]} and ${names.length - 1} others see this goal`;
+}
+
+function GoalShell({ navigation, route }: Props) {
+  const { goalId } = route.params;
+  const { user } = useAuth();
+  const { settings } = useSettings();
+  const weekStartsOn = settings.weekStart;
+  const insets = useSafeAreaInsets();
+  const tabBarHeight = useFloatingTabBarHeight();
+  const today = todayLocal();
+
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [node, setNode] = useState<Goal | null>(null);
+  const [nodes, setNodes] = useState<Goal[]>([]);
+  const [entries, setEntries] = useState<GoalEntry[]>([]);
+  const [sharedNames, setSharedNames] = useState<string[]>([]);
+  const [tab, setTab] = useState<TabKey>(route.params.editReminder ? 'details' : 'summary');
+  const [busy, setBusy] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
+  const [logAmount, setLogAmount] = useState('');
+  const [logError, setLogError] = useState<string | null>(null);
+  const [estimateOpen, setEstimateOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!user?.id) {
+      return;
+    }
+    setLoadError(null);
+    try {
+      const all = await getAllGoals(user.id);
+      const found = all.find((item) => item.id === goalId) ?? null;
+      const ids = found ? subtreeIds(found.id, all) : [];
+      const nextEntries = ids.length > 0 ? await getEntries(ids, undefined, undefined, user.id) : [];
+      setNodes(all);
+      setNode(found);
+      setEntries(nextEntries);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Failed to load goal.');
+    } finally {
+      setLoading(false);
+    }
+  }, [goalId, user?.id]);
+
+  const loadSharing = useCallback(async () => {
+    try {
+      const [shares, connections] = await Promise.all([
+        getSharesForGoal(goalId),
+        getMyConnections(),
+      ]);
+      const names = new Map(
+        connections
+          .filter((connection) => connection.partnerId != null)
+          .map((connection) => [
+            connection.partnerId as string,
+            connection.displayName?.trim() || connection.email?.trim() || 'A partner',
+          ]),
+      );
+      setSharedNames(
+        shares
+          .map((share) => names.get(share.viewerId))
+          .filter((name): name is string => Boolean(name))
+          .sort((a, b) => a.localeCompare(b)),
+      );
+    } catch {
+      setSharedNames([]);
+    }
+  }, [goalId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+      void loadSharing();
+    }, [load, loadSharing]),
+  );
+
+  // Steps keep the version 1 screen (with its own header) until slice 8b.
+  const isStep = node != null && node.parentId != null;
+
+  useLayoutEffect(() => {
+    navigation.setOptions({ headerShown: isStep, title: '' });
+  }, [navigation, isStep]);
+
+  if (isStep) {
+    return <GoalScreen navigation={navigation} route={route} />;
+  }
+
+  const switchTab = (next: TabKey) => {
+    setTab(next);
+    if (next === 'summary' || next === 'details') {
+      void load();
+    }
+  };
+
+  const run = async (work: () => Promise<unknown>, failTitle: string) => {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await work();
+      await load();
+    } catch (error) {
+      Alert.alert(failTitle, error instanceof Error ? error.message : 'Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const changeStatus = (goal: Goal) => {
+    showActionSheet(
+      'Status',
+      ['Active', 'Achieved'],
+      (index) => {
+        const next: GoalStatus = index === 1 ? 'done' : 'active';
+        if (next === goal.status) {
+          return;
+        }
+        void run(
+          () => setGoalStatus(goal.id, next, next === 'done' ? today : undefined),
+          'Could not change the status',
+        );
+      },
+      [],
+    );
+  };
+
+  const confirmDelete = (goal: Goal) => {
+    Alert.alert("Delete this goal?", "This can't be undone.", [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        onPress: () => {
+          void deleteGoal(goal.id)
+            .then(() => navigation.goBack())
+            .catch((error) => {
+              Alert.alert(
+                'Could not delete the goal',
+                error instanceof Error ? error.message : 'Please try again.',
+              );
+            });
+        },
+      },
+    ]);
+  };
+
+  const openMore = (goal: Goal) => {
+    showActionSheet(
+      goal.title || 'Goal',
+      ['Change status', 'Close goal (coming soon)', 'Delete goal'],
+      (index) => {
+        if (index === 0) {
+          changeStatus(goal);
+        } else if (index === 1) {
+          Alert.alert('Coming soon', 'Closing a goal, with a reason, comes in a later update.');
+        } else if (index === 2) {
+          confirmDelete(goal);
+        }
+      },
+      [],
+    );
+  };
+
+  const header = (
+    <View style={[styles.topBar, { paddingTop: insets.top + space.sm }]}>
+      <Pressable
+        onPress={() => navigation.goBack()}
+        accessibilityRole="button"
+        accessibilityLabel="Back"
+        style={({ pressed }) => [styles.circle, pressed && styles.pressed]}
+      >
+        <Ionicons name="chevron-back" size={22} color={colors.text} />
+      </Pressable>
+      {node ? (
+        <Pressable
+          onPress={() => openMore(node)}
+          accessibilityRole="button"
+          accessibilityLabel="More"
+          style={({ pressed }) => [styles.circle, pressed && styles.pressed]}
+        >
+          <Ionicons name="ellipsis-horizontal" size={22} color={colors.text} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+
+  if (!node) {
+    return (
+      <View style={styles.screen}>
+        {header}
+        <View style={styles.center}>
+          {loading ? (
+            <ActivityIndicator color={colors.blue} />
+          ) : (
+            <Text style={styles.missing}>{loadError ?? 'This goal is no longer available.'}</Text>
+          )}
+        </View>
+      </View>
+    );
+  }
+
+  const summary = summaryFor(node, nodes, entries, today, weekStartsOn);
+
+  const logTap = () => {
+    const action = yesNoLogAction(node, entries, today);
+    const undoLast = () => {
+      const latest = latestDayEntry(entries, node.id, today);
+      if (latest) {
+        void run(() => deleteEntryById(latest.id), 'Could not undo');
+      }
+    };
+    const clearToday = () => void run(() => deleteEntry(node.id, today), 'Could not undo');
+    const logOne = () => void run(() => insertEntry(node.id, today, null), 'Could not log');
+    if (action === 'insert') {
+      logOne();
+    } else if (action === 'remove-day') {
+      clearToday();
+    } else if (action === 'full-sheet') {
+      showActionSheet('Today', ['Undo one', 'Clear today'], (index) => {
+        if (index === 0) {
+          undoLast();
+        } else {
+          clearToday();
+        }
+      }, []);
+    } else {
+      showActionSheet('Today', ['Log another', 'Undo last'], (index) => {
+        if (index === 0) {
+          logOne();
+        } else {
+          undoLast();
+        }
+      }, []);
+    }
+  };
+
+  const logProgress = () => {
+    if (summary.log === 'tap') {
+      logTap();
+    } else if (summary.log === 'amount') {
+      setLogAmount('');
+      setLogError(null);
+      setLogOpen(true);
+    } else {
+      setEstimateOpen(true);
+    }
+  };
+
+  const saveLog = () => {
+    const amount = Number(logAmount.trim());
+    if (!logAmount.trim() || !Number.isFinite(amount) || amount <= 0) {
+      setLogError('Enter a number greater than zero.');
+      return;
+    }
+    setLogOpen(false);
+    void run(() => insertEntry(node.id, today, amount), 'Could not log');
+  };
+
+  const loggedToday = dayTotal(entries, node.id, today);
+  const why = node.why?.trim();
+
+  return (
+    <View style={styles.screen}>
+      {header}
+      <View style={styles.titleBlock}>
+        <Text style={styles.title} accessibilityRole="header">
+          {node.title || 'Untitled'}
+        </Text>
+        {why ? <Text style={styles.why}>{why}</Text> : null}
+      </View>
+      <View style={styles.tabs} accessibilityRole="tablist">
+        {TABS.map((item) => {
+          const selected = tab === item.key;
+          return (
+            <Pressable
+              key={item.key}
+              onPress={() => switchTab(item.key)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              style={[styles.tab, selected && styles.tabSelected]}
+            >
+              <Text style={[styles.tabText, selected && styles.tabTextSelected]}>{item.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {tab === 'summary' ? (
+        <>
+          <ScrollView
+            style={styles.flex}
+            contentContainerStyle={[
+              styles.summaryContent,
+              { paddingBottom: tabBarHeight + LOG_BUTTON_HEIGHT + space.xl },
+            ]}
+          >
+            <View style={styles.ringCard}>
+              <BigRing ring={summary.ring} />
+            </View>
+            <View style={styles.tiles}>
+              {summary.tiles.map((tile) => (
+                <View key={tile.label} style={styles.tile}>
+                  <Text style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit>
+                    {tile.value}
+                  </Text>
+                  <Text style={styles.tileLabel} numberOfLines={2}>
+                    {tile.label}
+                  </Text>
+                </View>
+              ))}
+            </View>
+            {sharedNames.length > 0 ? (
+              <View style={styles.partnerRow}>
+                <Ionicons name="people-outline" size={20} color={colors.blueText} />
+                <Text style={styles.partnerText} numberOfLines={2}>
+                  {seesLine(sharedNames)}
+                </Text>
+                <Pressable
+                  onPress={() => setShareOpen(true)}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
+                >
+                  <Text style={styles.link}>Manage</Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </ScrollView>
+          <Pressable
+            onPress={logProgress}
+            disabled={busy}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.logButton,
+              { bottom: tabBarHeight + space.sm },
+              pressed && styles.pressed,
+            ]}
+          >
+            {busy ? (
+              <ActivityIndicator color={colors.card} />
+            ) : (
+              <Text style={styles.logText}>Log progress</Text>
+            )}
+          </Pressable>
+        </>
+      ) : null}
+
+      {tab === 'progress' || tab === 'steps' ? (
+        // TEMP until slice 8b: the version 1 Progress and Steps sections.
+        <View style={styles.flex}>
+          <GoalScreen navigation={navigation} route={route} section={tab} />
+        </View>
+      ) : null}
+
+      {tab === 'details' ? (
+        <GoalDetailsTab
+          goal={node}
+          sharedNames={sharedNames}
+          bottomInset={tabBarHeight}
+          onChangeStatus={() => changeStatus(node)}
+          onChangeSharing={() => setShareOpen(true)}
+          onSaved={() => void load()}
+        />
+      ) : null}
+
+      <Modal
+        visible={logOpen}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setLogOpen(false)}
+      >
+        <KeyboardSafe style={styles.flex} keyboardVerticalOffset={0}>
+          <View style={styles.modalCenter}>
+            <Pressable
+              style={styles.backdrop}
+              onPress={() => setLogOpen(false)}
+              accessibilityLabel="Close"
+            />
+            <View style={styles.logCard}>
+              <Text style={styles.logTitle}>Log progress</Text>
+              <Text style={styles.logGoal} numberOfLines={2}>
+                {node.title || 'Untitled'}
+              </Text>
+              <Text style={styles.logToday}>
+                Today: {formatAmount(loggedToday)} {node.unit ?? ''}
+              </Text>
+              <View style={styles.logInputRow}>
+                <TextInput
+                  value={logAmount}
+                  onChangeText={(value) => {
+                    setLogAmount(value.replace(/[^0-9.]/g, ''));
+                    setLogError(null);
+                  }}
+                  placeholder="0"
+                  placeholderTextColor={colors.muted}
+                  keyboardType="decimal-pad"
+                  style={styles.logInput}
+                  autoFocus
+                  accessibilityLabel="Amount"
+                />
+                <Text style={styles.logUnit}>{node.unit ?? ''}</Text>
+              </View>
+              {logError ? <Text style={styles.logError}>{logError}</Text> : null}
+              <Pressable
+                onPress={saveLog}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.logDone, pressed && styles.pressed]}
+              >
+                <Text style={styles.logText}>Done</Text>
+              </Pressable>
+              <View style={styles.logLinks}>
+                {loggedToday > 0 ? (
+                  <Pressable
+                    onPress={() => {
+                      setLogOpen(false);
+                      const latest = latestDayEntry(entries, node.id, today);
+                      if (latest) {
+                        void run(() => deleteEntryById(latest.id), 'Could not undo');
+                      }
+                    }}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.link}>Undo last</Text>
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  onPress={() => setLogOpen(false)}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
+                >
+                  <Text style={styles.link}>Cancel</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </KeyboardSafe>
+      </Modal>
+
+      <ProgressSheet
+        visible={estimateOpen}
+        title={node.title}
+        initialPct={node.progressPct ?? 0}
+        showClearEstimate={false}
+        onSave={(pct) => {
+          setEstimateOpen(false);
+          void run(() => saveGoalProgress(node.id, pct), 'Could not save');
+        }}
+        onMarkDone={() => {
+          setEstimateOpen(false);
+          void run(() => setGoalStatus(node.id, 'done', today), 'Could not save');
+        }}
+        onCancel={() => setEstimateOpen(false)}
+      />
+
+      <Modal
+        visible={shareOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => {
+          setShareOpen(false);
+          void loadSharing();
+        }}
+      >
+        <View style={styles.shareSheet}>
+          <View style={styles.shareHeader}>
+            <Text style={styles.shareTitle}>Who can see this goal</Text>
+            <Pressable
+              onPress={() => {
+                setShareOpen(false);
+                void loadSharing();
+              }}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.link}>Done</Text>
+            </Pressable>
+          </View>
+          <ScrollView contentContainerStyle={styles.shareContent}>
+            <ShareWithSection
+              goalId={node.id}
+              partnersOnly
+              emptyText="No partners yet. Invite one from People."
+            />
+          </ScrollView>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const RING_SIZE = 168;
+const RING_STROKE = 14;
+const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
+const RING_CENTER = RING_SIZE / 2;
+const SEGMENT_GAP_DEGREES = 8;
+
+function polar(angle: number): { x: number; y: number } {
+  const radians = ((angle - 90) * Math.PI) / 180;
+  return {
+    x: RING_CENTER + RING_RADIUS * Math.cos(radians),
+    y: RING_CENTER + RING_RADIUS * Math.sin(radians),
+  };
+}
+
+function arcPath(startAngle: number, endAngle: number): string {
+  const start = polar(startAngle);
+  const end = polar(endAngle);
+  const large = endAngle - startAngle > 180 ? 1 : 0;
+  return `M ${start.x} ${start.y} A ${RING_RADIUS} ${RING_RADIUS} 0 ${large} 1 ${end.x} ${end.y}`;
+}
+
+/** The Summary tab's big ring: slices for a small count, otherwise a smooth arc. */
+function BigRing({ ring }: { ring: RingModel }) {
+  if (ring.complete) {
+    return (
+      <View style={styles.ringWrap} accessibilityLabel={`${ring.value}, ${ring.caption}`}>
+        <View style={styles.checkCircle}>
+          <Ionicons name="checkmark" size={72} color={colors.card} />
+        </View>
+        <Text style={styles.ringCaptionBelow}>
+          {ring.value} {ring.caption}
+        </Text>
+      </View>
+    );
+  }
+  const slices = ring.segments;
+  const span = slices > 0 ? 360 / slices : 0;
+  return (
+    <View style={styles.ringWrap} accessibilityLabel={`${ring.value} ${ring.caption}`}>
+      <View style={styles.ringBox}>
+        <Svg width={RING_SIZE} height={RING_SIZE}>
+          {slices > 0 ? (
+            Array.from({ length: slices }, (_, index) => (
+              <Path
+                key={index}
+                d={arcPath(
+                  index * span + SEGMENT_GAP_DEGREES / 2,
+                  (index + 1) * span - SEGMENT_GAP_DEGREES / 2,
+                )}
+                stroke={index < ring.filledSegments ? colors.green : colors.fill}
+                strokeWidth={RING_STROKE}
+                strokeLinecap="round"
+                fill="none"
+              />
+            ))
+          ) : (
+            <>
+              <Circle
+                cx={RING_CENTER}
+                cy={RING_CENTER}
+                r={RING_RADIUS}
+                stroke={colors.fill}
+                strokeWidth={RING_STROKE}
+                fill="none"
+              />
+              {ring.fraction >= 0.999 ? (
+                <Circle
+                  cx={RING_CENTER}
+                  cy={RING_CENTER}
+                  r={RING_RADIUS}
+                  stroke={colors.green}
+                  strokeWidth={RING_STROKE}
+                  fill="none"
+                />
+              ) : ring.fraction > 0 ? (
+                <Path
+                  d={arcPath(0, Math.max(4, ring.fraction * 360))}
+                  stroke={colors.green}
+                  strokeWidth={RING_STROKE}
+                  strokeLinecap="round"
+                  fill="none"
+                />
+              ) : null}
+            </>
+          )}
+        </Svg>
+        <View style={styles.ringLabel} pointerEvents="none">
+          <Text style={styles.ringValue} numberOfLines={1} adjustsFontSizeToFit>
+            {ring.value}
+          </Text>
+          {ring.caption ? (
+            <Text style={styles.ringCaption} numberOfLines={1}>
+              {ring.caption}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
+  flex: {
+    flex: 1,
+  },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: space.xl,
+  },
+  missing: {
+    ...text.body,
+    color: colors.muted,
+    textAlign: 'center',
+  },
+  topBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: space.lg,
+    paddingBottom: space.sm,
+  },
+  circle: {
+    width: tap,
+    height: tap,
+    borderRadius: radius.pill,
+    backgroundColor: colors.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  titleBlock: {
+    paddingHorizontal: space.lg,
+    paddingBottom: space.md,
+    gap: space.xs,
+  },
+  title: {
+    ...text.screenTitle,
+    color: colors.text,
+  },
+  why: {
+    ...text.body,
+    color: colors.muted,
+  },
+  tabs: {
+    flexDirection: 'row',
+    marginHorizontal: space.lg,
+    marginBottom: space.md,
+    padding: 2,
+    borderRadius: radius.md,
+    backgroundColor: colors.fill,
+  },
+  tab: {
+    flex: 1,
+    minHeight: tap,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.md - 2,
+  },
+  tabSelected: {
+    backgroundColor: colors.blue,
+  },
+  tabText: {
+    ...text.tab,
+    color: colors.muted,
+  },
+  tabTextSelected: {
+    color: colors.card,
+  },
+  summaryContent: {
+    paddingHorizontal: space.lg,
+    gap: space.md,
+  },
+  ringCard: {
+    backgroundColor: colors.card,
+    borderRadius: radius.card,
+    paddingVertical: space.xl,
+    alignItems: 'center',
+  },
+  ringWrap: {
+    alignItems: 'center',
+  },
+  ringBox: {
+    width: RING_SIZE,
+    height: RING_SIZE,
+  },
+  ringLabel: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: RING_STROKE + space.md,
+  },
+  ringValue: {
+    ...text.bigNumber,
+    fontSize: 40,
+    color: colors.text,
+  },
+  ringCaption: {
+    ...text.rowSub,
+    color: colors.muted,
+  },
+  checkCircle: {
+    width: RING_SIZE,
+    height: RING_SIZE,
+    borderRadius: radius.pill,
+    backgroundColor: colors.green,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ringCaptionBelow: {
+    ...text.rowSub,
+    color: colors.muted,
+    marginTop: space.md,
+  },
+  tiles: {
+    flexDirection: 'row',
+    gap: space.sm,
+  },
+  tile: {
+    flex: 1,
+    backgroundColor: colors.card,
+    borderRadius: radius.tile,
+    padding: space.md,
+    gap: space.xs,
+  },
+  tileValue: {
+    ...text.statNumber,
+    fontSize: 18,
+    color: colors.text,
+  },
+  tileLabel: {
+    ...text.label,
+    color: colors.muted,
+  },
+  partnerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    backgroundColor: colors.card,
+    borderRadius: radius.card,
+    paddingLeft: space.lg,
+    paddingRight: space.xs,
+    minHeight: tap + space.sm,
+  },
+  partnerText: {
+    ...text.rowTitle,
+    color: colors.text,
+    flex: 1,
+  },
+  linkButton: {
+    minHeight: tap,
+    minWidth: tap,
+    paddingHorizontal: space.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  link: {
+    ...text.pill,
+    color: colors.blueText,
+  },
+  logButton: {
+    position: 'absolute',
+    left: space.lg,
+    right: space.lg,
+    height: LOG_BUTTON_HEIGHT,
+    borderRadius: radius.pill,
+    backgroundColor: colors.blue,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  logText: {
+    ...text.button,
+    color: colors.card,
+  },
+  modalCenter: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: space.xl,
+  },
+  backdrop: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: colors.text,
+    opacity: 0.35,
+  },
+  logCard: {
+    backgroundColor: colors.card,
+    borderRadius: radius.card,
+    padding: space.xl,
+    gap: space.sm,
+  },
+  logTitle: {
+    ...text.rowTitle,
+    fontSize: 17,
+    color: colors.text,
+  },
+  logGoal: {
+    ...text.body,
+    color: colors.muted,
+  },
+  logToday: {
+    ...text.rowSub,
+    color: colors.muted,
+  },
+  logInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    marginTop: space.sm,
+  },
+  logInput: {
+    ...text.statNumber,
+    flex: 1,
+    minHeight: tap + space.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.bg,
+    paddingHorizontal: space.md,
+    color: colors.text,
+  },
+  logUnit: {
+    ...text.body,
+    color: colors.muted,
+  },
+  logError: {
+    ...text.rowSub,
+    color: colors.amberText,
+  },
+  logDone: {
+    marginTop: space.sm,
+    height: LOG_BUTTON_HEIGHT,
+    borderRadius: radius.pill,
+    backgroundColor: colors.blue,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  logLinks: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+  },
+  shareSheet: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
+  shareHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingLeft: space.lg,
+    paddingRight: space.xs,
+    paddingTop: space.md,
+  },
+  shareTitle: {
+    ...text.rowTitle,
+    fontSize: 17,
+    color: colors.text,
+  },
+  shareContent: {
+    padding: space.lg,
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+});

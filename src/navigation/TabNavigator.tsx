@@ -44,7 +44,7 @@ import LearnArticleScreen from '../screens/LearnArticleScreen';
 import LearnScreen from '../screens/LearnScreen';
 import { HowItWorksReplayScreen } from '../screens/onboarding/HowItWorksScreen';
 import WeeklyReflectionScreen from '../screens/WeeklyReflectionScreen';
-import GoalScreen from '../screens/GoalScreen';
+import GoalScreen from '../screens/goal/GoalScreenV2';
 import GoalSetupScreen from '../screens/GoalSetupScreen';
 import CreateGoalScreen from '../screens/CreateGoalScreen';
 import { GoalAddedToast } from '../components/GoalAddedToast';

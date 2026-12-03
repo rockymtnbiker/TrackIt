@@ -7,7 +7,7 @@ import CommunityScreen from '../screens/CommunityScreen';
 import DeleteAccountScreen from '../screens/DeleteAccountScreen';
 import LearnArticleScreen from '../screens/LearnArticleScreen';
 import LearnScreen from '../screens/LearnScreen';
-import GoalScreen from '../screens/GoalScreen';
+import GoalScreen from '../screens/goal/GoalScreenV2';
 import GroupScreen from '../screens/GroupScreen';
 import PartnerScreen from '../screens/PartnerScreen';
 import MayaFlowScreen from '../screens/MayaFlowScreen';

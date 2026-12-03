@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { STATUS_COLORS } from '../constants';
+import { colors } from '../theme';
 import { useAuth } from '../context/AuthContext';
 import { AREA_ICONS } from '../constants/areaIcons';
 import { useSettings } from '../context/SettingsContext';
@@ -289,7 +290,17 @@ export function MemberSharedGoals({
   );
 }
 
-export function ShareWithSection({ goalId }: { goalId: string }) {
+export function ShareWithSection({
+  goalId,
+  partnersOnly = false,
+  emptyText,
+}: {
+  goalId: string;
+  /** Version 2 Shared with sheet: partner toggles only (personal goals are never shared with a group). */
+  partnersOnly?: boolean;
+  /** Shown instead of nothing when there is no one to share with. */
+  emptyText?: string;
+}) {
   const [partners, setPartners] = useState<PartnerRow[]>([]);
   const [groups, setGroups] = useState<MyGroup[]>([]);
   const [partnerIds, setPartnerIds] = useState<Set<string>>(new Set());
@@ -317,10 +328,10 @@ export function ShareWithSection({ goalId }: { goalId: string }) {
       .filter((person) => person.id.length > 0)
       .sort((a, b) => a.name.localeCompare(b.name));
     setPartners(people);
-    setGroups(myGroups);
+    setGroups(partnersOnly ? [] : myGroups);
     setPartnerIds(new Set(partnerShares.map((share) => share.viewerId)));
     setGroupIds(new Set(sharedGroups));
-  }, [goalId]);
+  }, [goalId, partnersOnly]);
 
   useFocusEffect(
     useCallback(() => {
@@ -348,7 +359,7 @@ export function ShareWithSection({ goalId }: { goalId: string }) {
   };
 
   if (partners.length === 0 && groups.length === 0) {
-    return null;
+    return emptyText ? <Text style={styles.emptyNote}>{emptyText}</Text> : null;
   }
 
   return (
@@ -744,5 +755,11 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.7,
+  },
+  emptyNote: {
+    fontSize: 15,
+    lineHeight: 21,
+    color: colors.muted,
+    paddingVertical: 12,
   },
 });

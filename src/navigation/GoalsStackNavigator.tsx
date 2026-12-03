@@ -4,7 +4,7 @@ import ChatScreen from '../screens/ChatScreen';
 import CommunityGuidelinesScreen from '../screens/CommunityGuidelinesScreen';
 import DeleteAccountScreen from '../screens/DeleteAccountScreen';
 import MayaFlowScreen from '../screens/MayaFlowScreen';
-import GoalScreen from '../screens/GoalScreen';
+import GoalScreen from '../screens/goal/GoalScreenV2';
 import GoalSetupScreen from '../screens/GoalSetupScreen';
 import GoalsListScreen from '../screens/GoalsListScreen';
 import LearnArticleScreen from '../screens/LearnArticleScreen';

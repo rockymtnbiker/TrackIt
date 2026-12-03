@@ -107,7 +107,13 @@ import { formatDate, formatShortDate, isPastDate } from '../utils/date';
 import { GoalReadout } from '../components/GoalReadout';
 import SixWeekSection from '../components/SixWeekSection';
 
-type Props = NativeStackScreenProps<GoalsStackParamList, 'Goal'>;
+type Props = NativeStackScreenProps<GoalsStackParamList, 'Goal'> & {
+  /**
+   * Version 2 goal shell (slice 8a): show only this part, as the Progress or Steps tab.
+   * TEMP until slice 8b rebuilds those tabs.
+   */
+  section?: 'progress' | 'steps';
+};
 
 const STATUS_LABEL: Record<GoalStatus, string> = {
   active: 'Active',
@@ -457,7 +463,7 @@ function ProgressReadout({
   );
 }
 
-export default function GoalScreen({ navigation, route }: Props) {
+export default function GoalScreen({ navigation, route, section }: Props) {
   const tabBarHeight = useFloatingTabBarHeight();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [reflectBarHeight, setReflectBarHeight] = useState(112);
@@ -671,12 +677,15 @@ export default function GoalScreen({ navigation, route }: Props) {
   );
 
   useLayoutEffect(() => {
+    if (section) {
+      return;
+    }
     navigation.setOptions({
       title: '',
       headerTitle: reflectMode ? () => <ReflectPill nav /> : '',
       headerRight: () => null,
     });
-  }, [navigation, reflectMode]);
+  }, [navigation, reflectMode, section]);
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -1379,7 +1388,7 @@ export default function GoalScreen({ navigation, route }: Props) {
   return (
     <View style={[styles.container, reflectPage]}>
     <KeyboardSafe style={styles.container}>
-      {fromReflection && !reflectMode ? (
+      {fromReflection && !reflectMode && !section ? (
         <Pressable
           onPress={() => navigation.goBack()}
           style={({ pressed }) => [styles.reflectionBar, pressed && styles.pressed]}
@@ -1410,6 +1419,14 @@ export default function GoalScreen({ navigation, route }: Props) {
         // drag as soon as the finger moves.
         disallowInterruption={false}
       >
+        {section ? (
+          section === 'progress' ? (
+            goalMetrics
+          ) : (
+            goalSteps
+          )
+        ) : (
+        <>
         {withMaya ? (
           <ReflectMayaCard
             goal={node}
@@ -1527,6 +1544,8 @@ export default function GoalScreen({ navigation, route }: Props) {
           ) : null}
           {node.parentId == null ? <ShareWithSection goalId={node.id} /> : null}
           </>
+        )}
+        </>
         )}
       </ScrollView>
 

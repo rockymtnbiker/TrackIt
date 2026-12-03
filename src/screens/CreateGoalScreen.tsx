@@ -44,6 +44,9 @@ const COUNT_MAX: Record<Cadence, number> = { daily: 12, weekly: 21, monthly: 60 
 
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 
+/** The Why field starts with this; the person finishes the sentence. */
+const WHY_START = 'I want this so that I can ';
+
 /** A unit of "times" (or none) counts; any other unit measures an amount. */
 function isCountUnit(unit: string): boolean {
   const trimmed = unit.trim().toLowerCase();
@@ -145,7 +148,8 @@ function fieldsFor(draft: Draft): GoalInput {
     title: draft.title.trim(),
     parentId: null,
     category: null,
-    why: draft.why.trim() || null,
+    // The whole sentence is the why; the untouched starting text counts as no why.
+    why: draft.why.trim() && draft.why.trim() !== WHY_START.trim() ? draft.why.trim() : null,
     unit,
     targetAmount,
     repeatPeriod,
@@ -162,7 +166,7 @@ export default function CreateGoalScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState<Draft>({
     title: '',
-    why: '',
+    why: WHY_START,
     kind: 'repeats',
     cadence: 'weekly',
     amount: '1',
@@ -254,7 +258,7 @@ export default function CreateGoalScreen({ navigation }: Props) {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
         >
-          <Text style={styles.label}>Name</Text>
+          <Text style={styles.label}>What do you want to do?</Text>
           <TextInput
             value={draft.title}
             onChangeText={(title) => update({ title })}
@@ -265,12 +269,10 @@ export default function CreateGoalScreen({ navigation }: Props) {
             autoFocus
           />
 
-          <Text style={styles.label}>I want this so that I can…</Text>
+          <Text style={styles.label}>Why does this matter? Finish this sentence</Text>
           <TextInput
             value={draft.why}
             onChangeText={(why) => update({ why })}
-            placeholder="Optional"
-            placeholderTextColor={colors.muted}
             style={[styles.input, styles.multiline]}
             multiline
           />
@@ -296,7 +298,9 @@ export default function CreateGoalScreen({ navigation }: Props) {
           </View>
 
           {draft.kind === 'repeats' ? (
-            <View style={styles.chips} accessibilityRole="radiogroup">
+            <>
+              <Text style={styles.label}>How often?</Text>
+              <View style={styles.chips} accessibilityRole="radiogroup">
               {CADENCES.map((cadence) => {
                 const selected = draft.cadence === cadence.value;
                 return (
@@ -318,7 +322,8 @@ export default function CreateGoalScreen({ navigation }: Props) {
                   </Pressable>
                 );
               })}
-            </View>
+              </View>
+            </>
           ) : null}
 
           {showsAmount ? (
@@ -402,16 +407,16 @@ export default function CreateGoalScreen({ navigation }: Props) {
               accessibilityRole="button"
               accessibilityLabel={
                 draft.targetDate
-                  ? `Target date, ${formatTargetDate(draft.targetDate)}`
-                  : 'Target date, optional'
+                  ? `Target date (optional), ${formatTargetDate(draft.targetDate)}`
+                  : 'Target date (optional)'
               }
               style={({ pressed }) => [styles.dateButton, pressed && styles.pressed]}
             >
               <Ionicons name="calendar-outline" size={18} color={colors.muted} />
-              <Text style={styles.dateLabel}>Target date</Text>
-              <Text style={draft.targetDate ? styles.dateValue : styles.dateOptional}>
-                {draft.targetDate ? formatTargetDate(draft.targetDate) : 'Optional'}
-              </Text>
+              <Text style={styles.dateLabel}>Target date (optional)</Text>
+              {draft.targetDate ? (
+                <Text style={styles.dateValue}>{formatTargetDate(draft.targetDate)}</Text>
+              ) : null}
             </Pressable>
             {draft.targetDate ? (
               <Pressable
@@ -499,8 +504,9 @@ const styles = StyleSheet.create({
     color: colors.blueText,
   },
   headerTitle: {
-    ...text.rowTitle,
-    fontSize: 17,
+    ...text.screenTitle,
+    fontSize: 24,
+    lineHeight: 30,
     color: colors.text,
   },
   content: {
@@ -553,7 +559,6 @@ const styles = StyleSheet.create({
   chips: {
     flexDirection: 'row',
     gap: space.sm,
-    marginTop: space.md,
   },
   chip: {
     minHeight: tap,
@@ -655,10 +660,6 @@ const styles = StyleSheet.create({
   dateValue: {
     ...text.body,
     color: colors.blueText,
-  },
-  dateOptional: {
-    ...text.body,
-    color: colors.muted,
   },
   clearButton: {
     width: tap,

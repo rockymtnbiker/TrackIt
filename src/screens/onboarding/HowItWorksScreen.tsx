@@ -63,7 +63,7 @@ function HowItWorksView({
 
   return (
     <OnboardingFrame
-      step={0}
+      step={2}
       showProgress={showProgress}
       headerRight={
         last ? null : (
@@ -180,7 +180,7 @@ function HowItWorksView({
 }
 
 export default function HowItWorksScreen({ navigation }: Props) {
-  return <HowItWorksView onFinish={() => navigation.navigate('Name')} />;
+  return <HowItWorksView onFinish={() => navigation.navigate('FirstGoal')} />;
 }
 
 /** Opened from Profile. Closes in place and does not continue onboarding. */

@@ -1,6 +1,4 @@
-export const ONBOARDING_STEP_COUNT = 3;
-export const DISPLAY_NAME_MIN = 1;
-export const DISPLAY_NAME_MAX = 40;
+export const ONBOARDING_STEP_COUNT = 4;
 
 export const ONBOARDING = {
   howItWorks: {
@@ -41,12 +39,26 @@ export const ONBOARDING = {
     back: 'Back',
     skip: 'Skip',
   },
-  name: {
-    title: 'What should we call you?',
-    placeholder: 'Your name',
-    next: 'Next',
-    saveError: 'Could not save your name.',
-    loadError: 'Could not load your name.',
+  screenName: {
+    title: 'Choose a screen name',
+    helper: 'This is how others identify you. You can change it later.',
+    placeholder: 'Screen name',
+    rules: 'Use 3 to 20 letters, numbers or underscores.',
+    taken: 'That name is taken. Try another.',
+    blocked: "That name isn't allowed. Try another.",
+    checkError: 'Could not check that name. Try again.',
+    next: 'Continue',
+  },
+  birthday: {
+    title: "When's your birthday?",
+    reason: 'We use this to keep TrackIt safe and age-appropriate. It is not shared with anyone.',
+    choose: 'Choose your birthday',
+    saveError: 'Could not save your birthday. Try again.',
+    next: 'Continue',
+  },
+  under13: {
+    message: 'TrackIt is for people 13 and older. Ask a parent about other ways to reach your goals.',
+    done: 'Done',
   },
   firstGoal: {
     title: 'Set your first goal',

@@ -29,6 +29,7 @@ import { calendarDayLabels } from '../lib/week';
 import {
   getDisplayName,
   getStoredAgeRange,
+  hasBirthdate,
   saveAgeRange,
   saveDisplayName,
   settingsAgeFromStored,
@@ -168,6 +169,8 @@ export default function ProfileScreen({ navigation }: Props) {
   const [reflectionPicker, setReflectionPicker] = useState(false);
   const [reminderGoals, setReminderGoals] = useState<Goal[] | null>(null);
   const [ageChoice, setAgeChoice] = useState<SettingsAgeChoice | ''>('');
+  // Accounts with a birthdate (version 2 sign-up) can't edit age range; the server locks it too.
+  const [ageLocked, setAgeLocked] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -195,6 +198,13 @@ export default function ProfileScreen({ navigation }: Props) {
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
+      void hasBirthdate()
+        .then((known) => {
+          if (!cancelled) {
+            setAgeLocked(known);
+          }
+        })
+        .catch(() => {});
       void getStoredAgeRange()
         .then((stored) => {
           if (!cancelled) {
@@ -417,18 +427,22 @@ export default function ProfileScreen({ navigation }: Props) {
 
       <Text style={styles.section}>Settings</Text>
       <View style={styles.card}>
-        <ChoiceRow
-          label="Age range"
-          value={ageChoice}
-          options={AGE_OPTIONS}
-          allowReselect
-          onChange={(choice) => {
-            if (choice) {
-              void chooseAge(choice);
-            }
-          }}
-        />
-        <View style={styles.separator} />
+        {ageLocked ? null : (
+          <>
+            <ChoiceRow
+              label="Age range"
+              value={ageChoice}
+              options={AGE_OPTIONS}
+              allowReselect
+              onChange={(choice) => {
+                if (choice) {
+                  void chooseAge(choice);
+                }
+              }}
+            />
+            <View style={styles.separator} />
+          </>
+        )}
         <ChoiceRow
           label="Week starts on"
           value={settings.weekStart}

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
+import { useUnder13Notice } from '../lib/ageGate';
 import { getMyProfile } from '../lib/profileApi';
+import Under13Screen from '../screens/onboarding/Under13Screen';
 import { openDoToday } from '../lib/reminders';
 import { setOnboardingFinishedHandler, takeFreshGoalId } from './onboardingHandoff';
 import AuthStackNavigator from './AuthStackNavigator';
@@ -19,6 +21,7 @@ export default function RootNavigator() {
   const [gate, setGate] = useState<Gate | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const under13Notice = useUnder13Notice();
 
   useEffect(() => {
     if (!userId) {
@@ -72,6 +75,11 @@ export default function RootNavigator() {
         <ActivityIndicator size="large" color="#007aff" />
       </View>
     );
+  }
+
+  // Screen 33 covers everything after an under-13 birthdate (the person is already signed out).
+  if (under13Notice) {
+    return <Under13Screen />;
   }
 
   if (!session) {

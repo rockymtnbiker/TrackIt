@@ -5,7 +5,7 @@ type ProfileRow = {
   display_name: string | null;
   onboarded_at?: string | null;
   age_range?: string | null;
-  /** Version 2 (migration 20261203120000). Not read or written by the app yet. */
+  /** Version 2 (migration 20261203120000). Screen name and birthdate are set during sign-up. */
   screen_name?: string | null;
   screen_name_changed_at?: string | null;
   birthdate?: string | null;
@@ -209,6 +209,81 @@ export async function saveDisplayName(displayName: string): Promise<void> {
   if (error) {
     throw error;
   }
+}
+
+export const SCREEN_NAME_PATTERN = /^[A-Za-z0-9_]{3,20}$/;
+
+/** The person's own screen name, or '' when none is set yet. */
+export async function getScreenName(): Promise<string> {
+  const userId = await requireUserId();
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('screen_name')
+    .eq('id', userId)
+    .maybeSingle();
+  if (error) {
+    throw error;
+  }
+  return ((data as ProfileRow | null)?.screen_name ?? '').trim();
+}
+
+/** Asks the server whether a screen name is free (case ignored). Your own name counts as free. */
+export async function isScreenNameAvailable(name: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('is_screen_name_available', { p_name: name });
+  if (error) {
+    throw error;
+  }
+  return data === true;
+}
+
+export type SaveScreenNameResult = 'saved' | 'taken';
+
+/**
+ * Saves the screen name, and uses it as the display name partners and groups see.
+ * The server stamps screen_name_changed_at. Returns 'taken' if someone claimed it first.
+ */
+export async function saveScreenName(name: string): Promise<SaveScreenNameResult> {
+  const userId = await requireUserId();
+  const { error } = await supabase
+    .from('profiles')
+    .update({ screen_name: name, display_name: name })
+    .eq('id', userId);
+  if (error) {
+    if (error.code === '23505') {
+      return 'taken';
+    }
+    throw error;
+  }
+  return 'saved';
+}
+
+/**
+ * Saves the birthdate (YYYY-MM-DD) and the age range that follows from it, for 13 and older only.
+ * The server locks both once the birthdate is set.
+ */
+export async function saveBirthdate(birthdate: string, ageRange: AgeRange): Promise<void> {
+  const userId = await requireUserId();
+  const { error } = await supabase
+    .from('profiles')
+    .update({ birthdate, age_range: ageRange })
+    .eq('id', userId);
+  if (error) {
+    throw error;
+  }
+}
+
+/** True once a birthdate is saved. Age range is then fixed and not editable on Profile. */
+export async function hasBirthdate(): Promise<boolean> {
+  const userId = await requireUserId();
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('birthdate')
+    .eq('id', userId)
+    .maybeSingle();
+  if (error) {
+    throw error;
+  }
+  return Boolean((data as ProfileRow | null)?.birthdate);
 }
 
 /** Sets onboarded_at when it is still null. Returns false if this account was already onboarded. */

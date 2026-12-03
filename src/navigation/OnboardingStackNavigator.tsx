@@ -5,12 +5,14 @@ import MayaFlowScreen from '../screens/MayaFlowScreen';
 import type { CommunityStackParamList } from './CommunityStackNavigator';
 import FirstGoalScreen from '../screens/onboarding/FirstGoalScreen';
 import HowItWorksScreen from '../screens/onboarding/HowItWorksScreen';
-import NameScreen from '../screens/onboarding/NameScreen';
+import BirthdayScreen from '../screens/onboarding/BirthdayScreen';
+import ScreenNameScreen from '../screens/onboarding/ScreenNameScreen';
 import type { GoalsStackParamList } from './GoalsStackNavigator';
 
 export type OnboardingStackParamList = {
+  ScreenName: undefined;
+  Birthday: undefined;
   HowItWorks: undefined;
-  Name: undefined;
   FirstGoal: undefined;
   GoalSetup: undefined;
   Maya: undefined;
@@ -42,11 +44,16 @@ export default function OnboardingStackNavigator() {
   return (
     <Stack.Navigator screenOptions={{ headerTitleAlign: 'center' }}>
       <Stack.Screen
+        name="ScreenName"
+        component={ScreenNameScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen name="Birthday" component={BirthdayScreen} options={{ headerShown: false }} />
+      <Stack.Screen
         name="HowItWorks"
         component={HowItWorksScreen}
         options={{ headerShown: false }}
       />
-      <Stack.Screen name="Name" component={NameScreen} options={{ headerShown: false }} />
       <Stack.Screen
         name="FirstGoal"
         component={FirstGoalScreen}

@@ -44,3 +44,5 @@ yarn-error.*
 
 # Temp files on the database
 supabase/.temp/
+# Claude Code local files
+.claude/

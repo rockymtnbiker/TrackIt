@@ -15,6 +15,7 @@ import {
 } from '../../components/FormFields';
 import { useAuth } from '../../context/AuthContext';
 import type { AuthStackParamList } from '../../navigation/AuthStackNavigator';
+import { colors } from '../../theme';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Signup'>;
 
@@ -24,6 +25,7 @@ export default function SignupScreen({ navigation }: Props) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const canSubmit = email.trim().length > 0 && password.length > 0 && !submitting;
 
@@ -32,11 +34,16 @@ export default function SignupScreen({ navigation }: Props) {
       return;
     }
     setError(null);
+    setNotice(null);
     setSubmitting(true);
     const result = await signUp(email.trim(), password);
     setSubmitting(false);
     if (result.error) {
       setError(result.error);
+    } else if (result.notice === 'confirm-email') {
+      setNotice('Check your email and tap the link to confirm your account. Then log in.');
+    } else if (result.notice === 'existing') {
+      setNotice('That email may already have an account. Try logging in.');
     }
   };
 
@@ -75,6 +82,11 @@ export default function SignupScreen({ navigation }: Props) {
             </View>
 
             {error ? <Text style={styles.errorText}>{error}</Text> : null}
+            {notice ? (
+              <Text style={styles.noticeText} accessibilityLiveRegion="polite">
+                {notice}
+              </Text>
+            ) : null}
 
             <Pressable
               onPress={onSubmit}
@@ -150,6 +162,12 @@ const styles = StyleSheet.create({
     marginTop: 12,
     fontSize: 14,
     color: '#c62828',
+  },
+  noticeText: {
+    marginTop: 12,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.blueText,
   },
   primaryButton: {
     marginTop: 16,

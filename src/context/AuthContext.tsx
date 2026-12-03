@@ -10,6 +10,15 @@ import {
 } from 'react';
 import { supabase } from '../lib/supabase';
 
+/**
+ * notice: 'confirm-email' when the account was made but must be confirmed by email before
+ * signing in; 'existing' when that email already has an account.
+ */
+export type SignUpResult = {
+  error: string | null;
+  notice: 'confirm-email' | 'existing' | null;
+};
+
 type AuthContextValue = {
   session: Session | null;
   user: User | null;
@@ -17,7 +26,7 @@ type AuthContextValue = {
   signUp: (
     email: string,
     password: string,
-  ) => Promise<{ error: string | null }>;
+  ) => Promise<SignUpResult>;
   signIn: (
     email: string,
     password: string,
@@ -61,9 +70,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const signUp = useCallback(async (email: string, password: string) => {
-    const { error } = await supabase.auth.signUp({ email, password });
-    return { error: error?.message ?? null };
+  const signUp = useCallback(async (email: string, password: string): Promise<SignUpResult> => {
+    const { data, error } = await supabase.auth.signUp({ email, password });
+    if (error) {
+      return { error: error.message, notice: null };
+    }
+    if (data.session) {
+      return { error: null, notice: null };
+    }
+    // No session: Supabase wants the email confirmed first. An empty identities list
+    // means the email already has an account (Supabase hides that to protect privacy).
+    const existing = (data.user?.identities?.length ?? 0) === 0;
+    return { error: null, notice: existing ? 'existing' : 'confirm-email' };
   }, []);
 
   const signIn = useCallback(async (email: string, password: string) => {

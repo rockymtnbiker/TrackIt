@@ -21,22 +21,17 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
-import {
-  FLOATING_ADD_BUTTON_CLEARANCE,
-  FLOATING_ADD_BUTTON_SIZE,
-  FloatingAddButton,
-} from '../components/FloatingAddButton';
 import { GoalSetupChoiceSheet } from '../components/GoalSetupChoiceSheet';
 import { ConnectGroupGoalCard, ConnectGroupGoalSheet, useDismissedGroupPrompts } from '../components/ConnectGroupGoal';
 import { connectCandidates } from '../lib/groupGoalShape';
-import { GroupGoalTag, useGroupGoalLabels } from '../components/GroupGoalTag';
+import { useGroupGoalLabels } from '../components/GroupGoalTag';
 import { KeyboardSafe } from '../components/KeyboardSafe';
 import { DatePickerModal } from '../components/DatePickerModal';
 import { NEXT_STEP_MESSAGE, NextStepActions } from '../components/NextStepPrompt';
 import { MayaDailyCard, MayaNudgeSheet, MayaToast } from '../components/MayaDailyUi';
 import { useFloatingTabBarHeight } from '../navigation/FloatingTabBar';
-import { PageHeader } from '../components/PageHeader';
 import ProgressSheet from '../components/ProgressSheet';
 import { showActionSheet } from '../components/showActionSheet';
 import { AREA_ICONS } from '../constants/areaIcons';
@@ -126,11 +121,13 @@ import {
   WEEKDAY_SHORT_LABELS,
 } from '../utils/date';
 import { calculateStreak, STREAK_LOOKBACK_DAYS } from '../utils/streak';
+import { colors, fonts, radius, space, tap, text } from '../theme';
 
-const RING_SIZE = 32;
-const RING_CENTER = 16;
-const RING_RADIUS = 13;
-const RING_STROKE = 3;
+// Left circle on Home rows: drawn at 36 inside a 44pt tap target.
+const RING_SIZE = 36;
+const RING_CENTER = 18;
+const RING_RADIUS = 15;
+const RING_STROKE = 3.5;
 const SEGMENT_GAP = 3;
 
 type RepeatingRow = {
@@ -350,6 +347,11 @@ function buildStepControl(
   const month = step.repeatPeriod === 'month';
   const periodAmount = periodTarget(step, asOf, weekStartsOn);
   const amountTarget = periodAmount != null && periodAmount > 7;
+  if (tracked && isDaily(step) && periodAmount != null) {
+    // Daily amount: the arc is today's total toward today's share of the weekly target.
+    const progress = progressRatio(dayTotal(entries, step.id, asOf), periodAmount / 7);
+    return { type: 'continuous', progress, action: 'log' };
+  }
   if (tracked || month || amountTarget) {
     const progress = progressRatio(row.periodCount, periodAmount);
     return { type: 'continuous', progress, action: 'log' };
@@ -364,6 +366,13 @@ function buildStepControl(
       loggedOnDay: isDayComplete(step, entries, asOf),
       action: 'toggle',
     };
+  }
+
+  if (isDaily(step)) {
+    // Daily, once a day: one yes/no circle, not a 7-slice ring. Tapping still toggles as before.
+    return isDayComplete(step, entries, asOf)
+      ? { type: 'complete', action: 'toggle' }
+      : { type: 'empty', action: 'toggle' };
   }
 
   const target = periodAmount;
@@ -408,30 +417,39 @@ function detailSubtitle(
   asOf: string,
   weekStartsOn: WeekStart,
 ): { text: string; overdue: boolean } | null {
+  const dayWord = asOf === todayLocal() ? 'today' : `on ${formatShortDate(asOf)}`;
+
   if (isTracked(step)) {
+    const unit = step.unit ?? '';
+    const amountTarget = periodTarget(step, asOf, weekStartsOn);
+    if (row && isDaily(step) && amountTarget != null) {
+      // "5 of 10 pages today"
+      const today = dayTotal(entries, step.id, asOf);
+      return {
+        text: `${formatAmount(today)} of ${formatAmount(amountTarget / 7)} ${unit} ${dayWord}`,
+        overdue: false,
+      };
+    }
     const total = row
       ? row.periodCount
       : (rollupTotal(step, nodes, entries) ?? 0);
-    const amountTarget = periodTarget(step, asOf, weekStartsOn);
     const target = amountTarget != null ? formatAmount(amountTarget) : '—';
-    const unit = step.unit ?? '';
-    const amount = `${formatAmount(total)} / ${target} ${unit}`.trim();
-    const period = periodPhrase(step);
+    // "12 of 50 km this week", or "32 of 50 km" for an Adds up goal.
+    const amount = `${formatAmount(total)} of ${target} ${unit}`.trim();
     return {
-      text: row ? `${amount} ${period}` : amount,
+      text: row ? `${amount} ${periodPhrase(step)}` : amount,
       overdue: false,
     };
   }
 
   if (row && dayProgress(step, entries, asOf).needed > 1) {
     const progress = dayProgress(step, entries, asOf);
-    return {
-      text:
-        asOf === todayLocal()
-          ? `${progress.count} of ${progress.needed} today`
-          : `${progress.count} of ${progress.needed}`,
-      overdue: false,
-    };
+    return { text: `${progress.count} of ${progress.needed} ${dayWord}`, overdue: false };
+  }
+
+  if (row && isDaily(step)) {
+    // Daily yes/no goals show their streak, as on the Home board: "6 day streak".
+    return row.streak > 0 ? { text: `${row.streak} day streak`, overdue: false } : null;
   }
 
   if (row) {
@@ -692,7 +710,7 @@ function ContinuousRing({ progress }: { progress: number }) {
         cx={RING_CENTER}
         cy={RING_CENTER}
         r={RING_RADIUS}
-        stroke="#E3E3E8"
+        stroke={colors.fill}
         strokeWidth={RING_STROKE}
         fill="none"
       />
@@ -701,9 +719,10 @@ function ContinuousRing({ progress }: { progress: number }) {
           cx={RING_CENTER}
           cy={RING_CENTER}
           r={RING_RADIUS}
-          stroke="#248A3D"
+          stroke={colors.green}
           strokeWidth={RING_STROKE}
           fill="none"
+          strokeLinecap="round"
           strokeDasharray={`${circumference * clamped} ${circumference}`}
           rotation={-90}
           origin={`${RING_CENTER}, ${RING_CENTER}`}
@@ -735,7 +754,7 @@ function SegmentedRing({ total, filled }: { total: number; filled: number }) {
         <Path
           key={index}
           d={segmentArcPath(index, count)}
-          stroke={index < done ? '#248A3D' : '#E3E3E8'}
+          stroke={index < done ? colors.green : colors.fill}
           strokeWidth={RING_STROKE}
           fill="none"
         />
@@ -753,11 +772,11 @@ function StepControlGraphic({ control }: { control: StepControl }) {
             cx={RING_CENTER}
             cy={RING_CENTER}
             r={RING_RADIUS + RING_STROKE / 2}
-            fill="#248A3D"
+            fill={colors.green}
           />
         </Svg>
         <View style={styles.graphicOverlay} pointerEvents="none">
-          <Ionicons name="checkmark" size={16} color="#FFFFFF" />
+          <Ionicons name="checkmark" size={20} color={colors.card} />
         </View>
       </View>
     );
@@ -768,7 +787,7 @@ function StepControlGraphic({ control }: { control: StepControl }) {
       <View style={styles.graphic}>
         <ContinuousRing progress={control.pct / 100} />
         <View style={styles.graphicOverlay} pointerEvents="none">
-          <Text style={styles.percentLabel}>{Math.round(control.pct)}</Text>
+          <Text style={styles.percentLabel}>{`${Math.round(control.pct)}%`}</Text>
         </View>
       </View>
     );
@@ -781,8 +800,8 @@ function StepControlGraphic({ control }: { control: StepControl }) {
           cx={RING_CENTER}
           cy={RING_CENTER}
           r={RING_RADIUS}
-          stroke="#C7C7CC"
-          strokeWidth={2.5}
+          stroke={colors.line}
+          strokeWidth={RING_STROKE}
           fill="none"
         />
       </Svg>
@@ -795,7 +814,7 @@ function StepControlGraphic({ control }: { control: StepControl }) {
         <SegmentedRing total={control.total} filled={control.filled} />
         {control.loggedOnDay ? (
           <View style={styles.graphicOverlay} pointerEvents="none">
-            <Ionicons name="checkmark" size={12} color="#248A3D" />
+            <Ionicons name="checkmark" size={14} color={colors.green} />
           </View>
         ) : null}
       </View>
@@ -806,27 +825,22 @@ function StepControlGraphic({ control }: { control: StepControl }) {
     <View style={styles.graphic}>
       <ContinuousRing progress={control.progress} />
       <View style={styles.graphicOverlay} pointerEvents="none">
-        <Ionicons name="add" size={14} color="#0062CC" />
+        <Ionicons name="add" size={18} color={colors.blue} />
       </View>
     </View>
   );
 }
 
+/** The muted line under a goal's title. Streaks arrive here as "6 day streak" on daily goals. */
 function DetailLine({
   parentTitle,
   detail,
   overdue,
-  streak,
-  minStreak = 3,
 }: {
   parentTitle?: string;
   detail?: string;
   overdue: boolean;
-  streak: number;
-  minStreak?: number;
 }) {
-  const showStreak = streak >= minStreak;
-
   return (
     <>
       {parentTitle ? (
@@ -834,19 +848,8 @@ function DetailLine({
           {parentTitle}
         </Text>
       ) : null}
-      {detail || showStreak ? (
-        <Text style={styles.subtitle}>
-          {detail ? (
-            <Text style={overdue ? styles.subtitleOverdue : undefined}>{detail}</Text>
-          ) : null}
-          {detail && showStreak ? ' · ' : null}
-          {showStreak ? (
-            <Text style={styles.streakText}>
-              <Ionicons name="flame" size={13} color="#C2410C" />
-              {` ${streak}-day streak`}
-            </Text>
-          ) : null}
-        </Text>
+      {detail ? (
+        <Text style={[styles.subtitle, overdue && styles.subtitleOverdue]}>{detail}</Text>
       ) : null}
     </>
   );
@@ -877,17 +880,18 @@ function WeekPage({
             onPress={() => onSelectDate(day.dateString)}
             style={({ pressed }) => [
               styles.weekDayCell,
-              isToday && styles.weekDayCellToday,
-              isSelected && !isToday && styles.weekDayCellSelected,
-              isSelected && isToday && styles.weekDayCellSelectedToday,
+              isSelected && styles.weekDayCellSelected,
               pressed && styles.pressed,
             ]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: isSelected }}
+            accessibilityLabel={`${day.label} ${day.dayNumber}${isToday ? ', today' : ''}`}
           >
             <Text
               style={[
                 styles.weekDayAbbrev,
                 isToday && styles.weekDayTextToday,
-                isSelected && !isToday && styles.weekDayTextSelected,
+                isSelected && styles.weekDayTextSelected,
               ]}
             >
               {day.label}
@@ -896,7 +900,7 @@ function WeekPage({
               style={[
                 styles.weekDayNumber,
                 isToday && styles.weekDayTextToday,
-                isSelected && !isToday && styles.weekDayTextSelected,
+                isSelected && styles.weekDayTextSelected,
               ]}
             >
               {day.dayNumber}
@@ -1176,6 +1180,12 @@ function dateKey(date: Date): string {
   return toLocalDateString(date);
 }
 
+/**
+ * The week as 7 dots, in two rows (4 above 3). Display only.
+ * green = done, half green = part of today logged, gray = past day missed, hollow = day ahead,
+ * faded = a day that does not count. A weekly goal's planned days get a green outline instead
+ * of the gray one; the selected day gets a dark ring.
+ */
 function WeekDots({
   goal,
   entries,
@@ -1197,61 +1207,62 @@ function WeekDots({
   const available = new Set(
     weekTargetFor(goal, selectedDate, weekStartsOn).availableDays.map(dateKey),
   );
+  // Planned days are outlined on weekly goals only; daily goals plan every day.
+  const planned =
+    !isDaily(goal) && goal.plannedDays != null && goal.plannedDays.length > 0
+      ? new Set(goal.plannedDays)
+      : null;
   const doneNames = days
     .filter((day) => day <= through && day >= start && dayFill(goal, entries, day) === 'complete')
     .map((day) => labels[days.indexOf(day)] ?? '');
   const label =
     doneNames.length > 0 ? `Done ${doneNames.join(', ')}` : 'No days done';
 
-  return (
-    <View
-      accessible
-      accessibilityLabel={label}
-      pointerEvents="none"
-      style={styles.weekDots}
-    >
-      {days.map((day) => {
-        if (startOfWeek(day, weekStartsOn) < startWeek) {
-          return <View key={day} style={styles.weekDotSlot} />;
-        }
-        if (!available.has(day)) {
-          return (
-            <View
-              key={day}
-              style={styles.weekDotSlot}
-              accessible={false}
-              accessibilityState={{ disabled: true }}
-            >
-              <View style={[styles.weekDot, styles.weekDotDisabled]} />
-            </View>
-          );
-        }
-        const selected = day === selectedDate;
-        const after = day > through;
-        const fill = dayFill(goal, entries, day);
-        const sessions = after ? null : daySessionMark(goal, entries, day);
-        return (
-          <View key={day} style={styles.weekDotSlot}>
-            <View style={styles.weekDotBox}>
-              {selected ? <View style={styles.weekDotRing} /> : null}
-              {after ? (
-                <View style={[styles.weekDot, styles.weekDotHollow]} />
-              ) : fill === 'complete' ? (
-                <View style={[styles.weekDot, styles.weekDotDone]} />
-              ) : fill === 'partial' ? (
-                <View style={[styles.weekDot, styles.weekDotPartial]}>
-                  <View style={styles.weekDotPartialFill} />
-                </View>
-              ) : (
-                <View style={[styles.weekDot, styles.weekDotMissed]} />
-              )}
-            </View>
-            {sessions != null ? (
-              <Text style={styles.weekDotSessions}>{`×${sessions}`}</Text>
-            ) : null}
+  const renderDot = (day: string) => {
+    if (startOfWeek(day, weekStartsOn) < startWeek) {
+      return <View key={day} style={styles.weekDotSlot} />;
+    }
+    if (!available.has(day)) {
+      return (
+        <View key={day} style={styles.weekDotSlot}>
+          <View style={[styles.weekDot, styles.weekDotDisabled]} />
+        </View>
+      );
+    }
+    const selected = day === selectedDate;
+    const after = day > through;
+    const fill = after ? 'none' : dayFill(goal, entries, day);
+    const isPlanned = planned?.has(parseLocalDate(day).getDay()) ?? false;
+    const sessions = after ? null : daySessionMark(goal, entries, day);
+    return (
+      <View key={day} style={styles.weekDotSlot}>
+        {selected ? <View style={styles.weekDotRing} /> : null}
+        {fill === 'complete' ? (
+          <View style={[styles.weekDot, styles.weekDotDone]} />
+        ) : fill === 'partial' ? (
+          <View style={[styles.weekDot, styles.weekDotPartial, isPlanned && styles.weekDotPlanned]}>
+            <View style={styles.weekDotPartialFill} />
           </View>
-        );
-      })}
+        ) : (
+          <View
+            style={[
+              styles.weekDot,
+              after ? styles.weekDotHollow : styles.weekDotMissed,
+              isPlanned && styles.weekDotPlanned,
+            ]}
+          />
+        )}
+        {sessions != null ? (
+          <Text style={styles.weekDotSessions}>{`×${sessions}`}</Text>
+        ) : null}
+      </View>
+    );
+  };
+
+  return (
+    <View accessible accessibilityLabel={label} pointerEvents="none" style={styles.weekDots}>
+      <View style={styles.weekDotsRow}>{days.slice(0, 4).map(renderDot)}</View>
+      <View style={styles.weekDotsRow}>{days.slice(4).map(renderDot)}</View>
     </View>
   );
 }
@@ -1262,8 +1273,6 @@ function DoRow({
   parentTitle,
   detail,
   overdue,
-  streak,
-  minStreak,
   done,
   fresh = false,
   control,
@@ -1279,8 +1288,6 @@ function DoRow({
   parentTitle?: string;
   detail?: string;
   overdue: boolean;
-  streak: number;
-  minStreak?: number;
   done: boolean;
   fresh?: boolean;
   control: StepControl;
@@ -1326,7 +1333,14 @@ function DoRow({
           <Text style={[styles.checklistTitle, done && styles.checklistTitleDone]}>
             {title}
           </Text>
-          {groupName ? <GroupGoalTag name={groupName} /> : null}
+          {groupName ? (
+            <Ionicons
+              name="people-outline"
+              size={15}
+              color={colors.muted}
+              accessibilityLabel={`Group goal: ${groupName}`}
+            />
+          ) : null}
           {fresh ? (
             <View style={styles.newPill}>
               <Text style={styles.newPillText}>New</Text>
@@ -1337,8 +1351,6 @@ function DoRow({
           parentTitle={parentTitle}
           detail={detail}
           overdue={overdue}
-          streak={streak}
-          minStreak={minStreak}
         />
       </View>
       {trailing}
@@ -1357,26 +1369,6 @@ const DO_TIPS = [
   },
 ] as const;
 
-function ProTipCard({ text, onDismiss }: { text: string; onDismiss: () => void }) {
-  return (
-    <View style={styles.tipCard}>
-      <MaterialCommunityIcons name="lightbulb-on-outline" size={22} color="#007aff" />
-      <View style={styles.tipCopy}>
-        <Text style={styles.tipKicker}>PRO TIP</Text>
-        <Text style={styles.tipText}>{text}</Text>
-      </View>
-      <Pressable
-        onPress={onDismiss}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel="Got it"
-        style={({ pressed }) => [pressed && styles.pressed]}
-      >
-        <Text style={styles.tipDismiss}>Got it</Text>
-      </Pressable>
-    </View>
-  );
-}
 
 function getChecklistHeading(selectedDate: string, today: string): string {
   if (selectedDate === today) {
@@ -1415,6 +1407,7 @@ export default function TodayScreen() {
   const selectedDateRef = useRef(selectedDate);
   selectedDateRef.current = selectedDate;
   const listRef = useRef<FlatList<string> | null>(null);
+  const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const scrollHostRef = useRef<ViewInstance>(null);
   const scrollOffset = useRef(0);
@@ -2386,6 +2379,8 @@ export default function TodayScreen() {
     };
   }, [user?.id]);
 
+  // The floating + is gone from Home; the bottom bar's + replaces this in slice 7.
+  // Goals can still be created from Plan (version 1) meanwhile.
   const openCreate = () => {
     setChoiceOpen(true);
   };
@@ -2444,15 +2439,10 @@ export default function TodayScreen() {
   if (loading && nodes.length === 0) {
     return (
       <View style={styles.container}>
-        <PageHeader
-          title="Do"
-          subtitle="Tap a circle to log your progress"
-          help={() => navigation.navigate('Learn', { tab: 'do' })}
-        />
+        <View style={{ height: insets.top }} />
         <View style={styles.loadingState}>
-          <ActivityIndicator color="#007aff" />
+          <ActivityIndicator color={colors.blue} />
         </View>
-        <FloatingAddButton onPress={openCreate} />
         {setupSheet}
       </View>
     );
@@ -2461,11 +2451,7 @@ export default function TodayScreen() {
   if (loadError && nodes.length === 0) {
     return (
       <View style={styles.container}>
-        <PageHeader
-          title="Do"
-          subtitle="Tap a circle to log your progress"
-          help={() => navigation.navigate('Learn', { tab: 'do' })}
-        />
+        <View style={{ height: insets.top }} />
         <View style={styles.loadingState}>
           <Text style={styles.errorText}>{loadError}</Text>
           <Pressable
@@ -2478,7 +2464,6 @@ export default function TodayScreen() {
             <Text style={styles.retryButtonText}>Retry</Text>
           </Pressable>
         </View>
-        <FloatingAddButton onPress={openCreate} />
         {setupSheet}
       </View>
     );
@@ -2489,11 +2474,7 @@ export default function TodayScreen() {
       style={styles.container}
       onStartShouldSetResponderCapture={clearHighlightOnTouch}
     >
-    <PageHeader
-      title="Do"
-      subtitle="Tap a circle to log your progress"
-      help={() => navigation.navigate('Learn', { tab: 'do' })}
-    />
+    <View style={{ height: insets.top }} />
     {mayaLine ? (
       <MayaDailyCard
         text={mayaLine.text}
@@ -2519,7 +2500,7 @@ export default function TodayScreen() {
         cardMode ? styles.contentWithCard : null,
         {
           paddingBottom:
-            (cardMode ? 150 : 24) + FLOATING_ADD_BUTTON_CLEARANCE + tabBarHeight,
+            (cardMode ? 150 : 24) + tabBarHeight,
         },
       ]}
       refreshControl={
@@ -2529,7 +2510,7 @@ export default function TodayScreen() {
             setRefreshing(true);
             void loadTodayData(visibleWeekStartRef.current).finally(() => setRefreshing(false));
           }}
-          tintColor="#007aff"
+          tintColor={colors.blue}
         />
       }
     >
@@ -2555,7 +2536,7 @@ export default function TodayScreen() {
             <Ionicons
               name="chevron-back"
               size={22}
-              color={canGoPrevious ? '#1C1C1E' : '#C7C7CC'}
+              color={canGoPrevious ? colors.text : colors.line}
             />
           </Pressable>
           <Text style={styles.weekLabel} numberOfLines={1}>
@@ -2578,7 +2559,7 @@ export default function TodayScreen() {
             <Ionicons
               name="chevron-forward"
               size={22}
-              color={canGoNext ? '#1C1C1E' : '#C7C7CC'}
+              color={canGoNext ? colors.text : colors.line}
             />
           </Pressable>
         </View>
@@ -2593,6 +2574,15 @@ export default function TodayScreen() {
             <Text style={styles.todayButtonText}>Today</Text>
           </Pressable>
         ) : null}
+        {/* Ask Maya. No sheet exists yet (slice 15), so this does nothing for now. */}
+        <Pressable
+          onPress={() => {}}
+          style={({ pressed }) => [styles.sparkleButton, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Ask Maya"
+        >
+          <Ionicons name="sparkles" size={20} color={colors.purpleText} />
+        </Pressable>
       </View>
 
       <InfiniteWeekPager
@@ -2611,23 +2601,6 @@ export default function TodayScreen() {
         weekStartsOn={weekStartsOn}
       />
 
-      <View style={styles.headingRow}>
-        <Text style={styles.screenTitle}>
-          {selectedDate === today
-            ? 'Today'
-            : `${WEEKDAY_SHORT_LABELS[getWeekday(selectedDate)]}, ${formatShortDate(selectedDate)}`}
-        </Text>
-        {selectedDate !== today ? (
-          <Pressable
-            onPress={jumpToToday}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Back to today"
-          >
-            <Text style={styles.backToToday}>Back to today</Text>
-          </Pressable>
-        ) : null}
-      </View>
       </View>
 
       {connectPrompts.map((goal) => (
@@ -2645,9 +2618,6 @@ export default function TodayScreen() {
       ))}
       {stepGroups.length > 0 ? (
         <>
-        {activeTip ? (
-          <ProTipCard text={activeTip.text} onDismiss={() => dismissDoTip(activeTip.id)} />
-        ) : null}
         {stepGroups.map((group, groupIndex) => (
           <View
             key={group.id}
@@ -2672,13 +2642,13 @@ export default function TodayScreen() {
                       <MaterialCommunityIcons
                         name={AREA_ICONS[group.category]}
                         size={15}
-                        color="#8e8e93"
+                        color={colors.muted}
                       />
                     ) : null}
                     <Text style={styles.cardHeaderTitle} numberOfLines={1}>
                       {group.label}
                     </Text>
-                    <Ionicons name="chevron-forward" size={15} color="#8e8e93" />
+                    <Ionicons name="chevron-forward" size={15} color={colors.muted} />
                   </Pressable>
                   <View style={styles.headerDivider} />
                 </>
@@ -2695,7 +2665,7 @@ export default function TodayScreen() {
                           <MaterialCommunityIcons
                             name="check-circle"
                             size={22}
-                            color="#248A3D"
+                            color={colors.green}
                           />
                         </View>
                         <View style={styles.nextCopy}>
@@ -2705,7 +2675,7 @@ export default function TodayScreen() {
                               value={nextTitle}
                               onChangeText={setNextTitle}
                               placeholder="Step name"
-                              placeholderTextColor="#8e8e93"
+                              placeholderTextColor={colors.muted}
                               style={styles.nextInput}
                               returnKeyType="done"
                               autoFocus
@@ -2752,7 +2722,6 @@ export default function TodayScreen() {
                   selectedDate,
                   weekStartsOn,
                 );
-                const streak = row?.streak ?? 0;
                 const loggedOnDay = row?.isComplete ?? false;
                 const onControl = () => {
                   if (futureDay) {
@@ -2813,7 +2782,6 @@ export default function TodayScreen() {
                       parentTitle={parentRowTitle(step, nodesById)}
                       detail={detail?.text}
                       overdue={detail?.overdue ?? false}
-                      streak={streak}
                       done={done}
                       control={control}
                       controlDisabled={futureDay}
@@ -2846,11 +2814,14 @@ export default function TodayScreen() {
         </>
       ) : (
         <View style={styles.emptyCard}>
-          <Text style={styles.emptyText}>
-            {selectedDate === today
-              ? 'No daily habits or key activities due today. Add some on the Goals tab.'
-              : 'Nothing scheduled for this day.'}
-          </Text>
+          {nodes.length === 0 ? (
+            <>
+              <Text style={styles.emptyTitle}>Add your first goal</Text>
+              <Text style={styles.emptyText}>Tap the + below to get started.</Text>
+            </>
+          ) : (
+            <Text style={styles.emptyText}>Nothing scheduled for this day.</Text>
+          )}
         </View>
       )}
     </ScrollView>
@@ -2867,10 +2838,9 @@ export default function TodayScreen() {
           void loadTodayData(visibleWeekStartRef.current);
         }}
       />
-      <FloatingAddButton onPress={openCreate} />
       {setupSheet}
       {cardMode ? (
-        <View style={styles.createdCard}>
+        <View style={[styles.createdCard, { bottom: tabBarHeight + space.sm }]}>
           <View style={styles.createdCardHeader}>
             <Text style={styles.createdCardTitle}>
               Goal created. Tap the ring to log it.
@@ -3052,21 +3022,21 @@ export default function TodayScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f4f4f6',
+    backgroundColor: colors.bg,
   },
   content: {
-    paddingTop: 12,
-    paddingBottom: 24 + FLOATING_ADD_BUTTON_CLEARANCE,
+    paddingTop: space.sm,
+    paddingBottom: space.xl,
   },
   contentWithCard: {
-    paddingBottom: 150 + FLOATING_ADD_BUTTON_CLEARANCE,
+    paddingBottom: 150,
   },
   doRowFresh: {
     borderWidth: 2,
-    borderColor: '#007aff',
-    borderRadius: 10,
-    marginHorizontal: 6,
-    marginVertical: 4,
+    borderColor: colors.blue,
+    borderRadius: radius.md,
+    marginHorizontal: space.xs,
+    marginVertical: space.xs,
   },
   titleLine: {
     flexDirection: 'row',
@@ -3088,7 +3058,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 12,
     right: 12,
-    bottom: 16 + FLOATING_ADD_BUTTON_SIZE + 12,
     backgroundColor: '#fff',
     borderRadius: 14,
     padding: 14,
@@ -3142,7 +3111,7 @@ const styles = StyleSheet.create({
     color: '#fff',
   },
   headerBlock: {
-    paddingHorizontal: 12,
+    paddingHorizontal: space.lg,
   },
   loadingState: {
     flex: 1,
@@ -3171,193 +3140,136 @@ const styles = StyleSheet.create({
   weekHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 6,
-    minHeight: 44,
+    gap: space.sm,
+    marginBottom: space.sm,
+    minHeight: tap,
   },
   weekRange: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    marginLeft: -space.md,
   },
   weekNavButton: {
-    width: 44,
-    height: 44,
+    width: tap,
+    height: tap,
     alignItems: 'center',
     justifyContent: 'center',
   },
   weekLabel: {
+    ...text.rowTitle,
     flexShrink: 1,
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#888',
+    color: colors.text,
   },
   todayButton: {
-    backgroundColor: '#e8f1ff',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    minHeight: 32,
+    justifyContent: 'center',
+    backgroundColor: colors.blueTint,
+    borderRadius: radius.pill,
+    paddingHorizontal: space.md,
   },
   todayButtonText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#007aff',
+    ...text.label,
+    fontFamily: fonts.body.semibold,
+    color: colors.blueText,
+  },
+  sparkleButton: {
+    width: tap,
+    height: tap,
+    borderRadius: radius.pill,
+    backgroundColor: colors.purpleTint,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   weekPager: {
-    marginBottom: 14,
-    minHeight: 64,
+    marginBottom: space.md,
+    minHeight: 52,
   },
   weekStrip: {
     flexDirection: 'row',
-    gap: 4,
+    gap: 6,
   },
   weekDayCell: {
     flex: 1,
+    height: 52,
     alignItems: 'center',
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: '#fff',
-    minHeight: 44,
     justifyContent: 'center',
-  },
-  weekDayCellToday: {
-    backgroundColor: '#007aff',
+    borderRadius: radius.tile,
+    backgroundColor: colors.card,
   },
   weekDayCellSelected: {
-    backgroundColor: '#fff',
-    borderWidth: 2,
-    borderColor: '#007aff',
-  },
-  weekDayCellSelectedToday: {
-    backgroundColor: '#007aff',
-    borderWidth: 2,
-    borderColor: '#0051a8',
+    backgroundColor: colors.blue,
   },
   weekDayAbbrev: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#888',
-    marginBottom: 2,
+    ...text.label,
+    color: colors.muted,
   },
   weekDayNumber: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#333',
+    ...text.dayNumber,
+    color: colors.text,
   },
   weekDayTextToday: {
-    color: '#fff',
+    color: colors.blueText,
   },
   weekDayTextSelected: {
-    color: '#007aff',
-  },
-  screenTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#111',
-    flexShrink: 1,
-  },
-  headingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-    gap: 8,
-  },
-  backToToday: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#007aff',
+    color: colors.card,
   },
   groupSpaced: {
-    marginTop: 12,
+    marginTop: space.sm,
   },
   checklistCard: {
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    marginHorizontal: 16,
+    backgroundColor: colors.card,
+    borderRadius: radius.card,
+    marginHorizontal: space.lg,
     overflow: 'hidden',
-  },
-  tipCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: '#E8F1FF',
-    borderRadius: 14,
-    marginHorizontal: 16,
-    marginBottom: 12,
-    paddingVertical: 12,
-    paddingLeft: 12,
-    paddingRight: 14,
-  },
-  tipCopy: {
-    flex: 1,
-    gap: 2,
-  },
-  tipKicker: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    color: '#007aff',
-  },
-  tipText: {
-    fontSize: 15,
-    lineHeight: 20,
-    color: '#1C1C1E',
-  },
-  tipDismiss: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#007aff',
   },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingTop: 12,
-    paddingBottom: 10,
-    paddingLeft: 8,
-    paddingRight: 16,
+    gap: space.sm,
+    minHeight: 48,
+    paddingLeft: space.lg,
+    paddingRight: space.lg,
   },
   cardHeaderTitle: {
+    ...text.rowTitle,
+    fontFamily: fonts.body.bold,
     flex: 1,
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#1C1C1E',
+    color: colors.text,
   },
   headerDivider: {
-    height: 1,
-    backgroundColor: '#ECECEF',
-    marginLeft: 8,
-    marginRight: 16,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.line,
+    marginHorizontal: space.lg,
   },
   hairline: {
-    height: 1,
-    backgroundColor: '#ECECEF',
-    marginLeft: 8 + 44 + 10,
-    marginRight: 16,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.line,
+    marginLeft: space.md + tap + space.md,
+    marginRight: space.lg,
   },
   doRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 64,
-    paddingVertical: 10,
-    paddingLeft: 8,
-    paddingRight: 16,
-    gap: 10,
+    minHeight: 68,
+    paddingVertical: space.md,
+    paddingLeft: space.md,
+    paddingRight: space.lg,
+    gap: space.md,
   },
   controlHit: {
-    width: 44,
-    height: 44,
+    width: tap,
+    height: tap,
     alignItems: 'center',
     justifyContent: 'center',
   },
   nextRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    paddingVertical: 10,
-    paddingLeft: 8,
-    paddingRight: 16,
-    gap: 10,
+    paddingVertical: space.md,
+    paddingLeft: space.md,
+    paddingRight: space.lg,
+    gap: space.md,
   },
   nextCopy: {
     flex: 1,
@@ -3365,56 +3277,57 @@ const styles = StyleSheet.create({
     paddingTop: 6,
   },
   nextMessage: {
-    fontSize: 15,
-    lineHeight: 20,
-    color: '#1C1C1E',
+    ...text.body,
+    color: colors.text,
   },
   nextInput: {
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    borderColor: colors.line,
+    borderRadius: radius.sm,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    fontFamily: fonts.body.regular,
     fontSize: 17,
-    minHeight: 44,
-    color: '#1C1C1E',
+    minHeight: tap,
+    color: colors.text,
   },
   controlDisabled: {
     opacity: 0.4,
   },
   weekDots: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
+    gap: space.sm,
     flexShrink: 0,
   },
-  weekDotSlot: {
-    width: 16,
-    alignItems: 'center',
+  weekDotsRow: {
+    flexDirection: 'row',
+    gap: space.sm,
   },
-  weekDotBox: {
-    width: 8,
-    height: 8,
+  weekDotSlot: {
+    width: 12,
+    height: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
   weekDotSessions: {
-    marginTop: 1,
-    fontSize: 9,
-    lineHeight: 11,
-    fontWeight: '600',
-    color: '#248A3D',
+    position: 'absolute',
+    top: 12,
+    fontFamily: fonts.body.semibold,
+    fontSize: 8,
+    lineHeight: 9,
+    color: colors.greenText,
   },
   weekDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 12,
+    height: 12,
+    borderRadius: radius.pill,
   },
   weekDotDone: {
-    backgroundColor: '#248A3D',
+    backgroundColor: colors.green,
   },
   weekDotPartial: {
-    backgroundColor: '#D1D1D6',
+    backgroundColor: colors.fill,
+    borderWidth: 1.5,
+    borderColor: colors.green,
     overflow: 'hidden',
   },
   weekDotPartialFill: {
@@ -3423,39 +3336,44 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     height: '50%',
-    backgroundColor: '#248A3D',
+    backgroundColor: colors.green,
   },
   weekDotMissed: {
-    backgroundColor: '#D1D1D6',
+    backgroundColor: colors.line,
   },
   weekDotDisabled: {
-    backgroundColor: '#E5E5EA',
+    backgroundColor: colors.fill,
+    opacity: 0.5,
   },
   weekDotHollow: {
-    backgroundColor: 'transparent',
+    backgroundColor: colors.card,
     borderWidth: 1.5,
-    borderColor: '#D1D1D6',
+    borderColor: colors.line,
+  },
+  weekDotPlanned: {
+    borderWidth: 1.5,
+    borderColor: colors.green,
   },
   weekDotRing: {
     position: 'absolute',
-    top: -3.5,
-    right: -3.5,
-    bottom: -3.5,
-    left: -3.5,
-    borderRadius: 8,
+    top: -3,
+    right: -3,
+    bottom: -3,
+    left: -3,
+    borderRadius: radius.pill,
     borderWidth: 1.5,
-    borderColor: '#1C1C1E',
+    borderColor: colors.text,
   },
   graphic: {
-    width: 32,
-    height: 32,
+    width: RING_SIZE,
+    height: RING_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
   },
   percentLabel: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: '#248A3D',
+    fontFamily: fonts.display.bold,
+    fontSize: 11,
+    color: colors.greenText,
   },
   graphicOverlay: {
     position: 'absolute',
@@ -3471,38 +3389,37 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   checklistTitle: {
+    ...text.rowTitle,
     flexShrink: 1,
-    fontSize: 17,
-    fontWeight: '500',
-    color: '#1C1C1E',
+    color: colors.text,
   },
   checklistTitleDone: {
-    color: '#6B6B70',
+    color: colors.muted,
   },
   subtitle: {
-    fontSize: 14,
-    color: '#6B6B70',
+    ...text.rowSub,
+    color: colors.muted,
   },
   subtitleOverdue: {
-    color: STATUS_COLORS.encourage,
-    fontWeight: '500',
-  },
-  streakText: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#C2410C',
+    fontFamily: fonts.body.medium,
+    color: colors.amberText,
   },
   emptyCard: {
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    marginHorizontal: 16,
-    padding: 16,
+    backgroundColor: colors.card,
+    borderRadius: radius.card,
+    marginHorizontal: space.lg,
+    padding: space.xl,
+    gap: space.xs,
+  },
+  emptyTitle: {
+    ...text.rowTitle,
+    color: colors.text,
+    textAlign: 'center',
   },
   emptyText: {
-    fontSize: 15,
-    color: '#666',
+    ...text.rowSub,
+    color: colors.muted,
     textAlign: 'center',
-    lineHeight: 22,
   },
   pressed: {
     opacity: 0.7,

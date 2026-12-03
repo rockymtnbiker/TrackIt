@@ -130,6 +130,22 @@ const RING_RADIUS = 15;
 const RING_STROKE = 3.5;
 const SEGMENT_GAP = 3;
 
+/**
+ * Home week range: "Nov 15 – Nov 21". The year shows only when the week crosses into another
+ * year ("Dec 28, 2026 – Jan 3, 2027") or is in a year other than today's ("Nov 15 – Nov 21, 2025").
+ */
+function formatWeekRange(start: string, end: string, today: string): string {
+  const startYear = start.slice(0, 4);
+  const endYear = end.slice(0, 4);
+  if (startYear !== endYear) {
+    return `${formatDate(start)} – ${formatDate(end)}`;
+  }
+  if (startYear !== today.slice(0, 4)) {
+    return `${formatShortDate(start)} – ${formatDate(end)}`;
+  }
+  return `${formatShortDate(start)} – ${formatShortDate(end)}`;
+}
+
 type RepeatingRow = {
   id: string;
   title: string;
@@ -2539,9 +2555,19 @@ export default function TodayScreen() {
               color={canGoPrevious ? colors.text : colors.line}
             />
           </Pressable>
-          <Text style={styles.weekLabel} numberOfLines={1}>
-            {formatDate(visibleDays[0]?.dateString ?? visibleWeekStart)} –{' '}
-            {formatDate(visibleDays[6]?.dateString ?? visibleWeekStart)}
+          {/* Shrinks slightly instead of truncating, so a cross-year range fits beside the
+              Today pill and the sparkle on a 390pt screen. */}
+          <Text
+            style={styles.weekLabel}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
+          >
+            {formatWeekRange(
+              visibleDays[0]?.dateString ?? visibleWeekStart,
+              visibleDays[6]?.dateString ?? visibleWeekStart,
+              today,
+            )}
           </Text>
           <Pressable
             onPress={() =>

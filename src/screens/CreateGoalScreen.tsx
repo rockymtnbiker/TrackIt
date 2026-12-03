@@ -1,8 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type RefObject } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,7 +14,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DatePickerModal } from '../components/DatePickerModal';
-import { KeyboardSafe } from '../components/KeyboardSafe';
 import { showGoalAddedToast } from '../lib/goalAddedToast';
 import { WEEKDAY_INITIALS, WEEKDAY_NAMES } from '../lib/goalDetailText';
 import { createGoal, type GoalInput } from '../lib/goalTreeApi';
@@ -40,7 +41,11 @@ const CADENCES: { value: Cadence; label: string; period: string }[] = [
 ];
 
 /** Version 1 limits for counts: 1–12 a day, 1–21 a week, 1–60 a month. */
-const COUNT_MAX: Record<Cadence, number> = { daily: 12, weekly: 21, monthly: 60 };
+const COUNT_MAX: Record<Cadence, number> = {
+  daily: 12,
+  weekly: 21,
+  monthly: 60,
+};
 
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 
@@ -95,7 +100,11 @@ type Draft = {
  */
 function fieldsFor(draft: Draft): GoalInput {
   const count = isCountUnit(draft.unit);
-  const amount = parseAmount(draft.amount) ?? 1;
+  // The amount is optional. A blank count is 1 (a simple yes or no); a blank amount has no
+  // target, as in version 1.
+  const entered = parseAmount(draft.amount);
+  const amount = entered ?? 1;
+  const target = entered;
   const unitText = draft.unit.trim();
 
   let repeatPeriod: RepeatPeriod | null = null;
@@ -112,7 +121,7 @@ function fieldsFor(draft: Draft): GoalInput {
         timesPerDay = clampCount(amount, COUNT_MAX.daily);
       } else {
         unit = unitText;
-        targetAmount = amount * 7;
+        targetAmount = target == null ? null : target * 7;
       }
     } else if (draft.cadence === 'weekly') {
       repeatPeriod = 'week';
@@ -121,7 +130,7 @@ function fieldsFor(draft: Draft): GoalInput {
         targetAmount = clampCount(amount, COUNT_MAX.weekly);
       } else {
         unit = unitText;
-        targetAmount = amount;
+        targetAmount = target;
       }
     } else {
       repeatPeriod = 'month';
@@ -130,12 +139,12 @@ function fieldsFor(draft: Draft): GoalInput {
         targetAmount = clampCount(amount, COUNT_MAX.monthly);
       } else {
         unit = unitText;
-        targetAmount = amount;
+        targetAmount = target;
       }
     }
   } else if (draft.kind === 'addsUp') {
     unit = unitText || 'times';
-    targetAmount = amount;
+    targetAmount = target;
   }
 
   const dates = captureStatusDates(
@@ -162,6 +171,31 @@ function fieldsFor(draft: Draft): GoalInput {
   };
 }
 
+/**
+ * How far the keyboard covers the sheet, in points. KeyboardAvoidingView measures itself inside
+ * the page sheet but the keyboard in screen terms, so in a sheet it lifts too little and the
+ * bottom of the sheet ends up behind the keyboard. Measuring in window terms avoids that.
+ */
+function useKeyboardOverlap(ref: RefObject<ComponentRef<typeof View> | null>): number {
+  const [overlap, setOverlap] = useState(0);
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillChangeFrame' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const show = Keyboard.addListener(showEvent, (event) => {
+      const keyboardTop = event.endCoordinates.screenY;
+      ref.current?.measureInWindow((_x, y, _width, height) => {
+        setOverlap(Math.max(0, y + height - keyboardTop));
+      });
+    });
+    const hide = Keyboard.addListener(hideEvent, () => setOverlap(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [ref]);
+  return overlap;
+}
+
 export default function CreateGoalScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState<Draft>({
@@ -174,6 +208,7 @@ export default function CreateGoalScreen({ navigation }: Props) {
     plannedDays: [],
     targetDate: null,
   });
+  const sheetRef = useRef<ComponentRef<typeof View>>(null);
   const [pickingDate, setPickingDate] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -184,8 +219,9 @@ export default function CreateGoalScreen({ navigation }: Props) {
   const showsAmount = draft.kind !== 'once';
   const countMax = draft.kind === 'repeats' && count ? COUNT_MAX[draft.cadence] : null;
   const amountValue = parseAmount(draft.amount);
-  const canSave =
-    draft.title.trim().length > 0 && (!showsAmount || amountValue != null) && !saving;
+  // Only the name is required; everything else is optional.
+  const canSave = draft.title.trim().length > 0 && !saving;
+  const keyboardOverlap = useKeyboardOverlap(sheetRef);
 
   const setAmount = (value: number) => {
     const floor = Math.max(1, value);
@@ -236,7 +272,7 @@ export default function CreateGoalScreen({ navigation }: Props) {
           : null;
 
   return (
-    <View style={styles.sheet}>
+    <View ref={sheetRef} style={[styles.sheet, { paddingBottom: keyboardOverlap }]}>
       <View style={styles.header}>
         <Pressable
           onPress={() => navigation.goBack()}
@@ -252,55 +288,55 @@ export default function CreateGoalScreen({ navigation }: Props) {
         <View style={styles.headerButton} />
       </View>
 
-      <KeyboardSafe keyboardVerticalOffset={0}>
-        <ScrollView
-          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xl }]}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
-        >
-          <Text style={styles.label}>What do you want to do?</Text>
-          <TextInput
-            value={draft.title}
-            onChangeText={(title) => update({ title })}
-            placeholder="Run 4 times a week"
-            placeholderTextColor={colors.muted}
-            style={styles.input}
-            returnKeyType="next"
-            autoFocus
-          />
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+      >
+        <Text style={styles.label}>What do you want to do?</Text>
+        <TextInput
+          value={draft.title}
+          onChangeText={(title) => update({ title })}
+          placeholder="Run 4 times a week"
+          placeholderTextColor={colors.muted}
+          style={styles.input}
+          returnKeyType="next"
+          autoFocus
+        />
 
-          <Text style={styles.label}>Why does this matter? Finish this sentence</Text>
-          <TextInput
-            value={draft.why}
-            onChangeText={(why) => update({ why })}
-            style={[styles.input, styles.multiline]}
-            multiline
-          />
+        <Text style={styles.label}>Why does this matter? Finish this sentence</Text>
+        <TextInput
+          value={draft.why}
+          onChangeText={(why) => update({ why })}
+          style={[styles.input, styles.multiline]}
+          multiline
+        />
 
-          <Text style={styles.label}>What kind of goal?</Text>
-          <View style={styles.segments} accessibilityRole="radiogroup">
-            {KINDS.map((kind) => {
-              const selected = draft.kind === kind.value;
-              return (
-                <Pressable
-                  key={kind.value}
-                  onPress={() => update({ kind: kind.value })}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  style={[styles.segment, selected && styles.segmentSelected]}
-                >
-                  <Text style={[styles.segmentText, selected && styles.segmentTextSelected]}>
-                    {kind.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+        <Text style={styles.label}>What kind of goal?</Text>
+        <View style={styles.segments} accessibilityRole="radiogroup">
+          {KINDS.map((kind) => {
+            const selected = draft.kind === kind.value;
+            return (
+              <Pressable
+                key={kind.value}
+                onPress={() => update({ kind: kind.value })}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                style={[styles.segment, selected && styles.segmentSelected]}
+              >
+                <Text style={[styles.segmentText, selected && styles.segmentTextSelected]}>
+                  {kind.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
 
-          {draft.kind === 'repeats' ? (
-            <>
-              <Text style={styles.label}>How often?</Text>
-              <View style={styles.chips} accessibilityRole="radiogroup">
+        {draft.kind === 'repeats' ? (
+          <>
+            <Text style={styles.label}>How often?</Text>
+            <View style={styles.chips} accessibilityRole="radiogroup">
               {CADENCES.map((cadence) => {
                 const selected = draft.cadence === cadence.value;
                 return (
@@ -322,147 +358,156 @@ export default function CreateGoalScreen({ navigation }: Props) {
                   </Pressable>
                 );
               })}
-              </View>
-            </>
-          ) : null}
+            </View>
+          </>
+        ) : null}
 
-          {showsAmount ? (
-            <>
-              <Text style={styles.label}>{amountLabel}</Text>
-              <View style={styles.amountRow}>
-                <Pressable
-                  onPress={() => step(-1)}
-                  accessibilityRole="button"
-                  accessibilityLabel="Less"
-                  style={({ pressed }) => [styles.stepButton, pressed && styles.pressed]}
-                >
-                  <Ionicons name="remove" size={22} color={colors.text} />
-                </Pressable>
-                <TextInput
-                  value={draft.amount}
-                  onChangeText={(amount) => update({ amount: amount.replace(/[^0-9.]/g, '') })}
-                  onEndEditing={() => {
-                    if (amountValue != null) {
-                      setAmount(count ? Math.round(amountValue) : amountValue);
-                    }
-                  }}
-                  keyboardType={count ? 'number-pad' : 'decimal-pad'}
-                  style={styles.amountInput}
-                  accessibilityLabel="Amount"
-                  selectTextOnFocus
-                />
-                <Pressable
-                  onPress={() => step(1)}
-                  accessibilityRole="button"
-                  accessibilityLabel="More"
-                  style={({ pressed }) => [styles.stepButton, pressed && styles.pressed]}
-                >
-                  <Ionicons name="add" size={22} color={colors.text} />
-                </Pressable>
-                <TextInput
-                  value={draft.unit}
-                  onChangeText={(unit) => update({ unit })}
-                  placeholder="times"
-                  placeholderTextColor={colors.muted}
-                  style={[styles.input, styles.unitInput]}
-                  autoCapitalize="none"
-                  accessibilityLabel="Unit"
-                  selectTextOnFocus
-                />
-              </View>
-              {amountNote ? <Text style={styles.note}>{amountNote}</Text> : null}
-            </>
-          ) : null}
-
-          {draft.kind === 'repeats' && draft.cadence === 'weekly' ? (
-            <>
-              <Text style={styles.label}>
-                Planned days (optional). A plan, not a rule: log any day.
-              </Text>
-              <View style={styles.days}>
-                {ALL_DAYS.map((day) => {
-                  const selected = draft.plannedDays.includes(day);
-                  return (
-                    <Pressable
-                      key={day}
-                      onPress={() => toggleDay(day)}
-                      accessibilityRole="checkbox"
-                      accessibilityLabel={WEEKDAY_NAMES[day]}
-                      accessibilityState={{ checked: selected }}
-                      style={[styles.day, selected && styles.daySelected]}
-                    >
-                      <Text style={[styles.dayText, selected && styles.dayTextSelected]}>
-                        {WEEKDAY_INITIALS[day]}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </>
-          ) : null}
-
-          <View style={styles.dateRow}>
-            <Pressable
-              onPress={() => setPickingDate(true)}
-              accessibilityRole="button"
-              accessibilityLabel={
-                draft.targetDate
-                  ? `Target date (optional), ${formatTargetDate(draft.targetDate)}`
-                  : 'Target date (optional)'
-              }
-              style={({ pressed }) => [styles.dateButton, pressed && styles.pressed]}
-            >
-              <Ionicons name="calendar-outline" size={18} color={colors.muted} />
-              <Text style={styles.dateLabel}>Target date (optional)</Text>
-              {draft.targetDate ? (
-                <Text style={styles.dateValue}>{formatTargetDate(draft.targetDate)}</Text>
-              ) : null}
-            </Pressable>
-            {draft.targetDate ? (
+        {showsAmount ? (
+          <>
+            <Text style={styles.label}>{amountLabel}</Text>
+            <View style={styles.amountRow}>
               <Pressable
-                onPress={() => update({ targetDate: null })}
+                onPress={() => step(-1)}
                 accessibilityRole="button"
-                accessibilityLabel="Clear target date"
-                style={({ pressed }) => [styles.clearButton, pressed && styles.pressed]}
+                accessibilityLabel="Less"
+                style={({ pressed }) => [styles.stepButton, pressed && styles.pressed]}
               >
-                <Ionicons name="close-circle" size={20} color={colors.muted} />
+                <Ionicons name="remove" size={22} color={colors.text} />
               </Pressable>
-            ) : null}
-          </View>
+              <TextInput
+                value={draft.amount}
+                onChangeText={(amount) => update({ amount: amount.replace(/[^0-9.]/g, '') })}
+                onEndEditing={() => {
+                  if (amountValue != null) {
+                    setAmount(count ? Math.round(amountValue) : amountValue);
+                  }
+                }}
+                keyboardType={count ? 'number-pad' : 'decimal-pad'}
+                style={styles.amountInput}
+                accessibilityLabel="Amount"
+                selectTextOnFocus
+              />
+              <Pressable
+                onPress={() => step(1)}
+                accessibilityRole="button"
+                accessibilityLabel="More"
+                style={({ pressed }) => [styles.stepButton, pressed && styles.pressed]}
+              >
+                <Ionicons name="add" size={22} color={colors.text} />
+              </Pressable>
+              <TextInput
+                value={draft.unit}
+                onChangeText={(unit) => update({ unit })}
+                placeholder="times"
+                placeholderTextColor={colors.muted}
+                style={[styles.input, styles.unitInput]}
+                autoCapitalize="none"
+                accessibilityLabel="Unit"
+                selectTextOnFocus
+              />
+            </View>
+            {amountNote ? <Text style={styles.note}>{amountNote}</Text> : null}
+          </>
+        ) : null}
 
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-
-          <Pressable
-            onPress={() => save(false)}
-            disabled={!canSave}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !canSave }}
-            style={({ pressed }) => [
-              styles.createButton,
-              !canSave && styles.createButtonDisabled,
-              pressed && canSave && styles.pressed,
-            ]}
-          >
-            {saving ? (
-              <ActivityIndicator color={colors.card} />
-            ) : (
-              <Text style={styles.createText}>Create goal</Text>
-            )}
-          </Pressable>
-
-          <Pressable
-            onPress={() => save(true)}
-            disabled={!canSave}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !canSave }}
-            style={({ pressed }) => [styles.detailsButton, pressed && canSave && styles.pressed]}
-          >
-            <Text style={[styles.detailsText, !canSave && styles.detailsTextDisabled]}>
-              Add more details
+        {draft.kind === 'repeats' && draft.cadence === 'weekly' ? (
+          <>
+            <Text style={styles.label}>
+              Planned days (optional). A plan, not a rule: log any day.
             </Text>
+            <View style={styles.days}>
+              {ALL_DAYS.map((day) => {
+                const selected = draft.plannedDays.includes(day);
+                return (
+                  <Pressable
+                    key={day}
+                    onPress={() => toggleDay(day)}
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={WEEKDAY_NAMES[day]}
+                    accessibilityState={{ checked: selected }}
+                    style={[styles.day, selected && styles.daySelected]}
+                  >
+                    <Text style={[styles.dayText, selected && styles.dayTextSelected]}>
+                      {WEEKDAY_INITIALS[day]}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>
+        ) : null}
+
+        <View style={styles.dateRow}>
+          <Pressable
+            onPress={() => setPickingDate(true)}
+            accessibilityRole="button"
+            accessibilityLabel={
+              draft.targetDate
+                ? `Target date (optional), ${formatTargetDate(draft.targetDate)}`
+                : 'Target date (optional)'
+            }
+            style={({ pressed }) => [styles.dateButton, pressed && styles.pressed]}
+          >
+            <Ionicons name="calendar-outline" size={18} color={colors.muted} />
+            <Text style={styles.dateLabel}>Target date (optional)</Text>
+            {draft.targetDate ? (
+              <Text style={styles.dateValue}>{formatTargetDate(draft.targetDate)}</Text>
+            ) : null}
           </Pressable>
-        </ScrollView>
-      </KeyboardSafe>
+          {draft.targetDate ? (
+            <Pressable
+              onPress={() => update({ targetDate: null })}
+              accessibilityRole="button"
+              accessibilityLabel="Clear target date"
+              style={({ pressed }) => [styles.clearButton, pressed && styles.pressed]}
+            >
+              <Ionicons name="close-circle" size={20} color={colors.muted} />
+            </Pressable>
+          ) : null}
+        </View>
+      </ScrollView>
+
+      {/* Pinned below the form and above the keyboard, so both buttons are always reachable. */}
+      <View
+        style={[
+          styles.footer,
+          {
+            paddingBottom: keyboardOverlap > 0 ? space.sm : insets.bottom + space.sm,
+          },
+        ]}
+      >
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+
+        <Pressable
+          onPress={() => save(false)}
+          disabled={!canSave}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !canSave }}
+          style={({ pressed }) => [
+            styles.createButton,
+            !canSave && styles.createButtonDisabled,
+            pressed && canSave && styles.pressed,
+          ]}
+        >
+          {saving ? (
+            <ActivityIndicator color={colors.card} />
+          ) : (
+            <Text style={styles.createText}>Create goal</Text>
+          )}
+        </Pressable>
+
+        <Pressable
+          onPress={() => save(true)}
+          disabled={!canSave}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !canSave }}
+          style={({ pressed }) => [styles.detailsButton, pressed && canSave && styles.pressed]}
+        >
+          <Text style={[styles.detailsText, !canSave && styles.detailsTextDisabled]}>
+            Add more details
+          </Text>
+        </Pressable>
+      </View>
 
       {pickingDate ? (
         <DatePickerModal
@@ -509,9 +554,20 @@ const styles = StyleSheet.create({
     lineHeight: 30,
     color: colors.text,
   },
+  scroll: {
+    flex: 1,
+  },
   content: {
     paddingHorizontal: space.lg,
     paddingTop: space.sm,
+    paddingBottom: space.xl,
+  },
+  footer: {
+    paddingHorizontal: space.lg,
+    paddingTop: space.sm,
+    backgroundColor: colors.bg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
   },
   label: {
     ...text.label,
@@ -670,10 +726,9 @@ const styles = StyleSheet.create({
   error: {
     ...text.rowSub,
     color: colors.amberText,
-    marginTop: space.md,
+    marginBottom: space.sm,
   },
   createButton: {
-    marginTop: space.xl,
     minHeight: 52,
     borderRadius: radius.pill,
     backgroundColor: colors.blue,

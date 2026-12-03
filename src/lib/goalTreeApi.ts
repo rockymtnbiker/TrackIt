@@ -49,6 +49,9 @@ type GoalRow = {
   group_goal_id?: string | null;
   group_link?: string | null;
   connected_at?: string | null;
+  /** Version 2 (migration 20261203120000): when a goal was closed, and why. */
+  closed_at?: string | null;
+  close_reason?: string | null;
 };
 
 export type GoalInput = {

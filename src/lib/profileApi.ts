@@ -5,6 +5,11 @@ type ProfileRow = {
   display_name: string | null;
   onboarded_at?: string | null;
   age_range?: string | null;
+  /** Version 2 (migration 20261203120000). Not read or written by the app yet. */
+  screen_name?: string | null;
+  screen_name_changed_at?: string | null;
+  birthdate?: string | null;
+  icon_letters?: string | null;
 };
 
 export type AgeRange = 'under_18' | '18_24' | '25_34' | '35_49' | '50_plus' | 'prefer_not';

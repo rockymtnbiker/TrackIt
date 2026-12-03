@@ -19,6 +19,7 @@ The design canvas is online ("TrackIt — fresh-eyes layout and screens"). Rich 
 ## How to work
 - One slice per prompt. Keep each slice small, leave the app working, and keep `npx tsc --noEmit` clean.
 - Use the theme tokens in src/theme (colors, space, radius, tap, fonts, text) for all new UI. Do not hardcode colors in new code. Minimum tap target 44.
+- Fonts: Dec 3: the app uses the iOS system font (not Inter or Space Grotesk). The canvas boards still show Inter and Space Grotesk; follow the boards for size, weight and layout only.
 - Commit locally after each slice with a clear message. Do NOT push and do NOT run eas; Rich does that.
 - Do NOT run SQL against Supabase. Write migrations to supabase/migrations/ and show them to Rich; he runs them in the dashboard. Dev and hosted apps share one database, so be careful with anything that changes or deletes data. Check the live Table Editor, not only the migration files, when unsure of the schema.
 - Native changes (new native libraries, Apple sign-in, Declared Age Range) need a new TestFlight build, not an OTA update. Say so when a slice needs one.

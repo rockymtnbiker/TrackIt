@@ -75,7 +75,7 @@ const styles = StyleSheet.create({
   title: {
     marginTop: space.sm,
     marginBottom: space.xl,
-    fontFamily: fonts.display.bold,
+    fontWeight: fonts.bold,
     fontSize: 28,
     color: colors.text,
   },
@@ -92,7 +92,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   rowText: {
-    fontFamily: fonts.body.regular,
+    fontWeight: fonts.regular,
     fontSize: 16,
     color: colors.text,
   },

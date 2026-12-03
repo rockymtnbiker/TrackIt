@@ -1,32 +1,35 @@
-// Font family names, exactly as App.tsx registers them with useFonts.
-// If a font fails to load, the app falls back to the system font.
+import type { TextStyle } from 'react-native';
+
+// Dec 3: the app uses the iOS system font (not Inter or Space Grotesk). No fontFamily is set
+// anywhere; weight comes from fontWeight. Spread a weight into a style: { fontWeight: fonts.semibold }.
 export const fonts = {
-  body: {
-    regular: 'Inter_400Regular',
-    medium: 'Inter_500Medium',
-    semibold: 'Inter_600SemiBold',
-    bold: 'Inter_700Bold',
-  },
-  display: {
-    medium: 'SpaceGrotesk_500Medium',
-    bold: 'SpaceGrotesk_700Bold',
-  },
+  regular: '400',
+  medium: '500',
+  semibold: '600',
+  bold: '700',
 } as const;
 
 /**
- * Type scale, taken from the Home and Goal boards on the canvas. It may be extended as more
- * screens are built. Spread a token into a style: { ...text.rowTitle, color: colors.text }.
+ * Type scale, taken from the Home and Goal boards on the canvas (sizes, weights and line heights
+ * only; the boards' fonts are not used). It may be extended as more screens are built.
+ * Spread a token into a style: { ...text.rowTitle, color: colors.text }.
+ * Number tokens use tabular digits so they do not shift as they change.
  */
 export const text = {
-  screenTitle: { fontFamily: fonts.display.bold, fontSize: 28, lineHeight: 32 },
-  bigNumber: { fontFamily: fonts.display.bold, fontSize: 48 },
-  statNumber: { fontFamily: fonts.display.bold, fontSize: 22 },
-  dayNumber: { fontFamily: fonts.display.bold, fontSize: 18, lineHeight: 22 },
-  rowTitle: { fontFamily: fonts.body.semibold, fontSize: 15, lineHeight: 20 },
-  body: { fontFamily: fonts.body.medium, fontSize: 14, lineHeight: 19 },
-  rowSub: { fontFamily: fonts.body.regular, fontSize: 13, lineHeight: 18 },
-  label: { fontFamily: fonts.body.medium, fontSize: 12, lineHeight: 16 },
-  tab: { fontFamily: fonts.body.semibold, fontSize: 13 },
-  button: { fontFamily: fonts.body.semibold, fontSize: 16 },
-  pill: { fontFamily: fonts.body.semibold, fontSize: 14 },
-} as const;
+  screenTitle: { fontWeight: fonts.bold, fontSize: 28, lineHeight: 32 },
+  bigNumber: { fontWeight: fonts.bold, fontSize: 48, fontVariant: ['tabular-nums'] },
+  statNumber: { fontWeight: fonts.bold, fontSize: 22, fontVariant: ['tabular-nums'] },
+  dayNumber: {
+    fontWeight: fonts.bold,
+    fontSize: 18,
+    lineHeight: 22,
+    fontVariant: ['tabular-nums'],
+  },
+  rowTitle: { fontWeight: fonts.semibold, fontSize: 15, lineHeight: 20 },
+  body: { fontWeight: fonts.medium, fontSize: 14, lineHeight: 19 },
+  rowSub: { fontWeight: fonts.regular, fontSize: 13, lineHeight: 18 },
+  label: { fontWeight: fonts.medium, fontSize: 12, lineHeight: 16 },
+  tab: { fontWeight: fonts.semibold, fontSize: 13 },
+  button: { fontWeight: fonts.semibold, fontSize: 16 },
+  pill: { fontWeight: fonts.semibold, fontSize: 14 },
+} satisfies Record<string, TextStyle>;

@@ -48,7 +48,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   message: {
-    fontFamily: fonts.display.medium,
+    fontWeight: fonts.medium,
     fontSize: 24,
     lineHeight: 32,
     color: colors.text,
@@ -60,7 +60,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   linkText: {
-    fontFamily: fonts.body.semibold,
+    fontWeight: fonts.semibold,
     fontSize: 17,
     color: colors.blueText,
   },

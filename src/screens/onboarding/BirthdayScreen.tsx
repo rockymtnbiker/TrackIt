@@ -163,14 +163,14 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   title: {
-    fontFamily: fonts.display.bold,
+    fontWeight: fonts.bold,
     fontSize: 28,
     lineHeight: 34,
     color: colors.text,
     textAlign: 'center',
   },
   reason: {
-    fontFamily: fonts.body.regular,
+    fontWeight: fonts.regular,
     fontSize: 16,
     lineHeight: 22,
     color: colors.muted,
@@ -193,7 +193,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   androidText: {
-    fontFamily: fonts.body.regular,
+    fontWeight: fonts.regular,
     fontSize: 17,
     color: colors.text,
   },
@@ -201,7 +201,7 @@ const styles = StyleSheet.create({
     color: colors.muted,
   },
   error: {
-    fontFamily: fonts.body.medium,
+    fontWeight: fonts.medium,
     fontSize: 14,
     color: colors.amberText,
     textAlign: 'center',

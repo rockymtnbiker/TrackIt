@@ -3196,7 +3196,7 @@ const styles = StyleSheet.create({
   },
   todayButtonText: {
     ...text.label,
-    fontFamily: fonts.body.semibold,
+    fontWeight: fonts.semibold,
     color: colors.blueText,
   },
   sparkleButton: {
@@ -3259,7 +3259,7 @@ const styles = StyleSheet.create({
   },
   cardHeaderTitle: {
     ...text.rowTitle,
-    fontFamily: fonts.body.bold,
+    fontWeight: fonts.bold,
     flex: 1,
     color: colors.text,
   },
@@ -3312,7 +3312,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
-    fontFamily: fonts.body.regular,
+    fontWeight: fonts.regular,
     fontSize: 17,
     minHeight: tap,
     color: colors.text,
@@ -3337,7 +3337,7 @@ const styles = StyleSheet.create({
   weekDotSessions: {
     position: 'absolute',
     top: 12,
-    fontFamily: fonts.body.semibold,
+    fontWeight: fonts.semibold,
     fontSize: 8,
     lineHeight: 9,
     color: colors.greenText,
@@ -3397,7 +3397,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   percentLabel: {
-    fontFamily: fonts.display.bold,
+    fontWeight: fonts.bold,
     fontSize: 11,
     color: colors.greenText,
   },
@@ -3427,7 +3427,7 @@ const styles = StyleSheet.create({
     color: colors.muted,
   },
   subtitleOverdue: {
-    fontFamily: fonts.body.medium,
+    fontWeight: fonts.medium,
     color: colors.amberText,
   },
   emptyCard: {

@@ -7,7 +7,7 @@ How we work: small slices, one prompt each, tested in Expo Go, then commit, push
 ## Slice order (each slice leaves the app working)
 
 **A. Foundation**
-1. Theme file: colors (#F3F3F5 background, white cards, blue, green, amber, purple, no red), type (Inter, Space Grotesk), radius, spacing. Every later slice uses it. (Rich has the prompt for this; it creates src/theme/ with no visible change.)
+1. Theme file: colors (#F3F3F5 background, white cards, blue, green, amber, purple, no red), type (the iOS system font; see the Dec 3 note in docs/screens-and-decisions.md), radius, spacing. Every later slice uses it. (Rich has the prompt for this; it creates src/theme/ with no visible change.)
 2. Navigation shell: bottom bar Home, People, + and the J circle (icons only, one pill). Replaces the Plan, Do, Reflect, Connect tabs. Old screens stay reachable until replaced.
 3. Data changes in one migration: status done becomes achieved, plus closed; screen_name (unique, one change per 30 days, word filter); birthdate; icon letters on profiles; fields for goal types (Adds up, per-day amount, planned days); keep goal_targets history.
 

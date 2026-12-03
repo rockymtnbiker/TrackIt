@@ -557,7 +557,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.blue,
   },
   letter: {
-    fontFamily: fonts.body.semibold,
+    fontWeight: fonts.semibold,
     fontSize: 18,
   },
 });

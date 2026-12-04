@@ -422,14 +422,6 @@ function DashboardStackNavigator() {
   );
 }
 
-function ConnectDot() {
-  return (
-    <View style={styles.dotRing} accessibilityLabel="New activity">
-      <View style={styles.dot} />
-    </View>
-  );
-}
-
 /** First letter of the person's name for the J circle, until icon letters exist (slice A3). */
 function useProfileLetter(): string {
   const [letter, setLetter] = useState('');
@@ -489,12 +481,10 @@ function TabScreens() {
         component={CommunityStackNavigator}
         options={{
           tabBarLabel: 'People',
-          tabBarAccessibilityLabel: hasAttention ? 'People, new activity' : 'People',
+          // The bar draws a blue dot for a badge; the number is not shown.
+          tabBarBadge: hasAttention ? 1 : undefined,
           tabBarIcon: ({ focused, color, size }) => (
-            <View style={styles.peopleIcon} collapsable={false}>
-              <Ionicons name={focused ? 'people' : 'people-outline'} size={size} color={color} />
-              {hasAttention ? <ConnectDot /> : null}
-            </View>
+            <Ionicons name={focused ? 'people' : 'people-outline'} size={size} color={color} />
           ),
         }}
       />
@@ -545,29 +535,8 @@ const styles = StyleSheet.create({
   pager: {
     flex: 1,
   },
-  peopleIcon: {
-    overflow: 'visible',
-  },
-  // Puts the dot on the top-right edge of the 44pt circle around a 22pt icon.
-  dotRing: {
-    position: 'absolute',
-    top: -12,
-    right: -12,
-    width: 14,
-    height: 14,
-    borderRadius: radius.pill,
-    backgroundColor: colors.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dot: {
-    width: 10,
-    height: 10,
-    borderRadius: radius.pill,
-    backgroundColor: colors.blue,
-  },
   letter: {
-    fontWeight: fonts.semibold,
+    fontWeight: fonts.bold,
     fontSize: 18,
   },
 });

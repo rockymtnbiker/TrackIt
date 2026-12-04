@@ -1,5 +1,5 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import BlockedScreen from '../screens/BlockedScreen';
+import CommunityGuidelinesScreen from '../screens/CommunityGuidelinesScreen';
 import DeleteAccountScreen from '../screens/DeleteAccountScreen';
 import BadgesScreen from '../screens/you/BadgesScreen';
 import LearnVideosScreen from '../screens/you/LearnVideosScreen';
@@ -9,6 +9,7 @@ import HelpFeedbackScreen from '../screens/you/HelpFeedbackScreen';
 import MayaLevelScreen from '../screens/you/MayaLevelScreen';
 import ScreenNameEditScreen from '../screens/you/ScreenNameEditScreen';
 import SettingsScreen from '../screens/you/SettingsScreen';
+import { BlockedPeopleScreen, NotificationsScreen } from '../screens/you/V1SettingsScreens';
 import YouScreen from '../screens/you/YouScreen';
 
 /** You (the J circle): a small stack so its screens go back to You. */
@@ -23,6 +24,9 @@ export type YouStackParamList = {
   // Version 1 screens, reused as they are.
   Blocked: undefined;
   DeleteAccount: undefined;
+  // TEMP: version 1's settings screen until the Notifications slice (17).
+  Notifications: undefined;
+  CommunityGuidelines: undefined;
   PastGoals: undefined;
   PastGoal: { goalId: string };
 };
@@ -44,8 +48,9 @@ const YOU_ROUTE_SHOWS_BAR: Record<keyof YouStackParamList, boolean> = {
   ScreenName: false,
   HelpFeedback: false,
   DeleteAccount: false,
-  // Not in the rule; kept as it was (hidden).
-  Blocked: false,
+  Blocked: true,
+  Notifications: true,
+  CommunityGuidelines: true,
 };
 
 export function youRouteShowsBar(name: string | undefined): boolean {
@@ -64,10 +69,12 @@ export default function YouStackNavigator() {
       <Stack.Screen name="HelpFeedback" component={HelpFeedbackScreen} />
       <Stack.Screen name="Badges" component={BadgesScreen} />
       <Stack.Screen name="LearnVideos" component={LearnVideosScreen} />
+      <Stack.Screen name="Blocked" component={BlockedPeopleScreen} />
+      <Stack.Screen name="Notifications" component={NotificationsScreen} />
       <Stack.Screen
-        name="Blocked"
-        component={BlockedScreen}
-        options={{ headerShown: true, title: 'Blocked people', headerTitleAlign: 'center' }}
+        name="CommunityGuidelines"
+        component={CommunityGuidelinesScreen}
+        options={{ headerShown: true, title: 'Community guidelines', headerTitleAlign: 'center' }}
       />
       <Stack.Screen
         name="DeleteAccount"

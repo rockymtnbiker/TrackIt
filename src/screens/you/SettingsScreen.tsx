@@ -1,9 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import {
-  useNavigation,
-  type NavigationProp,
-  type ParamListBase,
-} from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import Constants from 'expo-constants';
 import { Fragment, useState, type ReactNode } from 'react';
@@ -43,8 +38,6 @@ type Row = {
  * Screen name lives on You; birthday, week start and What's coming are gone (journey 9).
  */
 export default function SettingsScreen({ navigation }: Props) {
-  // Loosely typed: the TEMP Notifications row opens a screen inside version 1's Plan stack.
-  const tabs = useNavigation<NavigationProp<ParamListBase>>();
   const insets = useSafeAreaInsets();
   // This screen keeps the bottom bar (YouStackNavigator), so content clears it.
   const tabBarHeight = useFloatingTabBarHeight();
@@ -90,11 +83,8 @@ export default function SettingsScreen({ navigation }: Props) {
       rows: [
         {
           title: 'Notifications',
-          // TEMP: version 1's settings screen until the Notifications slice (17).
-          onPress: () =>
-            tabs.navigate('Goals', {
-              state: { routes: [{ name: 'GoalsList' }, { name: 'Profile' }] },
-            }),
+          // TEMP: version 1's settings screen, inside the You stack, until slice 17.
+          onPress: () => navigation.navigate('Notifications'),
         },
         {
           title: 'Maya',

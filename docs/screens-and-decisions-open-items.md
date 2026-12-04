@@ -19,3 +19,4 @@ This is the "Open items" section of the screens doc, copied in full. Several wer
 ## Later
 
 - Target-date banner (54): show it once per target date, then a line on that goal's Summary tab if it was ignored. For now (slice 9c, Dec 4) the banner stays on Home until the target date is answered (Yes, I achieved it) or changed (Not yet and a new date).
+- Full account delete (journey 9): remove the user's runs from group totals, end partnerships, hand group admin to another member, revoke Sign in with Apple. Do together with slice 4b (Apple sign-in), before the App Store release. Needs an Edge Function change.

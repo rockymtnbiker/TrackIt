@@ -357,6 +357,7 @@ export function GoalDetailsTab({
           title="Target date"
           value={draft.targetDate ? parseLocalDate(draft.targetDate) : null}
           minimumDate={parseLocalDate(todayLocal())}
+          rollForward
           onConfirm={(date) => {
             setPickingDate(false);
             update({ targetDate: toLocalDateString(date) });

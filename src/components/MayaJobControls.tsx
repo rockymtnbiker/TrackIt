@@ -291,6 +291,7 @@ function DateStep({
           title={JOB_DATE.pick}
           value={parseLocalDate(todayLocal())}
           minimumDate={parseLocalDate(todayLocal())}
+          rollForward
           onCancel={() => setOpen(false)}
           onConfirm={(date) => {
             setOpen(false);
@@ -407,6 +408,7 @@ function CardStep({
           title={JOB_DATE.pick}
           value={job.targetDate ? parseLocalDate(job.targetDate) : parseLocalDate(todayLocal())}
           minimumDate={parseLocalDate(todayLocal())}
+          rollForward
           onCancel={() => setOpen(false)}
           onConfirm={(date) => {
             setOpen(false);

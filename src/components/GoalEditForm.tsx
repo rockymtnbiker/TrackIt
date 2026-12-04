@@ -1076,6 +1076,8 @@ const GoalEditForm = forwardRef<GoalEditFormHandle, Props>(function GoalEditForm
                     label={DETAIL_LABELS.targetEnd}
                     labelWidth={118}
                     value={draft.targetEndDate}
+                    minimumDate={parseLocalDate(today)}
+                    rollForward
                     onChange={(targetEndDate) => commitNow({ targetEndDate })}
                   />,
                 )}

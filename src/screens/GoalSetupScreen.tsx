@@ -688,6 +688,8 @@ export default function GoalSetupScreen({ navigation }: Props) {
         <DatePickerModal
           title="Deadline"
           value={draft.deadline ? parseLocalDate(draft.deadline.slice(0, 10)) : null}
+          minimumDate={parseLocalDate(todayLocal())}
+          rollForward
           onCancel={() => setDateOpen(false)}
           onConfirm={(date) => {
             setDateOpen(false);

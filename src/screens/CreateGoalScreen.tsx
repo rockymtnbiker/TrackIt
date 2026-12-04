@@ -269,6 +269,7 @@ export default function CreateGoalScreen({ navigation }: Props) {
           title="Target date"
           value={draft.targetDate ? parseLocalDate(draft.targetDate) : null}
           minimumDate={parseLocalDate(todayLocal())}
+          rollForward
           onConfirm={(date) => {
             update({ targetDate: toLocalDateString(date) });
             setPickingDate(false);

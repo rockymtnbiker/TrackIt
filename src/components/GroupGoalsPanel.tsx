@@ -35,7 +35,7 @@ import {
   type GroupProgressMember,
   type GroupWeekProgress,
 } from '../lib/groupsApi';
-import { todayLocal } from '../lib/localDate';
+import { parseLocalDate, todayLocal } from '../lib/localDate';
 import type { WeekStart } from '../lib/settingsApi';
 import { startOfWeek } from '../lib/week';
 import { useFloatingTabBarHeight } from '../navigation/FloatingTabBar';
@@ -681,6 +681,8 @@ export function GroupGoalsPanel({
                 label="Target date (optional)"
                 labelWidth={150}
                 value={draft.targetEnd}
+                minimumDate={parseLocalDate(todayLocal())}
+                rollForward
                 onChange={(targetEnd) => setDraft((current) => ({ ...current, targetEnd }))}
               />
               <Pressable

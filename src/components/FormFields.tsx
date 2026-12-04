@@ -119,6 +119,7 @@ export function FormDateRow({
   labelWidth,
   minimumDate,
   maximumDate,
+  rollForward = false,
 }: {
   label: string;
   value: string;
@@ -126,6 +127,8 @@ export function FormDateRow({
   labelWidth?: number;
   minimumDate?: Date;
   maximumDate?: Date;
+  /** Target dates: a past pick moves to the next year (see DatePickerModal). */
+  rollForward?: boolean;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -157,6 +160,7 @@ export function FormDateRow({
           value={value ? parseLocalDate(value.slice(0, 10)) : null}
           minimumDate={minimumDate}
           maximumDate={maximumDate}
+          rollForward={rollForward}
           onCancel={() => setOpen(false)}
           onConfirm={(date) => {
             onChange(toLocalDateString(date));

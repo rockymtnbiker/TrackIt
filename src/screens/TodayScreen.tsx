@@ -3121,6 +3121,7 @@ export default function TodayScreen() {
           title="New target date"
           value={parseLocalDate(addDays(today, 7))}
           minimumDate={parseLocalDate(addDays(today, 1))}
+          rollForward
           onCancel={() => setTargetWheelId(null)}
           onConfirm={(date) => {
             const goalId = targetWheelGoal.id;

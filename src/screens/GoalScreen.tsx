@@ -1646,6 +1646,8 @@ export default function GoalScreen({ navigation, route, section }: Props) {
               ? parseLocalDate(targetDateFor.targetEndDate.slice(0, 10))
               : null
           }
+          minimumDate={parseLocalDate(todayLocal())}
+          rollForward
           onCancel={() => setTargetDateFor(null)}
           onConfirm={confirmTargetDate}
         />

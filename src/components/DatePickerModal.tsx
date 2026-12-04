@@ -1,6 +1,7 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { firstDayOfYear, rollForward as rollDateForward } from '../lib/dateRollForward';
 import { parseLocalDate, todayLocal } from '../lib/localDate';
 
 function todayAtMidnight(): Date {
@@ -17,11 +18,17 @@ function clampDate(date: Date, minimumDate?: Date, maximumDate?: Date): Date {
   return date;
 }
 
+/**
+ * The shared date wheel. With `rollForward` (target dates), minimumDate is the earliest day he
+ * may pick: the year wheel starts at that year, and a month or day that lands before it moves to
+ * the next year instead of snapping back (scripts/check-date-roll.mjs).
+ */
 export function DatePickerModal({
   title,
   value,
   minimumDate,
   maximumDate,
+  rollForward = false,
   onConfirm,
   onCancel,
 }: {
@@ -29,12 +36,15 @@ export function DatePickerModal({
   value: Date | null;
   minimumDate?: Date;
   maximumDate?: Date;
+  rollForward?: boolean;
   onConfirm: (date: Date) => void;
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState(() =>
     clampDate(value ?? todayAtMidnight(), minimumDate, maximumDate),
   );
+  const rolling = rollForward && minimumDate != null;
+  const wheelMinimum = rolling ? firstDayOfYear(minimumDate) : minimumDate;
 
   return (
     <Modal visible animationType="fade" transparent onRequestClose={onCancel}>
@@ -47,12 +57,17 @@ export function DatePickerModal({
             display="spinner"
             themeVariant="light"
             textColor="#111"
-            minimumDate={minimumDate}
+            minimumDate={wheelMinimum}
             maximumDate={maximumDate}
             onChange={(_event, date) => {
-              if (date) {
-                setDraft(clampDate(date, minimumDate, maximumDate));
+              if (!date) {
+                return;
               }
+              setDraft(
+                rolling
+                  ? rollDateForward(clampDate(date, undefined, maximumDate), minimumDate)
+                  : clampDate(date, minimumDate, maximumDate),
+              );
             }}
             style={styles.picker}
           />

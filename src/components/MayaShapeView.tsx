@@ -217,6 +217,7 @@ export function MayaPlanCard({
           title={SHAPE_COPY.targetDate}
           value={parseLocalDate(draft.targetDate)}
           minimumDate={parseLocalDate(todayLocal())}
+          rollForward
           onCancel={() => setOpen(false)}
           onConfirm={(date) => {
             onDraft({ ...draft, targetDate: toLocalDateString(date) });

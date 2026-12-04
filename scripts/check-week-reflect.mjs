@@ -552,6 +552,34 @@ checks.push(
   ['caption = Summary wherever every step is in play that week', agreeRows.every((row) => row.ok)],
 );
 
+// Not started (pending) and "No longer needed" (skipped) steps.
+console.log('');
+console.log('Not started and skipped steps');
+const statusTop = goal('Status goal', { userId: 'steps' });
+const statusNodes = [
+  statusTop,
+  goal('Weekly one', { userId: 'steps', parentId: statusTop.id, ...timesPerWeek(3) }),
+  goal('Weekly two', { userId: 'steps', parentId: statusTop.id, ...timesPerWeek(2) }),
+  goal('One-time active', { userId: 'steps', parentId: statusTop.id }),
+  goal('Waiting', { userId: 'steps', parentId: statusTop.id, status: 'pending' }),
+  goal('Dropped', { userId: 'steps', parentId: statusTop.id, skippedOn: addDays(E, 1) }),
+];
+const statusCaption = stepsCaption({ goal: statusTop, nodes: statusNodes, entries: [], weekStart: L, weekStartsOn, today, nested: false });
+const statusHub = getWeekReflection({ userId: 'steps', goals: statusNodes, entries: [], today, weekStartsOn, reflections: [], weekStart: L });
+const statusRow = statusHub.goals.find((g) => g.id === statusTop.id);
+const statusSummary = getGoalReflection({ goal: statusTop, goals: statusNodes, entries: [], weekStart: L, today, weekStartsOn });
+const plannedTitles = statusSummary.planned.map((p) => p.title);
+const oneCaption = stepsCaption({ goal: statusTop, nodes: [statusTop, statusNodes[3]], entries: [], weekStart: L, weekStartsOn, today, nested: false });
+console.log(`  caption "${statusCaption.text}" | hub ${statusHub.stepsDone} of ${statusHub.stepsTotal} | sub-line "${statusRow?.subLine}"`);
+console.log(`  Planned this week: ${plannedTitles.join(', ')}`);
+console.log(`  one step: "${oneCaption.text}"`);
+checks.push(
+  ['status: caption counts Not started, not skipped (0 OF 4)', statusCaption.text === '0 OF 4 STEPS DONE'],
+  ['status: hub and sub-line leave Not started and skipped out (0 of 3)', statusHub.stepsTotal === 3 && statusRow?.subLine === '0 of 3 steps this week'],
+  ['status: Not started and skipped not in Planned this week', !plannedTitles.includes('Waiting') && !plannedTitles.includes('Dropped') && plannedTitles.length === 3],
+  ['status: one step reads "0 OF 1 STEP DONE"', oneCaption.text === '0 OF 1 STEP DONE'],
+);
+
 console.log('');
 let failed = 0;
 for (const [name, ok] of checks) {

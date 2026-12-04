@@ -30,6 +30,8 @@ export type WeekStep = {
    * repeating steps are not.
    */
   inWeek: boolean;
+  /** Counted by the Steps tab caption: Active, Not started (pending) and Achieved; not Closed. */
+  onTab: boolean;
 };
 
 export type StepCount = { done: number; total: number };
@@ -89,12 +91,19 @@ export function weekSteps(
 
   const steps: WeekStep[] = [];
   for (const goal of leaves) {
+    // "No longer needed" steps are left out of every count.
+    if (goal.skippedOn != null) {
+      continue;
+    }
+    // Not started steps count on the Steps tab only, never in the week's numbers.
+    const started = goal.status !== 'pending';
+    const onTab = goal.status !== 'closed';
     const parentTitle = goal.parentId == null ? null : (byId.get(goal.parentId)?.title ?? null);
 
     if (isRepeating(goal)) {
-      const started = goalStartDate(goal);
+      const begins = goalStartDate(goal);
       const ended = endDate(goal);
-      if ((started && started > end) || (ended != null && ended < start)) {
+      if ((begins && begins > end) || (ended != null && ended < start)) {
         continue;
       }
       const monthly = goal.repeatPeriod === 'month';
@@ -109,7 +118,8 @@ export function weekSteps(
         parentTitle,
         isDone: partial >= 1,
         partial,
-        inWeek: !monthly,
+        inWeek: !monthly && started,
+        onTab,
       });
       continue;
     }
@@ -131,7 +141,15 @@ export function weekSteps(
       const pct = effectivePct(open, { nodes: goals, entries: visible });
       partial = pct == null ? 0 : pct / 100;
     }
-    steps.push({ goalId: goal.id, title: goal.title, parentTitle, isDone, partial, inWeek });
+    steps.push({
+      goalId: goal.id,
+      title: goal.title,
+      parentTitle,
+      isDone,
+      partial,
+      inWeek: inWeek && started,
+      onTab,
+    });
   }
   return steps;
 }
@@ -153,7 +171,9 @@ export function goalStepCount(
   weekStartsOn: WeekStart,
 ): StepCount {
   const children = buildChildrenMap(goals).get(goal.id) ?? [];
-  return countSteps(weekSteps(children, goals, entries, weekStart, asOf, weekStartsOn));
+  return countSteps(
+    weekSteps(children, goals, entries, weekStart, asOf, weekStartsOn).filter((step) => step.onTab),
+  );
 }
 
 /**
@@ -182,5 +202,6 @@ export function stepsCaption(input: {
       : { ...node, status: pending, actualEndDate: null };
   });
   const count = goalStepCount(input.goal, counted, input.entries, input.weekStart, null, input.weekStartsOn);
-  return { ...count, text: `${count.done} OF ${count.total} ${input.nested ? 'DONE' : 'STEPS DONE'}` };
+  const word = input.nested ? 'DONE' : count.total === 1 ? 'STEP DONE' : 'STEPS DONE';
+  return { ...count, text: `${count.done} OF ${count.total} ${word}` };
 }

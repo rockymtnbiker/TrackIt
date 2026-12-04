@@ -1,10 +1,8 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import type { LearnTab } from '../constants/learn';
 import BlockedScreen from '../screens/BlockedScreen';
 import DeleteAccountScreen from '../screens/DeleteAccountScreen';
-import LearnArticleScreen from '../screens/LearnArticleScreen';
-import LearnScreen from '../screens/LearnScreen';
-import { HowItWorksReplayScreen } from '../screens/onboarding/HowItWorksScreen';
+import BadgesScreen from '../screens/you/BadgesScreen';
+import LearnVideosScreen from '../screens/you/LearnVideosScreen';
 import PastGoalScreen from '../screens/you/PastGoalScreen';
 import PastGoalsScreen from '../screens/you/PastGoalsScreen';
 import HelpFeedbackScreen from '../screens/you/HelpFeedbackScreen';
@@ -20,15 +18,13 @@ export type YouStackParamList = {
   Settings: undefined;
   MayaLevel: undefined;
   HelpFeedback: undefined;
+  Badges: undefined;
+  LearnVideos: undefined;
   // Version 1 screens, reused as they are.
   Blocked: undefined;
   DeleteAccount: undefined;
   PastGoals: undefined;
   PastGoal: { goalId: string };
-  // TEMP: version 1's Learn until the Learn videos (slice 16b).
-  Learn: { tab?: LearnTab } | undefined;
-  LearnArticle: { id: string };
-  HowItWorks: undefined;
 };
 
 const Stack = createNativeStackNavigator<YouStackParamList>();
@@ -41,6 +37,8 @@ export default function YouStackNavigator() {
       <Stack.Screen name="Settings" component={SettingsScreen} />
       <Stack.Screen name="MayaLevel" component={MayaLevelScreen} />
       <Stack.Screen name="HelpFeedback" component={HelpFeedbackScreen} />
+      <Stack.Screen name="Badges" component={BadgesScreen} />
+      <Stack.Screen name="LearnVideos" component={LearnVideosScreen} />
       <Stack.Screen
         name="Blocked"
         component={BlockedScreen}
@@ -53,22 +51,6 @@ export default function YouStackNavigator() {
       />
       <Stack.Screen name="PastGoals" component={PastGoalsScreen} />
       <Stack.Screen name="PastGoal" component={PastGoalScreen} />
-      <Stack.Screen
-        name="Learn"
-        component={LearnScreen}
-        options={{ headerShown: true, title: 'Learn', headerTitleAlign: 'center' }}
-      />
-      <Stack.Screen
-        name="LearnArticle"
-        component={LearnArticleScreen}
-        options={{
-          headerShown: true,
-          title: 'Learn',
-          headerBackTitle: 'Learn',
-          headerTitleAlign: 'center',
-        }}
-      />
-      <Stack.Screen name="HowItWorks" component={HowItWorksReplayScreen} />
     </Stack.Navigator>
   );
 }

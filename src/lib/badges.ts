@@ -2,6 +2,7 @@ import { BADGES } from '../constants/badges';
 import { addDays } from '../utils/date';
 import { metWeekStreak } from '../utils/streak';
 import { getMyConnections } from './communityApi';
+import { earnedDayStreak } from './dayStreak';
 import { getAllGoals, getEntries } from './goalTreeApi';
 import { ENTRIES_TABLE, GOALS_TABLE } from './goalTables';
 import { goalStartDate, isRepeating } from './goalTree';
@@ -111,9 +112,43 @@ async function evaluateBadges(): Promise<string[]> {
     }
   }
 
+  if (need.has('streak_7')) {
+    // Every log date, a page at a time (a request returns at most 1000 rows).
+    const dates: string[] = [];
+    const page = 1000;
+    for (let from = 0; ; from += page) {
+      const { data, error } = await supabase
+        .from(ENTRIES_TABLE)
+        .select('entry_date')
+        .eq('user_id', userId)
+        .order('entry_date', { ascending: true })
+        .range(from, from + page - 1);
+      if (error) {
+        throw error;
+      }
+      const rows = (data as { entry_date: string }[] | null) ?? [];
+      for (const row of rows) {
+        dates.push(row.entry_date.slice(0, 10));
+      }
+      if (rows.length < page) {
+        break;
+      }
+    }
+    if (earnedDayStreak(dates)) {
+      unlocked.add('streak_7');
+    }
+  }
+
   if (need.has('finisher')) {
+    // Goals only (no parent), not steps: the badge reads "Goal achieved".
     const finished = await hasAny(
-      supabase.from(GOALS_TABLE).select('id').eq('user_id', userId).in('status', ['done', 'achieved']).limit(1),
+      supabase
+        .from(GOALS_TABLE)
+        .select('id')
+        .eq('user_id', userId)
+        .is('parent_id', null)
+        .in('status', ['done', 'achieved'])
+        .limit(1),
     );
     if (finished) {
       unlocked.add('finisher');
@@ -178,19 +213,24 @@ async function evaluateBadges(): Promise<string[]> {
     return [];
   }
 
+  // One row at a time, so a key the table refuses (for example streak_7 before its migration)
+  // does not stop the others from being saved.
   const earnedAt = new Date().toISOString();
-  const { error } = await supabase.from(TABLE).upsert(
-    keys.map((badgeKey) => ({
-      user_id: userId,
-      badge_key: badgeKey,
-      earned_at: earnedAt,
-    })),
-    { onConflict: 'user_id,badge_key', ignoreDuplicates: true },
-  );
-  if (error) {
-    throw error;
+  const saved: string[] = [];
+  for (const badgeKey of keys) {
+    const { error } = await supabase
+      .from(TABLE)
+      .upsert(
+        { user_id: userId, badge_key: badgeKey, earned_at: earnedAt },
+        { onConflict: 'user_id,badge_key', ignoreDuplicates: true },
+      );
+    if (error) {
+      console.warn(`Could not save badge ${badgeKey}`, error.message);
+    } else {
+      saved.push(badgeKey);
+    }
   }
-  return keys;
+  return saved;
 }
 
 /** Newly earned badge keys, in definition order. Concurrent checks run one at a time. */

@@ -9,6 +9,8 @@ import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
+import { countShownEarned } from '../../constants/badges';
+import { listEarnedBadges } from '../../lib/badges';
 import { getAllGoals } from '../../lib/goalTreeApi';
 import { useMyIconLetters } from '../../lib/identity';
 import { getMyIdentity } from '../../lib/profileApi';
@@ -33,6 +35,7 @@ export default function YouScreen({ navigation }: Props) {
   const letters = useMyIconLetters(userId);
   const [screenName, setScreenName] = useState('');
   const [pastCount, setPastCount] = useState<number | null>(null);
+  const [badgeCount, setBadgeCount] = useState<number | null>(null);
   const [iconOpen, setIconOpen] = useState(false);
 
   useFocusEffect(
@@ -52,6 +55,14 @@ export default function YouScreen({ navigation }: Props) {
         .then((all) => {
           if (live) {
             setPastCount(pastGoals(all).length);
+          }
+        })
+        .catch(() => {});
+      // Same count as the Badges screen's "{N} earned".
+      void listEarnedBadges()
+        .then((rows) => {
+          if (live) {
+            setBadgeCount(countShownEarned(rows.map((row) => row.badgeKey)));
           }
         })
         .catch(() => {});
@@ -109,13 +120,18 @@ export default function YouScreen({ navigation }: Props) {
             count={pastCount}
             onPress={() => navigation.navigate('PastGoals')}
           />
-          <YouCard icon="ribbon-outline" title="Badges" sub="Earned along the way" comingSoon />
-          {/* TEMP: version 1's Learn list until the Learn videos (slice 16b). */}
+          <YouCard
+            icon="ribbon-outline"
+            title="Badges"
+            sub="Earned along the way"
+            count={badgeCount}
+            onPress={() => navigation.navigate('Badges')}
+          />
           <YouCard
             icon="play-circle-outline"
             title="Learn"
             sub="Short videos on setting and reaching goals"
-            onPress={() => navigation.navigate('Learn')}
+            onPress={() => navigation.navigate('LearnVideos')}
           />
           <YouCard
             icon="settings-outline"

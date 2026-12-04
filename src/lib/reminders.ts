@@ -20,6 +20,7 @@ import { navigationRef } from '../navigation/navigationRef';
 import { normalizeDateOnly, parseLocalDate, todayLocal } from './localDate';
 import { reflectionDateInWeek } from './week';
 import { addDays } from '../utils/date';
+import { isFinished, liveNodes } from './goalStatus';
 
 export const DEFAULT_CHECKIN = '19:00:00';
 export const DEFAULT_REMINDER = '09:00:00';
@@ -240,7 +241,7 @@ function repeatingStillLeft(
 ): boolean {
   return (
     isRepeating(goal) &&
-    goal.status !== 'done' &&
+    !isFinished(goal) &&
     startedOnOrBefore(goal, day) &&
     plannedOn(goal, day) &&
     !isDayComplete(goal, entries, day) &&
@@ -249,7 +250,7 @@ function repeatingStillLeft(
 }
 
 function oneTimeOpen(goal: Goal, day: string, due: 'on-or-before' | 'on'): boolean {
-  if (isRepeating(goal) || goal.status === 'done' || !startedOnOrBefore(goal, day)) {
+  if (isRepeating(goal) || isFinished(goal) || !startedOnOrBefore(goal, day)) {
     return false;
   }
   const end = normalizeDateOnly(goal.targetEndDate);
@@ -271,7 +272,7 @@ function actionable(
   childrenMap: Map<string | null, Goal[]>,
 ): Goal[] {
   const leaves = nodes.filter(
-    (goal) => goal.status !== 'done' && isLeaf(goal, childrenMap),
+    (goal) => !isFinished(goal) && isLeaf(goal, childrenMap),
   );
   const ids = new Set(leaves.map((goal) => goal.id));
   const ordered: Goal[] = [];
@@ -346,7 +347,7 @@ function perGoalNotes(
   for (let offset = 0; offset < days; offset += 1) {
     const day = addDays(today, offset);
     for (const goal of nodes) {
-      if (!goal.reminderTime || goal.status === 'done') {
+      if (!goal.reminderTime || isFinished(goal)) {
         continue;
       }
       if (!remindOnDay(goal, day)) {
@@ -393,7 +394,7 @@ async function collectNotes(): Promise<Note[]> {
     return [];
   }
   const settings = await getSettings();
-  const nodes = await getAllGoals();
+  const nodes = liveNodes(await getAllGoals());
   const today = todayLocal();
   const ids = nodes.map((goal) => goal.id);
   const loaded =

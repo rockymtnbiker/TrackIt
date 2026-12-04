@@ -1,4 +1,8 @@
-export type GoalStatus = 'pending' | 'active' | 'done';
+/** Achieved is stored as 'done' for now; see src/lib/goalStatus.ts. */
+export type GoalStatus = 'pending' | 'active' | 'achieved' | 'closed';
+
+/** Close sheet reasons (11), stored in goals.close_reason. */
+export type CloseReason = 'not_important' | 'no_progress' | 'no_path' | 'life' | 'replaced' | 'other';
 
 export type RepeatPeriod = 'week' | 'month';
 
@@ -50,6 +54,13 @@ export type Goal = {
   groupLink: 'copy' | 'connected' | null;
   /** Entries on or after this time count toward the group. Null when the goal is not linked. */
   connectedAt: string | null;
+  /** When the goal was closed, and why (private to him). Null unless Closed. */
+  closedAt: string | null;
+  closeReason: CloseReason | null;
+  /** Progress % when it was closed (Past goal detail). */
+  progressAtClose: number | null;
+  /** Set on a step marked "No longer needed" when its goal was achieved. */
+  skippedOn: string | null;
 };
 
 export type GoalEntry = {

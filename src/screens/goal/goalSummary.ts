@@ -64,7 +64,7 @@ function targetDateTile(goal: Goal): Tile {
 }
 
 /** Weeks (or months) from the goal's start through this one where the target was met. */
-function periodsOnTarget(
+export function periodsOnTarget(
   goal: Goal,
   entries: GoalEntry[],
   today: string,
@@ -165,13 +165,15 @@ export function summaryFor(
         nodes,
         entries.filter((entry) => entry.entryDate >= week.start && entry.entryDate <= week.end),
       ) ?? 0;
-    const complete = goal.status === 'done' || (target != null && target > 0 && total >= target);
+    const complete =
+      goal.status === 'achieved' || (target != null && target > 0 && total >= target);
     return {
       ring: {
         fraction: fractionOf(total, target),
         segments: 0,
         filledSegments: 0,
-        value: target != null ? `${formatAmount(total)}/${formatAmount(target)}` : formatAmount(total),
+        value:
+          target != null ? `${formatAmount(total)}/${formatAmount(target)}` : formatAmount(total),
         caption: goal.unit ?? '',
         complete,
       },
@@ -193,7 +195,7 @@ export function summaryFor(
   // One time.
   const pct = effectivePct(goal, { nodes, entries }) ?? 0;
   const children = buildChildrenMap(nodes).get(goal.id) ?? [];
-  const finished = children.filter((child) => child.status === 'done').length;
+  const finished = children.filter((child) => child.status === 'achieved').length;
   const start = goalStartDate(goal);
   const daysActive =
     start && start <= today
@@ -208,8 +210,8 @@ export function summaryFor(
       segments: 0,
       filledSegments: 0,
       value: `${pct}%`,
-      caption: goal.status === 'done' ? 'achieved' : 'progress',
-      complete: goal.status === 'done',
+      caption: goal.status === 'achieved' ? 'achieved' : 'progress',
+      complete: goal.status === 'achieved',
     },
     tiles: [
       {

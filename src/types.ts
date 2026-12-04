@@ -2,7 +2,7 @@ import type { GoalStatus } from './types/goal';
 
 export type { GoalStatus };
 
-export const GOAL_STATUS_CYCLE: GoalStatus[] = ['pending', 'active', 'done'];
+export const GOAL_STATUS_CYCLE: GoalStatus[] = ['pending', 'active', 'achieved'];
 
 export function nextGoalStatus(current: GoalStatus): GoalStatus {
   const index = GOAL_STATUS_CYCLE.indexOf(current);

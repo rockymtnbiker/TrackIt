@@ -95,9 +95,7 @@ export function calendarRows(
     const days: DayCell[] = [];
     for (let offset = 0; offset < 7; offset += 1) {
       const date = addDays(weekStart, offset);
-      const logged = amounts
-        ? (amounts.get(date) ?? 0) > 0
-        : dayCount(entries, goal.id, date) > 0;
+      const logged = amounts ? (amounts.get(date) ?? 0) > 0 : dayCount(entries, goal.id, date) > 0;
       days.push({
         date,
         inMonth: date >= first && date <= last,
@@ -249,9 +247,7 @@ export function amountCard(
       lastDay = monthly ? lastDayOf(monthOf(today)) : weekEnd;
     }
     const ofLine =
-      target != null
-        ? `of ${withUnit(target, unit)} ${period}`
-        : `${unit ?? ''} ${period}`.trim();
+      target != null ? `of ${withUnit(target, unit)} ${period}` : `${unit ?? ''} ${period}`.trim();
     return {
       big: formatAmount(done),
       ofLine,
@@ -286,11 +282,11 @@ export function amountCard(
   // One time: the percent, from his estimate or from steps.
   const pct = effectivePct(goal, { nodes, entries }) ?? 0;
   const children = buildChildrenMap(nodes).get(goal.id) ?? [];
-  const finished = children.filter((child) => child.status === 'done').length;
+  const finished = children.filter((child) => child.status === 'achieved').length;
   return {
     big: `${pct}%`,
     ofLine:
-      goal.status === 'done'
+      goal.status === 'achieved'
         ? 'achieved'
         : children.length > 0 && !isEstimate(goal, nodes)
           ? 'from steps'

@@ -25,6 +25,7 @@ import {
   targetFor,
   weekTargetFor,
 } from './goalTree';
+import { isFinished } from './goalStatus';
 
 export type AnalysisTone = 'good' | 'encourage' | 'warn' | 'neutral';
 
@@ -185,7 +186,7 @@ function weeklyAnalysis(
 }
 
 function oneTimeAnalysis(node: Goal, today: string): GoalAnalysis {
-  if (node.status === 'done') {
+  if (node.status === 'achieved') {
     return withStatus(doneStatus(), '');
   }
 
@@ -307,7 +308,7 @@ export type StepTreeRow = {
 
 function leafOverdue(node: Goal, today: string): boolean {
   const end = node.targetEndDate?.slice(0, 10) || null;
-  return end != null && node.status !== 'done' && end < today.slice(0, 10);
+  return end != null && !isFinished(node) && end < today.slice(0, 10);
 }
 
 function leafCounts(
@@ -320,7 +321,7 @@ function leafCounts(
   for (const child of children) {
     if (isLeaf(child, childrenMap)) {
       total += 1;
-      if (child.status === 'done') {
+      if (child.status === 'achieved') {
         done += 1;
       }
     } else {
@@ -371,7 +372,7 @@ export function bigDealSummary(
   const overdue = leaves.filter((leaf) => leafOverdue(leaf, today)).length;
   const active = leaves.filter((leaf) => leaf.status === 'active').length;
   const complete = counts.total > 0 && counts.done === counts.total;
-  const next = leaves.find((leaf) => leaf.status !== 'done') ?? null;
+  const next = leaves.find((leaf) => leaf.status !== 'achieved') ?? null;
 
   let detail = 'On track';
   let tone: AnalysisTone = 'good';
@@ -401,7 +402,7 @@ export function stepTree(node: Goal, nodes: Goal[]): StepTreeRow[] {
     for (const child of childrenMap.get(id) ?? []) {
       const leaf = isLeaf(child, childrenMap);
       const counts = leaf
-        ? { done: child.status === 'done' ? 1 : 0, total: 1 }
+        ? { done: child.status === 'achieved' ? 1 : 0, total: 1 }
         : leafCounts(child.id, childrenMap);
       rows.push({
         id: child.id,

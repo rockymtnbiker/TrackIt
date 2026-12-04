@@ -43,6 +43,7 @@ import type { WeekStart } from '../lib/settingsApi';
 import { startOfWeek, weekDays } from '../lib/week';
 import type { Goal, GoalEntry } from '../types/goal';
 import { toDateString } from '../utils/date';
+import { isFinished } from '../lib/goalStatus';
 
 type Props = {
   partnerId: string | null;
@@ -235,7 +236,7 @@ export function PartnerGoalsView({
   const shareable = useMemo(
     () =>
       myGoals
-        .filter((goal) => goal.parentId == null && goal.status !== 'done')
+        .filter((goal) => goal.parentId == null && !isFinished(goal))
         .sort((a, b) => a.sortOrder - b.sortOrder),
     [myGoals],
   );

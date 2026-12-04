@@ -33,8 +33,12 @@ export function oneTimeOnDate(node: Goal, asOf: string): OneTimeOnDate {
     return 'hidden';
   }
 
+  // A Closed goal leaves Home at once.
+  if (node.status === 'closed') {
+    return 'hidden';
+  }
   const completed = node.actualEndDate?.slice(0, 10) || null;
-  if (node.status === 'done' && completed == null) {
+  if (node.status === 'achieved' && completed == null) {
     return 'hidden';
   }
   if (completed != null && completed < asOf) {
@@ -43,7 +47,7 @@ export function oneTimeOnDate(node: Goal, asOf: string): OneTimeOnDate {
   if (completed === asOf) {
     return 'done';
   }
-  if (node.status === 'done' && completed != null && completed > asOf) {
+  if (node.status === 'achieved' && completed != null && completed > asOf) {
     return 'open';
   }
   if (node.status === 'active') {

@@ -5,6 +5,8 @@ import CommunityGuidelinesScreen from '../screens/CommunityGuidelinesScreen';
 import DeleteAccountScreen from '../screens/DeleteAccountScreen';
 import MayaFlowScreen from '../screens/MayaFlowScreen';
 import GoalScreen from '../screens/goal/GoalScreenV2';
+import GoalAchievedScreen from '../screens/goal/GoalAchievedScreen';
+import GoalClosedScreen from '../screens/goal/GoalClosedScreen';
 import GoalSetupScreen from '../screens/GoalSetupScreen';
 import GoalsListScreen from '../screens/GoalsListScreen';
 import LearnArticleScreen from '../screens/LearnArticleScreen';
@@ -26,6 +28,12 @@ export type GoalRouteParams = {
   reflect?: boolean;
 };
 
+/** Journey 8: the Achieved celebration (16) and Goal closed with Maya (11b). */
+export type FinishParams = {
+  GoalAchieved: { goalId: string };
+  GoalClosed: { goalId: string; title: string };
+};
+
 export type ChatParams = {
   connectionId: string;
   otherId: string | null;
@@ -42,6 +50,8 @@ export type GoalsStackParamList = {
   GoalSetup: undefined;
   Maya: undefined;
   Goal: GoalRouteParams;
+  GoalAchieved: FinishParams['GoalAchieved'];
+  GoalClosed: FinishParams['GoalClosed'];
   Chat: ChatParams;
   Profile: undefined;
   CommunityGuidelines: undefined;
@@ -59,6 +69,8 @@ export type TodayStackParamList = {
   CreateGoal: undefined;
   Maya: undefined;
   Goal: GoalRouteParams;
+  GoalAchieved: FinishParams['GoalAchieved'];
+  GoalClosed: FinishParams['GoalClosed'];
   Chat: ChatParams;
   Learn: { tab?: LearnTab } | undefined;
   LearnArticle: { id: string };
@@ -95,6 +107,8 @@ export default function GoalsStackNavigator() {
         component={GoalScreen}
         options={{ title: '', headerTitleAlign: 'center' }}
       />
+      <Stack.Screen name="GoalAchieved" component={GoalAchievedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
+      <Stack.Screen name="GoalClosed" component={GoalClosedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
       <Stack.Screen
         name="Chat"
         component={ChatScreen}

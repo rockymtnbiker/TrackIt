@@ -51,6 +51,7 @@ import { startOfWeek, weekDays } from '../lib/week';
 import type { Goal, GoalEntry } from '../types/goal';
 import { toDateString } from '../utils/date';
 import { KeyboardSafe } from './KeyboardSafe';
+import { isFinished } from '../lib/goalStatus';
 
 const TONE_COLOR: Record<AnalysisTone, string> = {
   good: STATUS_COLORS.positive,
@@ -481,7 +482,7 @@ export function ChooseGoalsSheet({
       const [mine, shares] = await Promise.all([getAllGoals(), listGroupGoalShares(groupId)]);
       setGoals(
         mine
-          .filter((goal) => goal.parentId == null && goal.status !== 'done')
+          .filter((goal) => goal.parentId == null && !isFinished(goal))
           .sort((a, b) => a.sortOrder - b.sortOrder),
       );
       setShared(

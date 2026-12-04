@@ -122,6 +122,8 @@ import {
 } from '../utils/date';
 import { calculateStreak, STREAK_LOOKBACK_DAYS } from '../utils/streak';
 import { colors, fonts, radius, space, tap, text } from '../theme';
+import { isFinished, liveNodes } from '../lib/goalStatus';
+import { BottomSheet, SheetPrimaryButton, SheetQuietButton } from '../components/BottomSheet';
 
 // Left circle on Home rows: drawn at 36 inside a 44pt tap target.
 const RING_SIZE = 36;
@@ -495,7 +497,7 @@ function detailSubtitle(
 /** Repeating steps stay on Today until they are marked done. */
 function listedAsRepeating(node: Goal): boolean {
   return (
-    (isRepeating(node) || node.repeatPeriod != null) && node.status !== 'done'
+    (isRepeating(node) || node.repeatPeriod != null) && !isFinished(node)
   );
 }
 
@@ -511,7 +513,7 @@ function oneTimeForDo(
 ): OneTimeOnDate {
   const completed = node.actualEndDate?.slice(0, 10) || null;
   if (
-    node.status === 'done' &&
+    node.status === 'achieved' &&
     completed != null &&
     !isRepeating(node) &&
     node.repeatPeriod == null &&
@@ -1469,6 +1471,8 @@ export default function TodayScreen() {
   const [nextTitle, setNextTitle] = useState('');
   const [addingNext, setAddingNext] = useState(false);
   const [donePromptGoalId, setDonePromptGoalId] = useState<string | null>(null);
+  /** Sheet 64: the circle on a one-time goal with no steps asks before the celebration. */
+  const [achievePromptId, setAchievePromptId] = useState<string | null>(null);
   const [logAmount, setLogAmount] = useState('');
   const [logError, setLogError] = useState<string | null>(null);
   const [dismissedTips, setDismissedTips] = useState<ReadonlySet<string> | null>(null);
@@ -1521,7 +1525,7 @@ export default function TodayScreen() {
     async (weekStart: string) => {
       setLoadError(null);
       try {
-        const nextNodes = await getAllGoals();
+        const nextNodes = liveNodes(await getAllGoals());
         setNodes(nextNodes);
         setGoalsLoaded(true);
         requestedWeekRef.current = weekStart;
@@ -2021,7 +2025,15 @@ export default function TodayScreen() {
     dismissDoTip(TIP_DO_LOG);
 
     const markingDone = appearance === 'open';
-    const next: GoalStatus = markingDone ? 'done' : 'active';
+    if (
+      markingDone &&
+      step.parentId == null &&
+      !nodes.some((node) => node.parentId === step.id)
+    ) {
+      setAchievePromptId(step.id);
+      return;
+    }
+    const next: GoalStatus = markingDone ? 'achieved' : 'active';
     const previous = nodes.find((node) => node.id === step.id) ?? step;
 
     setNodes((current) =>
@@ -2032,7 +2044,7 @@ export default function TodayScreen() {
         if (markingDone) {
           return {
             ...node,
-            status: 'done',
+            status: 'achieved',
             actualEndDate: selectedDate,
             progressPct: 100,
           };
@@ -2117,6 +2129,10 @@ export default function TodayScreen() {
     if (!step || isFutureDate(selectedDate, today)) {
       return;
     }
+    if (step.parentId == null) {
+      navigation.navigate('GoalAchieved', { goalId: step.id });
+      return;
+    }
     handleOneTime(step, oneTimeOnDate(step, selectedDate));
   };
 
@@ -2167,11 +2183,11 @@ export default function TodayScreen() {
     setNodes((current) =>
       current.map((node) =>
         node.id === goal.id
-          ? { ...node, status: 'done', actualEndDate: day, progressPct: 100 }
+          ? { ...node, status: 'achieved', actualEndDate: day, progressPct: 100 }
           : node,
       ),
     );
-    void setGoalStatus(goal.id, 'done', day)
+    void setGoalStatus(goal.id, 'achieved', day)
       .then((updated) => {
         applySavedGoals([updated]);
       })
@@ -2715,7 +2731,9 @@ export default function TodayScreen() {
                                 setNextTitle('');
                                 setNextTitleGoalId(goal.id);
                               }}
-                              onMarkDone={() => setDonePromptGoalId(goal.id)}
+                              onMarkDone={() =>
+                                navigation.navigate('GoalAchieved', { goalId: goal.id })
+                              }
                             />
                           )}
                         </View>
@@ -2990,9 +3008,32 @@ export default function TodayScreen() {
         title={nodes.find((node) => node.id === progressStepId)?.title ?? ''}
         initialPct={nodes.find((node) => node.id === progressStepId)?.progressPct ?? 0}
         onSave={saveProgress}
+        markLabel={
+          nodes.find((node) => node.id === progressStepId)?.parentId != null
+            ? 'Check off this step'
+            : 'Mark as achieved'
+        }
         onMarkDone={markProgressDone}
         onCancel={closeProgress}
       />
+      <BottomSheet
+        visible={achievePromptId != null}
+        title="Mark as achieved?"
+        subtitle={`${nodes.find((node) => node.id === achievePromptId)?.title || 'Untitled'}. This moves it to Past goals.`}
+        onClose={() => setAchievePromptId(null)}
+      >
+        <SheetPrimaryButton
+          label="Mark as achieved"
+          onPress={() => {
+            const goalId = achievePromptId;
+            setAchievePromptId(null);
+            if (goalId) {
+              navigation.navigate('GoalAchieved', { goalId });
+            }
+          }}
+        />
+        <SheetQuietButton label="Not yet" onPress={() => setAchievePromptId(null)} />
+      </BottomSheet>
       {donePromptGoal ? (
         <DatePickerModal
           title="Actual end"

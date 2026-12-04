@@ -4,6 +4,7 @@ import { localCalendarDay, normalizeDateOnly } from './localDate';
 import { ENTRIES_TABLE, GOALS_TABLE, amountToNumber } from './goalTables';
 import { buildChildrenMap, storedTimesPerDay } from './goalTree';
 import { awardBadges } from './badgeCelebration';
+import { statusFromDb } from './goalStatus';
 import { supabase } from './supabase';
 
 export type SharedGoals = {
@@ -54,6 +55,7 @@ type GoalRow = {
   category: string | null;
   sort_order: number | null;
   status: string;
+  skipped_on?: string | null;
   target_start_date: string | null;
   target_end_date: string | null;
   actual_start_date: string | null;
@@ -101,10 +103,7 @@ function mapRepeatPeriod(value: string | null | undefined): RepeatPeriod | null 
 }
 
 function mapGoal(row: GoalRow): Goal {
-  const status: GoalStatus =
-    row.status === 'pending' || row.status === 'active' || row.status === 'done'
-      ? row.status
-      : 'pending';
+  const status: GoalStatus = statusFromDb(row.status);
 
   return {
     id: row.id,
@@ -132,6 +131,11 @@ function mapGoal(row: GoalRow): Goal {
     groupGoalId: null,
     groupLink: null,
     connectedAt: null,
+    // A close reason is private to the owner; partners never see it.
+    closedAt: null,
+    closeReason: null,
+    progressAtClose: null,
+    skippedOn: dateOrNull(row.skipped_on),
   };
 }
 
@@ -393,7 +397,13 @@ export async function getGoalsSharedWithMe(partnerId: string): Promise<SharedGoa
 
   const goals = treeFromRoots(
     ((goalData as GoalRow[] | null) ?? []).map(mapGoal),
-    rootIds,
+    // Closed goals are hidden from partners (journey 8); Achieved goals show as Achieved.
+    new Set(
+      [...rootIds].filter((id) => {
+        const root = (goalData as GoalRow[] | null)?.find((row) => row.id === id);
+        return root == null || statusFromDb(root.status) !== 'closed';
+      }),
+    ),
   );
   if (goals.length === 0) {
     return { goals: [], entries: [] };

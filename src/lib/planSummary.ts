@@ -151,7 +151,7 @@ export function planSummaryCounts(
     if (node.status === 'active') {
       active += 1;
     }
-    if (node.status !== 'done') {
+    if (node.status !== 'achieved') {
       continue;
     }
     if (!bounds) {

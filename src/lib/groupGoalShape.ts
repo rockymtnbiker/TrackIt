@@ -1,5 +1,6 @@
 import type { Goal } from '../types/goal';
 import { isDaily } from './goalTree';
+import { isFinished } from './goalStatus';
 
 export type GoalShape = Pick<Goal, 'unit' | 'targetAmount' | 'repeatPeriod' | 'plannedDays' | 'timesPerDay'>;
 
@@ -76,7 +77,7 @@ export function connectCandidates(copy: Goal, goals: Goal[]): Goal[] {
         goal.id !== copy.id &&
         goal.parentId == null &&
         goal.groupGoalId == null &&
-        goal.status !== 'done' &&
+        !isFinished(goal) &&
         sameGoalShape(goal, copy),
     )
     .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title));

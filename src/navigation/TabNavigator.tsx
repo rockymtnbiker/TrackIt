@@ -45,6 +45,8 @@ import LearnScreen from '../screens/LearnScreen';
 import { HowItWorksReplayScreen } from '../screens/onboarding/HowItWorksScreen';
 import WeeklyReflectionScreen from '../screens/WeeklyReflectionScreen';
 import GoalScreen from '../screens/goal/GoalScreenV2';
+import GoalAchievedScreen from '../screens/goal/GoalAchievedScreen';
+import GoalClosedScreen from '../screens/goal/GoalClosedScreen';
 import GoalSetupScreen from '../screens/GoalSetupScreen';
 import CreateGoalScreen from '../screens/CreateGoalScreen';
 import { GoalAddedToast } from '../components/GoalAddedToast';
@@ -55,6 +57,7 @@ import { colors, fonts, radius } from '../theme';
 import CommunityStackNavigator from './CommunityStackNavigator';
 import GoalsStackNavigator, {
   type ChatParams,
+  type FinishParams,
   type GoalRouteParams,
   type TodayStackParamList,
 } from './GoalsStackNavigator';
@@ -85,6 +88,8 @@ export type DashboardStackParamList = {
   Maya: undefined;
   Partner: { connectionId: string; name: string; partnerId: string | null };
   Goal: GoalRouteParams;
+  GoalAchieved: FinishParams['GoalAchieved'];
+  GoalClosed: FinishParams['GoalClosed'];
   Chat: ChatParams;
   Learn: { tab?: 'plan' | 'do' | 'reflect' | 'connect' } | undefined;
   LearnArticle: { id: string };
@@ -312,6 +317,8 @@ function TodayStackNavigator() {
         component={GoalScreen}
         options={{ title: '', headerTitleAlign: 'center' }}
       />
+      <TodayStack.Screen name="GoalAchieved" component={GoalAchievedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
+      <TodayStack.Screen name="GoalClosed" component={GoalClosedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
       <TodayStack.Screen
         name="Chat"
         component={ChatScreen}
@@ -379,6 +386,8 @@ function DashboardStackNavigator() {
         component={GoalScreen}
         options={{ title: '', headerTitleAlign: 'center' }}
       />
+      <DashboardStack.Screen name="GoalAchieved" component={GoalAchievedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
+      <DashboardStack.Screen name="GoalClosed" component={GoalClosedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
       <DashboardStack.Screen
         name="Chat"
         component={ChatScreen}

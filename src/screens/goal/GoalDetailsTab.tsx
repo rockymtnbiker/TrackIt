@@ -58,7 +58,8 @@ function draftFromGoal(goal: Goal): Draft {
 const STATUS_WORD: Record<GoalStatus, string> = {
   pending: 'Pending',
   active: 'Active',
-  done: 'Achieved',
+  achieved: 'Achieved',
+  closed: 'Closed',
 };
 
 /**
@@ -168,7 +169,8 @@ export function GoalDetailsTab({
     }
   };
 
-  const statusDone = goal.status === 'done';
+  const statusDone = goal.status === 'achieved';
+  const statusClosed = goal.status === 'closed';
 
   return (
     <KeyboardSafe style={styles.flex} keyboardVerticalOffset={0}>
@@ -187,10 +189,17 @@ export function GoalDetailsTab({
             style={({ pressed }) => [
               styles.statusPill,
               statusDone && styles.statusPillAchieved,
+              statusClosed && styles.statusPillClosed,
               pressed && styles.pressed,
             ]}
           >
-            <Text style={[styles.statusText, statusDone && styles.statusTextAchieved]}>
+            <Text
+              style={[
+                styles.statusText,
+                statusDone && styles.statusTextAchieved,
+                statusClosed && styles.statusTextClosed,
+              ]}
+            >
               {STATUS_WORD[goal.status]}
             </Text>
           </Pressable>
@@ -244,7 +253,9 @@ export function GoalDetailsTab({
             disabled={planLocked}
             accessibilityRole="button"
             accessibilityLabel={
-              draft.targetDate ? `Target date, ${formatTargetDate(draft.targetDate)}` : 'Target date, none'
+              draft.targetDate
+                ? `Target date, ${formatTargetDate(draft.targetDate)}`
+                : 'Target date, none'
             }
             style={({ pressed }) => [styles.rowPress, pressed && styles.pressed]}
           >
@@ -437,6 +448,13 @@ const styles = StyleSheet.create({
   },
   statusTextAchieved: {
     color: colors.card,
+  },
+  // Closed: the Past goals badge colors (gray, muted text).
+  statusPillClosed: {
+    backgroundColor: colors.line,
+  },
+  statusTextClosed: {
+    color: colors.muted,
   },
   input: {
     ...text.body,

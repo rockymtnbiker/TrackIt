@@ -97,6 +97,7 @@ import {
   WEEKDAY_SHORT_LABELS,
 } from '../utils/date';
 import { STREAK_LOOKBACK_DAYS } from '../utils/streak';
+import { isFinished } from '../lib/goalStatus';
 
 type Props = NativeStackScreenProps<DashboardStackParamList, 'DashboardMain'>;
 
@@ -793,7 +794,7 @@ export default function DashboardScreen({ navigation }: Props) {
       const today = todayLocal();
       const nextNodes = await getAllGoals();
       const topLevel = nextNodes.filter((node) => node.parentId == null);
-      const active = topLevel.filter((node) => node.status !== 'done');
+      const active = topLevel.filter((node) => !isFinished(node));
 
       const cumulativeIds = new Set<string>();
       const repeatingIds: string[] = [];
@@ -1028,7 +1029,7 @@ export default function DashboardScreen({ navigation }: Props) {
   const activeGoals = useMemo(
     () =>
       nodes
-        .filter((node) => node.parentId == null && node.status !== 'done')
+        .filter((node) => node.parentId == null && !isFinished(node))
         .sort((a, b) => a.sortOrder - b.sortOrder),
     [nodes],
   );
@@ -1105,7 +1106,7 @@ export default function DashboardScreen({ navigation }: Props) {
   const doneGoals = useMemo(
     () =>
       nodes
-        .filter((node) => node.parentId == null && node.status === 'done')
+        .filter((node) => node.parentId == null && node.status === 'achieved')
         .sort((a, b) => a.sortOrder - b.sortOrder),
     [nodes],
   );

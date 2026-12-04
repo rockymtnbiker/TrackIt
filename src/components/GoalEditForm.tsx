@@ -372,9 +372,9 @@ function StatusCircle({
         <PendingStatusCircle size={22} color="#b0b0b5" />
       ) : (
         <Ionicons
-          name={status === 'done' ? 'radio-button-on' : 'radio-button-off'}
+          name={status === 'achieved' ? 'radio-button-on' : 'radio-button-off'}
           size={24}
-          color={status === 'done' ? '#34c759' : '#c7c7cc'}
+          color={status === 'achieved' ? '#34c759' : '#c7c7cc'}
         />
       )}
     </Pressable>
@@ -625,14 +625,14 @@ const GoalEditForm = forwardRef<GoalEditFormHandle, Props>(function GoalEditForm
       }
       const statusChanged = next.status !== source.status;
       const endChanged =
-        next.status === 'done' &&
+        next.status === 'achieved' &&
         (next.actualEndDate ?? null) !== (source.actualEndDate?.slice(0, 10) ?? null);
       let latest = source;
       if (statusChanged || endChanged) {
         latest = await setGoalStatus(
           source.id,
           next.status,
-          next.status === 'done' ? (next.actualEndDate ?? todayLocal()) : undefined,
+          next.status === 'achieved' ? (next.actualEndDate ?? todayLocal()) : undefined,
         );
       }
       const saved = Object.keys(updates).length > 0 ? await updateGoal(source.id, updates) : latest;
@@ -756,7 +756,7 @@ const GoalEditForm = forwardRef<GoalEditFormHandle, Props>(function GoalEditForm
 
   const cycleStatus = () => {
     const next = nextGoalStatus(draft.status);
-    if (next === 'done') {
+    if (next === 'achieved') {
       setDonePrompt({
         initialDate: draft.actualEndDate.trim() || today,
         minimumDate: draft.actualStartDate.trim().slice(0, 10) || null,
@@ -774,7 +774,7 @@ const GoalEditForm = forwardRef<GoalEditFormHandle, Props>(function GoalEditForm
       return;
     }
     setDonePrompt(null);
-    commitNow({ status: 'done', actualEndDate: date });
+    commitNow({ status: 'achieved', actualEndDate: date });
   };
 
   const cancelDoneDate = () => {
@@ -1033,7 +1033,7 @@ const GoalEditForm = forwardRef<GoalEditFormHandle, Props>(function GoalEditForm
                 commitNow({ actualStartDate });
               }}
             />
-            {draft.status === 'done' ? (
+            {draft.status === 'achieved' ? (
               <FormDateRow
                 label={DETAIL_LABELS.actualEnd}
                 labelWidth={118}

@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-export const NEXT_STEP_MESSAGE = 'All steps done. Anything left to finish this goal?';
+export const NEXT_STEP_MESSAGE = 'All steps checked. Anything left to finish this goal?';
 
 export function NextStepActions({
   onAddStep,
@@ -24,10 +24,10 @@ export function NextStepActions({
         onPress={onMarkDone}
         hitSlop={6}
         accessibilityRole="button"
-        accessibilityLabel="Mark goal done"
+        accessibilityLabel="Mark as achieved"
         style={({ pressed }) => [pressed && styles.pressed]}
       >
-        <Text style={styles.done}>Mark goal done</Text>
+        <Text style={styles.done}>Mark as achieved</Text>
       </Pressable>
     </View>
   );

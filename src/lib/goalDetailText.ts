@@ -53,8 +53,11 @@ export function formatStatus(status: GoalStatus): string {
   if (status === 'pending') {
     return 'Pending';
   }
-  if (status === 'done') {
-    return 'Done';
+  if (status === 'achieved') {
+    return 'Achieved';
+  }
+  if (status === 'closed') {
+    return 'Closed';
   }
   return 'Active';
 }

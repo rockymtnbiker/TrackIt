@@ -108,7 +108,7 @@ function cardSubtitle(
     return '';
   }
 
-  const doneCount = children.filter((child) => child.status === 'done').length;
+  const doneCount = children.filter((child) => child.status === 'achieved').length;
   const activeCount = children.filter((child) => child.status === 'active').length;
   return `${doneCount} done · ${activeCount} active`;
 }

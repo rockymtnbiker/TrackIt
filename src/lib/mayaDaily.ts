@@ -69,7 +69,7 @@ function firstOpenStep(
   childrenMap: Map<string | null, Goal[]>,
 ): Goal | null {
   for (const child of childrenMap.get(goalId) ?? []) {
-    if (isRepeating(child) || child.status === 'done') {
+    if (isRepeating(child) || child.status === 'achieved') {
       continue;
     }
     return child;
@@ -171,7 +171,7 @@ export function otherStepDone(rootId: string, exceptId: string, nodes: Goal[]): 
   const childrenMap = buildChildrenMap(nodes);
   const walk = (id: string): boolean => {
     for (const child of childrenMap.get(id) ?? []) {
-      if (child.id !== exceptId && child.status === 'done') {
+      if (child.id !== exceptId && child.status === 'achieved') {
         return true;
       }
       if (walk(child.id)) {

@@ -59,7 +59,7 @@ function statusIcon(status: GoalStatus): {
   name: keyof typeof Ionicons.glyphMap;
   color: string;
 } | null {
-  if (status === 'done') {
+  if (status === 'achieved') {
     return { name: 'radio-button-on', color: '#34c759' };
   }
   if (status === 'pending') {
@@ -94,7 +94,7 @@ export function EditableOrderedRow({
   const inputRef = useRef<TextInputInstance>(null);
   const swipeableRef = useRef<SwipeableMethods>(null);
   const rowHeight = rowHeightFor(parentTitle, subtitle);
-  const isDone = status === 'done';
+  const isDone = status === 'achieved';
 
   useEffect(() => {
     if (isDragging) {

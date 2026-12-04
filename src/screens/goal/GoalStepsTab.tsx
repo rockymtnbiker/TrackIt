@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -12,7 +11,7 @@ import {
   type TextStyle,
 } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BottomSheet, SheetPrimaryButton, SheetQuietButton } from '../../components/BottomSheet';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { BlockRowPress, DraggableItem } from '../../components/DraggableItem';
 import { buildChildrenMap, isRepeating } from '../../lib/goalTree';
@@ -91,6 +90,7 @@ export function GoalStepsTab({
   fadeBottom,
   onOpenStep,
   onRun,
+  onAchieve,
 }: {
   goal: Goal;
   nodes: Goal[];
@@ -101,8 +101,9 @@ export function GoalStepsTab({
   fadeBottom: number;
   onOpenStep: (id: string) => void;
   onRun: RunWork;
+  /** Sheet 63's Mark as achieved: opens the celebration (16). */
+  onAchieve: () => void;
 }) {
-  const insets = useSafeAreaInsets();
   // Shown at once while the save runs; dropped when fresh data arrives.
   const [pendingStatus, setPendingStatus] = useState<Map<string, GoalStatus>>(new Map());
   const [order, setOrder] = useState<string[] | null>(null);
@@ -127,7 +128,7 @@ export function GoalStepsTab({
   const subStepsOf = (id: string) => childrenMap.get(id) ?? [];
   const nested = steps.some((step) => subStepsOf(step.id).length > 0);
   const statusOf = (item: Goal) => pendingStatus.get(item.id) ?? item.status;
-  const isDone = (item: Goal) => statusOf(item) === 'done';
+  const isDone = (item: Goal) => statusOf(item) === 'achieved';
 
   // What the header counts and the sheet waits for: each sub-step, or the step itself when it has
   // none. Repeating steps keep going, so they are never checked off.
@@ -149,13 +150,13 @@ export function GoalStepsTab({
     if (isRepeating(item)) {
       return;
     }
-    const next: GoalStatus = isDone(item) ? 'active' : 'done';
+    const next: GoalStatus = isDone(item) ? 'active' : 'achieved';
     setPendingStatus((current) => new Map(current).set(item.id, next));
     const allDone =
-      next === 'done' && items.every((other) => (other.id === item.id ? true : isDone(other)));
+      next === 'achieved' && items.every((other) => (other.id === item.id ? true : isDone(other)));
     const key = `${goal.id}:${items.length}`;
     void onRun(
-      () => setGoalStatus(item.id, next, next === 'done' ? today : undefined),
+      () => setGoalStatus(item.id, next, next === 'achieved' ? today : undefined),
       'Could not save the step',
     ).then((saved) => {
       if (!saved) {
@@ -166,7 +167,7 @@ export function GoalStepsTab({
         });
         return;
       }
-      if (allDone && goal.status !== 'done' && !notYet.has(key)) {
+      if (allDone && goal.status !== 'achieved' && !notYet.has(key)) {
         setSheetKey(key);
       }
     });
@@ -503,40 +504,21 @@ export function GoalStepsTab({
         </View>
       ) : null}
 
-      <Modal visible={sheetOpen} animationType="fade" transparent onRequestClose={closeSheet}>
-        <View style={styles.sheetRoot}>
-          <Pressable style={styles.scrim} onPress={closeSheet} accessibilityLabel="Close" />
-          <View style={[styles.sheet, { paddingBottom: insets.bottom + space.lg }]}>
-            <View style={styles.grabBar} />
-            <Text style={styles.sheetTitle} accessibilityRole="header">
-              All steps checked
-            </Text>
-            <Text style={styles.sheetBody}>
-              {goal.title || 'Untitled'}. Ready to mark it achieved?
-            </Text>
-            <Pressable
-              onPress={() => {
-                setSheetKey(null);
-                void onRun(
-                  () => setGoalStatus(goal.id, 'done', today),
-                  'Could not mark it achieved',
-                );
-              }}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
-            >
-              <Text style={styles.primaryText}>Mark as achieved</Text>
-            </Pressable>
-            <Pressable
-              onPress={closeSheet}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.notYet, pressed && styles.pressed]}
-            >
-              <Text style={styles.notYetText}>Not yet</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+      <BottomSheet
+        visible={sheetOpen}
+        title="All steps checked"
+        subtitle={`${goal.title || 'Untitled'}. Ready to mark it achieved?`}
+        onClose={closeSheet}
+      >
+        <SheetPrimaryButton
+          label="Mark as achieved"
+          onPress={() => {
+            setSheetKey(null);
+            onAchieve();
+          }}
+        />
+        <SheetQuietButton label="Not yet" onPress={closeSheet} />
+      </BottomSheet>
     </View>
   );
 }
@@ -710,68 +692,6 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: FADE_HEIGHT,
-  },
-  sheetRoot: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  scrim: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: colors.text,
-    opacity: 0.4,
-  },
-  sheet: {
-    minHeight: 300,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    backgroundColor: colors.card,
-    paddingHorizontal: space.xl,
-    paddingTop: space.sm,
-  },
-  grabBar: {
-    alignSelf: 'center',
-    width: 40,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: colors.outline,
-    marginBottom: space.xl,
-  },
-  sheetTitle: {
-    fontSize: 24,
-    fontWeight: fonts.bold,
-    color: colors.text,
-  },
-  sheetBody: {
-    fontSize: 14,
-    color: colors.muted,
-    marginTop: space.sm,
-    marginBottom: space.xl,
-  },
-  primary: {
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: colors.blue,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  primaryText: {
-    fontSize: 15,
-    fontWeight: fonts.semibold,
-    color: colors.card,
-  },
-  notYet: {
-    height: tap,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: space.xs,
-  },
-  notYetText: {
-    fontSize: 14,
-    color: colors.muted,
   },
   pressed: {
     opacity: 0.7,

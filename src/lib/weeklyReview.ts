@@ -122,7 +122,7 @@ export function getWeeklyItems(
     const deadlineThisWeek = deadline != null && deadline >= start && deadline <= end;
     const completionAfterCutoff = completedOn != null && completedOn > cutoff;
     const completedThisWeek =
-      goal.status === 'done' &&
+      goal.status === 'achieved' &&
       completedOn != null &&
       !completionAfterCutoff &&
       completedOn >= start &&
@@ -132,10 +132,10 @@ export function getWeeklyItems(
       continue;
     }
 
-    const isDone = goal.status === 'done' && !completionAfterCutoff;
+    const isDone = goal.status === 'achieved' && !completionAfterCutoff;
     let partial = isDone ? 1 : 0;
     if (isCurrentWeek && !isDone) {
-      const open = goal.status === 'done' ? { ...goal, status: 'active' as const } : goal;
+      const open = goal.status === 'achieved' ? { ...goal, status: 'active' as const } : goal;
       const pct = effectivePct(open, { nodes: goals, entries: visibleEntries });
       partial = pct == null ? 0 : pct / 100;
     }

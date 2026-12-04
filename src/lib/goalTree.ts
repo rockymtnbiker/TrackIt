@@ -407,7 +407,7 @@ function plannedForDay(goal: Goal, date: string, weekStartsOn: WeekStart): boole
 /** Repeating leaves that are not done, and one-time leaves that are active. */
 function isActionableStep(goal: Goal): boolean {
   if (isRepeating(goal)) {
-    return goal.status !== 'done';
+    return goal.status !== 'achieved';
   }
   return goal.status === 'active';
 }
@@ -446,7 +446,7 @@ export function isDoneForDay(
   nodes: Goal[] = [],
   weekStartsOn: WeekStart = getActiveSettings().weekStart,
 ): boolean {
-  if (goal.status === 'done') {
+  if (goal.status === 'achieved') {
     return true;
   }
   const childrenMap = buildChildrenMap(nodes);
@@ -514,7 +514,7 @@ function effectivePctSeen(goal: Goal, tree: GoalTree, seen: Set<string>): number
   if (isRepeating(goal)) {
     return null;
   }
-  if (goal.status === 'done') {
+  if (goal.status === 'achieved') {
     return 100;
   }
   if (isTracked(goal) && goal.targetAmount != null && goal.targetAmount > 0) {
@@ -552,14 +552,14 @@ function effectivePctSeen(goal: Goal, tree: GoalTree, seen: Set<string>): number
  * Repeating children are never done, so a goal with a repeating step does not qualify.
  */
 export function needsNextStep(goal: Goal, tree: Goal[]): boolean {
-  if (goal.status === 'done') {
+  if (goal.status === 'achieved') {
     return false;
   }
   const children = buildChildrenMap(tree).get(goal.id) ?? [];
   if (children.length === 0) {
     return false;
   }
-  return children.every((child) => child.status === 'done');
+  return children.every((child) => child.status === 'achieved');
 }
 
 /** A parent whose percent is the user's own estimate rather than an average of steps. */
@@ -702,7 +702,7 @@ export function getActionableSteps(nodes: Goal[]): Goal[] {
       return false;
     }
     if (isRepeating(node)) {
-      return node.status !== 'done';
+      return node.status !== 'achieved';
     }
     return node.status === 'active';
   });

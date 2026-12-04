@@ -20,6 +20,7 @@ import {
   type StatusCopy,
 } from '../lib/statusMessages';
 import type { Goal, GoalEntry, RepeatPeriod } from '../types/goal';
+import { isFinished } from '../lib/goalStatus';
 
 function periodWord(period: RepeatPeriod | null): string {
   return period === 'month' ? 'month' : 'week';
@@ -51,7 +52,7 @@ function paceMessageFor(
   today: string,
 ): StatusCopy {
   const deadline = node.targetEndDate?.slice(0, 10) || null;
-  if (node.status !== 'done' && deadline && deadline < today.slice(0, 10)) {
+  if (!isFinished(node) && deadline && deadline < today.slice(0, 10)) {
     return pastDueStatus();
   }
   if (pace.onPace) {

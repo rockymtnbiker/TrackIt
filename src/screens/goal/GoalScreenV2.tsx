@@ -38,12 +38,15 @@ import { parseLocalDate, todayLocal } from '../../lib/localDate';
 import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import type { GoalsStackParamList } from '../../navigation/GoalsStackNavigator';
 import { colors, radius, space, tap, text } from '../../theme';
-import type { Goal, GoalEntry, GoalStatus } from '../../types/goal';
+import type { CloseReason, Goal, GoalEntry, GoalStatus } from '../../types/goal';
 import GoalScreen from '../GoalScreen';
 import { GoalDetailsTab } from './GoalDetailsTab';
 import { GoalProgressTab } from './GoalProgressTab';
 import { GoalStepsTab } from './GoalStepsTab';
-import { summaryFor, type RingModel } from './goalSummary';
+import { CloseGoalSheet, isStuckReason, StatusSheet } from './StatusSheets';
+import { closeGoal, progressAtClose } from '../../lib/finishGoal';
+import { leaveGoalFlow } from '../../navigation/leaveGoalFlow';
+import { periodsOnTarget, summaryFor, type RingModel } from './goalSummary';
 
 type Props = NativeStackScreenProps<GoalsStackParamList, 'Goal'>;
 
@@ -134,6 +137,8 @@ function GoalShell({ navigation, route }: Props) {
   const [logError, setLogError] = useState<string | null>(null);
   const [estimateOpen, setEstimateOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [statusOpen, setStatusOpen] = useState(false);
+  const [closeOpen, setCloseOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!user?.id) {
@@ -223,21 +228,42 @@ function GoalShell({ navigation, route }: Props) {
     }
   };
 
-  const changeStatus = (goal: Goal) => {
-    showActionSheet(
-      'Status',
-      ['Active', 'Achieved'],
-      (index) => {
-        const next: GoalStatus = index === 1 ? 'done' : 'active';
-        if (next === goal.status) {
+  // Status sheet (62): Active saves here; Achieved opens the celebration (16); Closed opens the
+  // reasons sheet (11).
+  const pickStatus = (goal: Goal, next: Exclude<GoalStatus, 'pending'>) => {
+    setStatusOpen(false);
+    if (next === goal.status) {
+      return;
+    }
+    if (next === 'active') {
+      void run(() => setGoalStatus(goal.id, 'active'), 'Could not change the status');
+    } else if (next === 'achieved') {
+      navigation.navigate('GoalAchieved', { goalId: goal.id });
+    } else {
+      setCloseOpen(true);
+    }
+  };
+
+  const confirmClose = (goal: Goal, reason: CloseReason) => {
+    const pct = progressAtClose(
+      goal,
+      nodes,
+      entries,
+      periodsOnTarget(goal, entries, today, weekStartsOn),
+    );
+    void run(() => closeGoal(goal, reason, pct, today), 'Could not close the goal').then(
+      (saved) => {
+        if (!saved) {
           return;
         }
-        void run(
-          () => setGoalStatus(goal.id, next, next === 'done' ? today : undefined),
-          'Could not change the status',
-        );
+        setCloseOpen(false);
+        if (isStuckReason(reason) && settings.mayaLevel !== 'self') {
+          navigation.navigate('GoalClosed', { goalId: goal.id, title: goal.title });
+        } else {
+          // TODO 9b: go to Past goals.
+          leaveGoalFlow(navigation, 'home');
+        }
       },
-      [],
     );
   };
 
@@ -263,13 +289,16 @@ function GoalShell({ navigation, route }: Props) {
   const openMore = (goal: Goal) => {
     showActionSheet(
       goal.title || 'Goal',
-      ['Change status', 'Close goal (coming soon)', 'Delete goal'],
+      goal.status === 'closed'
+        ? ['Change status', 'Delete goal']
+        : ['Change status', 'Close goal', 'Delete goal'],
       (index) => {
+        const closeIndex = goal.status === 'closed' ? -1 : 1;
         if (index === 0) {
-          changeStatus(goal);
-        } else if (index === 1) {
-          Alert.alert('Coming soon', 'Closing a goal, with a reason, comes in a later update.');
-        } else if (index === 2) {
+          setStatusOpen(true);
+        } else if (index === closeIndex) {
+          setCloseOpen(true);
+        } else {
           confirmDelete(goal);
         }
       },
@@ -511,6 +540,7 @@ function GoalShell({ navigation, route }: Props) {
           fadeBottom={tabBarHeight}
           onOpenStep={(id) => navigation.push('Goal', { goalId: id })}
           onRun={run}
+          onAchieve={() => navigation.navigate('GoalAchieved', { goalId: node.id })}
         />
       ) : null}
 
@@ -519,7 +549,7 @@ function GoalShell({ navigation, route }: Props) {
           goal={node}
           sharedNames={sharedNames}
           bottomInset={tabBarHeight}
-          onChangeStatus={() => changeStatus(node)}
+          onChangeStatus={() => setStatusOpen(true)}
           onChangeSharing={() => setShareOpen(true)}
           onSaved={() => void load()}
         />
@@ -610,9 +640,22 @@ function GoalShell({ navigation, route }: Props) {
         }}
         onMarkDone={() => {
           setEstimateOpen(false);
-          void run(() => setGoalStatus(node.id, 'done', today), 'Could not save');
+          navigation.navigate('GoalAchieved', { goalId: node.id });
         }}
         onCancel={() => setEstimateOpen(false)}
+      />
+
+      <StatusSheet
+        goal={node}
+        visible={statusOpen}
+        onPick={(next) => pickStatus(node, next)}
+        onClose={() => setStatusOpen(false)}
+      />
+      <CloseGoalSheet
+        visible={closeOpen}
+        busy={busy}
+        onConfirm={(reason) => confirmClose(node, reason)}
+        onClose={() => setCloseOpen(false)}
       />
 
       <Modal

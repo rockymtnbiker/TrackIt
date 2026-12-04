@@ -196,6 +196,10 @@ function probe(
     groupGoalId: null,
     groupLink: null,
     connectedAt: null,
+    closedAt: null,
+    closeReason: null,
+    progressAtClose: null,
+    skippedOn: null,
     ...fields,
   };
 }

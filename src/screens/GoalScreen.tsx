@@ -118,7 +118,8 @@ type Props = NativeStackScreenProps<GoalsStackParamList, 'Goal'> & {
 const STATUS_LABEL: Record<GoalStatus, string> = {
   active: 'Active',
   pending: 'Pending',
-  done: 'Done',
+  achieved: 'Achieved',
+  closed: 'Closed',
 };
 
 const TONE_COLOR: Record<AnalysisTone, string> = {
@@ -203,7 +204,7 @@ function summaryLine(node: Goal, weekStartsOn: WeekStart): string | null {
 
 function overdueLine(step: Goal, today: string): string | null {
   const end = step.targetEndDate?.slice(0, 10);
-  if (!end || step.status === 'done' || !isPastDate(end, today)) {
+  if (!end || step.status === 'achieved' || !isPastDate(end, today)) {
     return null;
   }
   return pastDueStatus().message;
@@ -263,9 +264,9 @@ function StatusMark({ status }: { status: GoalStatus }) {
   }
   return (
     <Ionicons
-      name={status === 'done' ? 'radio-button-on' : 'radio-button-off'}
+      name={status === 'achieved' ? 'radio-button-on' : 'radio-button-off'}
       size={24}
-      color={status === 'done' ? '#34c759' : '#c7c7cc'}
+      color={status === 'achieved' ? '#34c759' : '#c7c7cc'}
     />
   );
 }
@@ -320,7 +321,7 @@ function StepSiblingList({
             ]}
           >
             {row.leaf ? (
-              goal.status === 'done' ? (
+              goal.status === 'achieved' ? (
                 <Ionicons name="checkmark-circle" size={24} color="#248A3D" />
               ) : (
                 <StatusMark status={goal.status} />
@@ -332,7 +333,7 @@ function StepSiblingList({
               <Text
                 style={[
                   row.leaf ? styles.stepTitle : styles.treeParentTitle,
-                  row.leaf && goal.status === 'done' && styles.treeTitleDone,
+                  row.leaf && goal.status === 'achieved' && styles.treeTitleDone,
                 ]}
                 numberOfLines={2}
               >
@@ -986,11 +987,11 @@ export default function GoalScreen({ navigation, route, section }: Props) {
     if (!node || entryBusy.current || isRepeating(node)) {
       return;
     }
-    const markingDone = node.status !== 'done';
+    const markingDone = node.status !== 'achieved';
     const previous = node;
-    const nextStatus: GoalStatus = markingDone ? 'done' : 'active';
+    const nextStatus: GoalStatus = markingDone ? 'achieved' : 'active';
     const optimistic: Goal = markingDone
-      ? { ...node, status: 'done', actualEndDate: today, progressPct: 100 }
+      ? { ...node, status: 'achieved', actualEndDate: today, progressPct: 100 }
       : { ...node, status: 'active', actualEndDate: null };
     setNode(optimistic);
     setNodes((current) =>
@@ -1071,7 +1072,7 @@ export default function GoalScreen({ navigation, route, section }: Props) {
   const showLogged = readOnly || entries.some((entry) => loggedIds.has(entry.goalId));
   const progressValue = showProgress ? effectivePct(node, { nodes, entries }) : null;
   const progressCaption =
-    showProgress && children.length > 0 && node.status !== 'done'
+    showProgress && children.length > 0 && node.status !== 'achieved'
       ? isEstimate(node, nodes)
         ? 'your estimate'
         : 'from steps'
@@ -1226,7 +1227,7 @@ export default function GoalScreen({ navigation, route, section }: Props) {
                   <NextStepActions
                     onAddStep={() => addInputRef.current?.focus()}
                     onMarkDone={() => {
-                      if (node.status !== 'done') {
+                      if (node.status !== 'achieved') {
                         completeOneTime();
                       }
                     }}
@@ -1297,7 +1298,7 @@ export default function GoalScreen({ navigation, route, section }: Props) {
                   onPress={completeOneTime}
                   accessibilityRole="button"
                   accessibilityLabel={
-                    node.status === 'done' ? 'Mark not done' : 'Mark done'
+                    node.status === 'achieved' ? 'Mark not done' : 'Mark done'
                   }
                   hitSlop={4}
                 >
@@ -1569,13 +1570,14 @@ export default function GoalScreen({ navigation, route, section }: Props) {
         title={node.title}
         initialPct={node.progressPct ?? 0}
         showClearEstimate={children.length > 0 && node.progressPct != null}
+        markLabel={node.parentId != null ? 'Check off this step' : 'Mark as achieved'}
         onSave={(pct) => {
           setProgressOpen(false);
           persistProgress(pct);
         }}
         onMarkDone={() => {
           setProgressOpen(false);
-          if (node.status !== 'done') {
+          if (node.status !== 'achieved') {
             completeOneTime();
           }
         }}
@@ -1779,7 +1781,7 @@ function WeekRing({
 }
 
 function OneTimeMark({ status }: { status: GoalStatus }) {
-  if (status === 'done') {
+  if (status === 'achieved') {
     return (
       <View style={styles.ringBox}>
         <Svg width={RING_SIZE} height={RING_SIZE} viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}>
@@ -2134,11 +2136,17 @@ const styles = StyleSheet.create({
   pillText_pending: {
     color: '#6b6b70',
   },
-  pill_done: {
+  pill_achieved: {
     backgroundColor: '#e5f8ea',
   },
-  pillText_done: {
+  pillText_achieved: {
     color: '#248a3d',
+  },
+  pill_closed: {
+    backgroundColor: '#ececf0',
+  },
+  pillText_closed: {
+    color: '#6b6b70',
   },
   metaLine: {
     fontSize: 15,

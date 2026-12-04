@@ -15,6 +15,7 @@ export default function ProgressSheet({
   title,
   initialPct,
   showClearEstimate = false,
+  markLabel = 'Mark as achieved',
   onSave,
   onMarkDone,
   onClearEstimate,
@@ -24,6 +25,8 @@ export default function ProgressSheet({
   title: string;
   initialPct: number | null;
   showClearEstimate?: boolean;
+  /** "Mark as achieved" for a goal; "Check off this step" for a step. */
+  markLabel?: string;
   onSave: (pct: number) => void;
   onMarkDone: () => void;
   onClearEstimate?: () => void;
@@ -73,9 +76,9 @@ export default function ProgressSheet({
             onPress={onMarkDone}
             style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}
             accessibilityRole="button"
-            accessibilityLabel="Mark done"
+            accessibilityLabel={markLabel}
           >
-            <Text style={styles.markDoneText}>Mark done</Text>
+            <Text style={styles.markDoneText}>{markLabel}</Text>
           </Pressable>
           <Pressable
             onPress={onCancel}

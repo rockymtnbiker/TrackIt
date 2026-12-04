@@ -1,4 +1,5 @@
 import type {
+  CloseReason,
   GoalEntry,
   Goal,
   GoalStatus,
@@ -17,6 +18,7 @@ import { ENTRIES_TABLE, GOALS_TABLE, amountToNumber } from './goalTables';
 import { normalizeClock } from './clock';
 import { goalStartDate, isRepeating, isTracked, storedTimesPerDay } from './goalTree';
 import { getActiveSettings } from './settingsApi';
+import { statusForDb, statusFromDb } from './goalStatus';
 import { captureStatusDates } from './statusDates';
 import { awardBadges } from './badgeCelebration';
 import { supabase } from './supabase';
@@ -52,6 +54,9 @@ type GoalRow = {
   /** Version 2 (migration 20261203120000): when a goal was closed, and why. */
   closed_at?: string | null;
   close_reason?: string | null;
+  /** Migration 20261204120000. */
+  progress_at_close?: number | string | null;
+  skipped_on?: string | null;
 };
 
 export type GoalInput = {
@@ -127,10 +132,7 @@ function mapRepeatPeriod(
 }
 
 function mapRowToNode(row: GoalRow): Goal {
-  const status: GoalStatus =
-    row.status === 'pending' || row.status === 'active' || row.status === 'done'
-      ? row.status
-      : 'pending';
+  const status: GoalStatus = statusFromDb(row.status);
 
   return {
     id: row.id,
@@ -158,7 +160,24 @@ function mapRowToNode(row: GoalRow): Goal {
     groupGoalId: row.group_goal_id ?? null,
     groupLink: row.group_link === 'copy' || row.group_link === 'connected' ? row.group_link : null,
     connectedAt: row.connected_at ?? null,
+    closedAt: row.closed_at ?? null,
+    closeReason: mapCloseReason(row.close_reason),
+    progressAtClose: mapProgressPct(row.progress_at_close),
+    skippedOn: dateOrNull(row.skipped_on),
   };
+}
+
+const CLOSE_REASONS: CloseReason[] = [
+  'not_important',
+  'no_progress',
+  'no_path',
+  'life',
+  'replaced',
+  'other',
+];
+
+function mapCloseReason(value: string | null | undefined): CloseReason | null {
+  return CLOSE_REASONS.find((reason) => reason === value) ?? null;
 }
 
 function mapProgressPct(value: number | string | null | undefined): number | null {
@@ -533,7 +552,7 @@ export async function createGoal(input: GoalInput): Promise<Goal> {
       why: blankToNull(input.why),
       category: blankToNull(input.category),
       sort_order: maxOrder + 1,
-      status: input.status ?? (repeating ? 'active' : 'pending'),
+      status: statusForDb(input.status ?? (repeating ? 'active' : 'pending')),
       target_start_date: dateOrNull(input.targetStartDate),
       target_end_date: dateOrNull(input.targetEndDate),
       actual_start_date: dateOrNull(input.actualStartDate),
@@ -611,7 +630,7 @@ export async function updateGoal(
     row.category = blankToNull(updates.category);
   }
   if (updates.status !== undefined) {
-    row.status = updates.status;
+    row.status = statusForDb(updates.status);
   }
   if (updates.targetStartDate !== undefined) {
     row.target_start_date = dateOrNull(updates.targetStartDate);
@@ -697,10 +716,15 @@ export async function updateGoal(
   return withHistory([next], history)[0];
 }
 
+/**
+ * Change a goal's status. Achieved and Closed set actual_end_date (one end date for both).
+ * Closing also saves the reason and progress at close; leaving Closed clears them.
+ */
 export async function setGoalStatus(
   id: string,
   status: GoalStatus,
   endDate?: string,
+  close?: { reason: CloseReason; progressAtClose: number | null },
 ): Promise<Goal> {
   const userId = await requireUserId();
   const existing = await fetchNodeRow(id, userId);
@@ -712,9 +736,25 @@ export async function setGoalStatus(
   const updates = captureStatusDates(status, existing, today, endDate);
   const fillStart = updates.actual_start_date ?? null;
   delete updates.actual_start_date;
-  const payload: Record<string, string | number | null> = { ...updates };
-  if (status === 'done' && !isRepeating(mapRowToNode(existing))) {
+  const payload: Record<string, string | number | null> = {
+    ...updates,
+    status: statusForDb(status),
+  };
+  if (status === 'achieved' && !isRepeating(mapRowToNode(existing))) {
     payload.progress_pct = 100;
+  }
+  if (status === 'closed') {
+    payload.closed_at = new Date().toISOString();
+    payload.close_reason = close?.reason ?? null;
+    if (close?.progressAtClose != null) {
+      payload.progress_at_close = Math.max(0, Math.min(100, Math.round(close.progressAtClose)));
+    }
+  } else if (statusFromDb(existing.status) === 'closed') {
+    payload.closed_at = null;
+    payload.close_reason = null;
+    if ('progress_at_close' in existing) {
+      payload.progress_at_close = null;
+    }
   }
 
   if (fillStart) {
@@ -745,7 +785,7 @@ export async function setGoalStatus(
   }
 
   refreshReminders(id);
-  if (status === 'done' && existing.status !== 'done') {
+  if (status === 'achieved' && statusFromDb(existing.status) !== 'achieved') {
     awardBadges();
   }
   return mapRowToNode(data as GoalRow);

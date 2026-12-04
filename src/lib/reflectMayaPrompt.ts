@@ -334,11 +334,11 @@ function parentWeekComment(snapshot: ReflectSnapshot): ReflectWeekComment | null
   }
 
   const leaves = below.filter((step) => !below.some((other) => other.parentId === step.id));
-  const done = leaves.filter((step) => step.status === 'done').length;
+  const done = leaves.filter((step) => step.status === 'achieved').length;
   if (leaves.length > 0 && done === leaves.length) {
     return QUIET_COMMENT;
   }
-  const next = leaves.find((step) => step.status !== 'done');
+  const next = leaves.find((step) => step.status !== 'achieved');
   if (!next) {
     return null;
   }
@@ -664,7 +664,7 @@ export async function advanceJobBranch(
   nextId: string,
   today = todayLocal(),
 ): Promise<Goal[]> {
-  const done = await setGoalStatus(currentId, 'done', today);
+  const done = await setGoalStatus(currentId, 'achieved', today);
   try {
     const active = await setGoalStatus(nextId, 'active');
     return [done, active];

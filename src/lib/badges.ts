@@ -113,7 +113,7 @@ async function evaluateBadges(): Promise<string[]> {
 
   if (need.has('finisher')) {
     const finished = await hasAny(
-      supabase.from(GOALS_TABLE).select('id').eq('user_id', userId).eq('status', 'done').limit(1),
+      supabase.from(GOALS_TABLE).select('id').eq('user_id', userId).in('status', ['done', 'achieved']).limit(1),
     );
     if (finished) {
       unlocked.add('finisher');

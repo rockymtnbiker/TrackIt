@@ -8,6 +8,8 @@ import DeleteAccountScreen from '../screens/DeleteAccountScreen';
 import LearnArticleScreen from '../screens/LearnArticleScreen';
 import LearnScreen from '../screens/LearnScreen';
 import GoalScreen from '../screens/goal/GoalScreenV2';
+import GoalAchievedScreen from '../screens/goal/GoalAchievedScreen';
+import GoalClosedScreen from '../screens/goal/GoalClosedScreen';
 import GroupScreen from '../screens/GroupScreen';
 import PartnerScreen from '../screens/PartnerScreen';
 import MayaFlowScreen from '../screens/MayaFlowScreen';
@@ -15,7 +17,7 @@ import MayaHomeScreen from '../screens/MayaHomeScreen';
 import { HowItWorksReplayScreen } from '../screens/onboarding/HowItWorksScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import type { LearnTab } from '../constants/learn';
-import type { ChatParams, GoalRouteParams } from './GoalsStackNavigator';
+import type { ChatParams, FinishParams, GoalRouteParams } from './GoalsStackNavigator';
 
 export type CommunityStackParamList = {
   CommunityMain:
@@ -32,6 +34,8 @@ export type CommunityStackParamList = {
   Chat: ChatParams;
   Blocked: undefined;
   Goal: GoalRouteParams;
+  GoalAchieved: FinishParams['GoalAchieved'];
+  GoalClosed: FinishParams['GoalClosed'];
   Profile: undefined;
   CommunityGuidelines: undefined;
   BlockedMembers: undefined;
@@ -154,6 +158,8 @@ export default function CommunityStackNavigator() {
         component={GoalScreen}
         options={{ title: '', headerTitleAlign: 'center' }}
       />
+      <Stack.Screen name="GoalAchieved" component={GoalAchievedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
+      <Stack.Screen name="GoalClosed" component={GoalClosedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
     </Stack.Navigator>
   );
 }

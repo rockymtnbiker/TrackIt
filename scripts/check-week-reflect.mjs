@@ -1,9 +1,10 @@
 // Checks the Reflect hub's week math and system line (src/lib/reflect/weekReflect.ts) on fixture
 // goals: last week, a full week, the current week, an earlier week, and a week with no steps.
-// Also the Steps tab caption count, which shares its step counter with the hub.
+// Also the Steps tab caption count, which shares its step counter with the hub, and next week's
+// target stepper's saves (slice 11b-2).
 // Run from the project folder: node scripts/check-week-reflect.mjs
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,6 +25,8 @@ execFileSync(
     'src/lib/reflect/weekReflect.ts',
     'src/lib/reflect/goalReflect.ts',
     'src/lib/reflect/weekSteps.ts',
+    'src/lib/reflect/targetPlan.ts',
+    'src/lib/reflect/targetSession.ts',
     'src/lib/weeklyReview.ts',
     'src/lib/goalTree.ts',
     'src/lib/asOfDate.ts',
@@ -39,6 +42,9 @@ writeFileSync(
   join(out, 'lib/settingsApi.js'),
   'exports.getActiveSettings = () => ({ weekStart: 0 });\n',
 );
+// targetSession's React hook is not used here.
+mkdirSync(join(out, 'node_modules/react'), { recursive: true });
+writeFileSync(join(out, 'node_modules/react/index.js'), 'exports.useSyncExternalStore = () => null;');
 const require = createRequire(import.meta.url);
 const { getWeekReflection } = require(join(out, 'lib/reflect/weekReflect.js'));
 const { getGoalReflection } = require(join(out, 'lib/reflect/goalReflect.js'));
@@ -355,6 +361,143 @@ checks.push(
   ["steps: board's 1 OF 4", boardCase.count.done === 1 && boardCase.count.total === 4],
   ['steps: hub leaves out the step achieved before the week (0 of 3)', boardCase.hub.stepsTotal === 3 && boardCase.row?.subLine === '0 of 3 steps this week'],
   ['steps: sub-steps, dates, met target = 2 OF 4', subCase.count.done === 2 && subCase.count.total === 4],
+);
+
+// Next week's target (slice 11b-2), on fixed dates: today is Friday Dec 4, 2026; weeks start Sunday.
+const plan = require(join(out, 'lib/reflect/targetPlan.js'));
+const session = require(join(out, 'lib/reflect/targetSession.js'));
+const { weekTargetFor } = require(join(out, 'lib/goalTree.js'));
+const DEC4 = '2026-12-04';
+const NOV22 = '2026-11-22';
+const NOV29 = '2026-11-29';
+const DEC6 = '2026-12-06';
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const jobs = () => goal('Get hired', { actualStartDate: '2026-11-01', createdDate: '2026-11-01' });
+const apply5 = () =>
+  goal('Apply to jobs', { parentId: 'Get hired', ...timesPerWeek(5), actualStartDate: '2026-11-01', createdDate: '2026-11-01' });
+const applyLogs = logs('Apply to jobs', NOV22, [0, 1, 2]);
+const reflectOn = (step, weekStart) =>
+  getGoalReflection({ goal: jobs(), goals: [jobs(), step], entries: applyLogs, weekStart, today: DEC4, weekStartsOn });
+const card = (r) => r.planned.find((p) => p.kind === 'repeating');
+const rowsText = (state) => state.rows.map((r) => `${r.effectiveFrom}=${r.targetAmount}`).join(', ') || 'none';
+const target = (step, week) => weekTargetFor(step, week, weekStartsOn).target;
+
+// (a) Reflecting Nov 22 to 28 on Dec 4 and raising 5 to 6.
+const stepA = apply5();
+const beforeA = reflectOn(stepA, NOV22);
+const stateA = plan.plannedTargetState(stepA, 6, beforeA.nextWeek, weekStartsOn);
+const afterA = plan.withTargetState(stepA, stateA);
+const reA = reflectOn(afterA, NOV22);
+console.log('\n(a) Reflect Nov 22 to 28 on Dec 4, raise 5 to 6');
+console.log(`  new version starts ${beforeA.nextWeek}; versions: ${rowsText(stateA)}; goals row ${stateA.goalTargetAmount}`);
+console.log(`  Nov 22 to 28 result before "${card(beforeA).result}", after "${card(reA).result}"`);
+console.log(`  week of Nov 29 target ${target(afterA, NOV29)} (Home this week); week of Nov 1 target ${target(afterA, '2026-11-01')}`);
+
+// (b) Reflecting the current week early (Nov 29 to Dec 5) and raising 5 to 6.
+const stepB = apply5();
+const beforeB = reflectOn(stepB, NOV29);
+const stateB = plan.plannedTargetState(stepB, 6, beforeB.nextWeek, weekStartsOn);
+const afterB = plan.withTargetState(stepB, stateB);
+console.log('\n(b) Reflect the current week (Nov 29 to Dec 5) early, raise 5 to 6');
+console.log(`  new version starts ${beforeB.nextWeek}; versions: ${rowsText(stateB)}; goals row ${stateB.goalTargetAmount}`);
+console.log(`  running week Nov 29 target ${target(afterB, NOV29)}; week of Dec 6 target ${target(afterB, DEC6)}; week of Nov 22 target ${target(afterB, NOV22)}`);
+
+// The session: a recorder stands in for Supabase and keeps the stored state.
+const calls = [];
+const stored = new Map();
+session.configureTargetSaver({
+  delayMs: 30,
+  apply: async (baseline, writes) => {
+    calls.push(writes);
+    const state = stored.get(baseline.id) ?? plan.targetStateOf(baseline);
+    let rows = state.rows.filter((r) => !writes.deletes.includes(r.effectiveFrom));
+    for (const up of writes.upserts) {
+      rows = [...rows.filter((r) => r.effectiveFrom !== up.effectiveFrom), up];
+    }
+    rows.sort((x, y) => x.effectiveFrom.localeCompare(y.effectiveFrom));
+    stored.set(baseline.id, {
+      rows,
+      goalTargetAmount: writes.goalTargetAmount !== undefined ? writes.goalTargetAmount : state.goalTargetAmount,
+    });
+  },
+});
+const writesText = (w) =>
+  `upsert [${w.upserts.map((r) => `${r.effectiveFrom}=${r.targetAmount}`).join(', ')}] delete [${w.deletes.join(', ')}]` +
+  (w.goalTargetAmount !== undefined ? ` goals row ${w.goalTargetAmount}` : '');
+const startSession = (week) => {
+  const step = apply5();
+  stored.delete(step.id);
+  calls.length = 0;
+  session.clearTargetSession();
+  session.beginTargetSession({ weekStart: week, goalId: 'Get hired', step, effectiveFrom: NOV29, weekStartsOn });
+  return step;
+};
+
+// (c) Up then back down within the pause: nothing is written.
+startSession(NOV22);
+session.setTargetValue(NOV22, 'Apply to jobs', 6);
+session.setTargetValue(NOV22, 'Apply to jobs', 5);
+await sleep(80);
+const callsC = calls.length;
+const changedC = session.changedTargetGoals(NOV22).has('Get hired');
+console.log('\n(c) Tap up then back down to 5');
+console.log(`  writes: ${callsC}; target_changed: ${changedC}`);
+// The same, with a pause in between: the second save takes back what the first wrote.
+const stepC2 = startSession(NOV22);
+session.setTargetValue(NOV22, 'Apply to jobs', 6);
+await sleep(80);
+session.setTargetValue(NOV22, 'Apply to jobs', 5);
+await sleep(80);
+const finalC2 = stored.get(stepC2.id);
+console.log('  with a pause between the taps:');
+calls.forEach((w, i) => console.log(`    save ${i + 1}: ${writesText(w)}`));
+console.log(`    stored now: versions ${rowsText(finalC2)}; goals row ${finalC2.goalTargetAmount}`);
+const restoredC2 = finalC2.rows.length === 0 && finalC2.goalTargetAmount === 5;
+
+// (d) Five quick taps (5 to 10): one save, one version for Nov 29.
+const stepD = startSession(NOV22);
+for (const v of [6, 7, 8, 9, 10]) {
+  session.setTargetValue(NOV22, 'Apply to jobs', v);
+}
+await sleep(80);
+const callsD = calls.length;
+const writesD = calls[0];
+// Another tap after that save updates the same version.
+session.setTargetValue(NOV22, 'Apply to jobs', 9);
+await session.flushTargets(NOV22);
+const finalD = stored.get(stepD.id);
+console.log('\n(d) Five quick taps, 5 to 10');
+calls.forEach((w, i) => console.log(`  save ${i + 1}: ${writesText(w)}`));
+console.log(`  stored now: versions ${rowsText(finalD)}; goals row ${finalD.goalTargetAmount}; target_changed ${session.changedTargetGoals(NOV22).has('Get hired')}`);
+session.clearTargetSession();
+
+// A daily amount shows per day and stores x7; step sizes.
+const minutes = goal('Read', { ...daily, unit: 'min', targetAmount: 140, actualStartDate: '2026-11-01' });
+const dailyStepper = plan.stepperFor(minutes, NOV29, weekStartsOn);
+const dailyState = plan.plannedTargetState(minutes, 21, NOV29, weekStartsOn);
+console.log('\nDaily amount (140 min a week = 20 a day)');
+console.log(`  stepper shows ${dailyStepper.value} per day; 21 a day stores ${dailyState.goalTargetAmount} a week`);
+const ups = [];
+for (let v = 18, i = 0; i < 9; i += 1) {
+  v = plan.stepUp(v, null);
+  ups.push(v);
+}
+const downs = [];
+for (let v = 130, i = 0; i < 9; i += 1) {
+  v = plan.stepDown(v);
+  downs.push(v);
+}
+console.log(`  up from 18: ${ups.join(', ')}`);
+console.log(`  down from 130: ${downs.join(', ')}`);
+
+checks.push(
+  ['target (a): reflected week unchanged, Nov 29 uses the new target', card(reA).result === card(beforeA).result && target(afterA, NOV22) === 5 && target(afterA, NOV29) === 6 && target(afterA, '2026-11-01') === 5 && beforeA.nextWeek === NOV29],
+  ['target (b): running week keeps 5, Dec 6 uses 6', beforeB.nextWeek === DEC6 && target(afterB, NOV29) === 5 && target(afterB, DEC6) === 6 && target(afterB, NOV22) === 5],
+  ['target (c): up and back down writes nothing', callsC === 0 && !changedC],
+  ['target (c): a written change is taken back', restoredC2],
+  ['target (d): several taps write one version', callsD === 1 && writesD.upserts.filter((r) => r.effectiveFrom === NOV29).length === 1 && finalD.rows.filter((r) => r.effectiveFrom === NOV29).length === 1],
+  ['target: daily shows per day and stores x7', dailyStepper.value === 20 && dailyStepper.perDay && dailyState.goalTargetAmount === 147],
+  ['target: step sizes 1 to 20, 5 to 100, then 10', ups.join(',') === '19,20,21,25,30,35,40,45,50' && downs.join(',') === '120,110,100,95,90,85,80,75,70'],
 );
 
 console.log('');

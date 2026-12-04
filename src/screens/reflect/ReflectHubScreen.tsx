@@ -13,6 +13,7 @@ import { todayLocal } from '../../lib/localDate';
 import type { ReflectGoal, ReflectPill, WeekReflection } from '../../lib/reflect/weekReflect';
 import { loadWeekReflection } from '../../lib/reflect/weekReflectApi';
 import { clearReflectSession, useReflectedGoals } from '../../lib/reflect/reflectSession';
+import { changedTargetGoals, flushTargets } from '../../lib/reflect/targetSession';
 import { cancelThisWeeksReflectionReminder } from '../../lib/reminders';
 import { saveReflection } from '../../lib/reviewApi';
 import { startOfWeek } from '../../lib/week';
@@ -121,10 +122,18 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
     savingRef.current = true;
     setSaving(true);
     try {
+      // Target changes save first; a goal whose final target differs from its start-of-session
+      // target is marked target_changed.
+      await flushTargets(result.weekStart);
+      const changed = changedTargetGoals(result.weekStart);
       await saveReflection({
         weekStart: result.weekStart,
         donePct: result.percent,
-        goalCheckins: result.goals.map((goal) => ({ goal_id: goal.id, week_pct: goal.weekPct })),
+        goalCheckins: result.goals.map((goal) => ({
+          goal_id: goal.id,
+          week_pct: goal.weekPct,
+          target_changed: changed.has(goal.id),
+        })),
         partnerCheckin: null,
         coachCheckin: null,
         maya: false,

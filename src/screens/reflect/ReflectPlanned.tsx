@@ -7,19 +7,25 @@ import type {
   PlannedOneTime,
   PlannedRepeating,
 } from '../../lib/reflect/goalReflect';
+import { qty } from '../../lib/reflect/weekReflect';
+import { stepDown, stepUp } from '../../lib/reflect/targetPlan';
+import { setTargetValue, useTargetValue } from '../../lib/reflect/targetSession';
 import { colors, fonts, radius, space, tap } from '../../theme';
 
 /**
  * "Planned this week" in reflect mode (board ReflectGoalOff): a card per weekly step with its
  * result, bar and next week's target; a row per one-time step; the estimate and amount cards.
- * Next week's target is read-only here; slice 11b-2 adds the stepper.
+ * Next week's target has a stepper (slice 11b-2); changes save through targetSession.
  */
 export function ReflectPlanned({
   items,
+  weekStart,
   onOpenStep,
   onUpdateEstimate,
 }: {
   items: PlannedItem[];
+  /** The reflected week: the key for this session's target changes. */
+  weekStart: string;
   onOpenStep: (id: string) => void;
   onUpdateEstimate: () => void;
 }) {
@@ -32,7 +38,14 @@ export function ReflectPlanned({
       {items.map((item) => {
         switch (item.kind) {
           case 'repeating':
-            return <RepeatingCard key={item.id} item={item} onOpen={() => onOpenStep(item.id)} />;
+            return (
+              <RepeatingCard
+                key={item.id}
+                item={item}
+                weekStart={weekStart}
+                onOpen={() => onOpenStep(item.id)}
+              />
+            );
           case 'oneTime':
             return <OneTimeRow key={item.id} item={item} onOpen={() => onOpenStep(item.id)} />;
           case 'estimate':
@@ -54,7 +67,20 @@ function Bar({ fraction, color }: { fraction: number; color: string }) {
   );
 }
 
-function RepeatingCard({ item, onOpen }: { item: PlannedRepeating; onOpen: () => void }) {
+function RepeatingCard({
+  item,
+  weekStart,
+  onOpen,
+}: {
+  item: PlannedRepeating;
+  weekStart: string;
+  onOpen: () => void;
+}) {
+  const { stepper } = item;
+  const value = useTargetValue(weekStart, item.id) ?? stepper.value;
+  const atMin = value <= stepper.min;
+  const atMax = stepper.max != null && value >= stepper.max;
+  const label = stepper.perDay ? "Next week's target, per day" : "Next week's target";
   return (
     <View style={styles.card}>
       <Pressable
@@ -73,10 +99,59 @@ function RepeatingCard({ item, onOpen }: { item: PlannedRepeating; onOpen: () =>
       </Pressable>
       <Bar fraction={item.fraction} color={item.met ? colors.green : colors.amberFill} />
       <View style={styles.targetRow}>
-        <Text style={styles.targetLabel}>{"Next week's target"}</Text>
-        <Text style={styles.targetValue}>{item.nextTarget ?? '—'}</Text>
+        <Text style={styles.targetLabel}>{label}</Text>
+        {stepper.editable ? (
+          <View style={styles.stepper}>
+            <StepButton
+              icon="remove"
+              label="Lower next week's target"
+              disabled={atMin}
+              onPress={() => setTargetValue(weekStart, item.id, stepDown(value, stepper.min))}
+            />
+            <Text style={[styles.targetValue, styles.stepValue]} accessibilityLiveRegion="polite">
+              {qty(value)}
+            </Text>
+            <StepButton
+              icon="add"
+              label="Raise next week's target"
+              disabled={atMax}
+              onPress={() => setTargetValue(weekStart, item.id, stepUp(value, stepper.max))}
+            />
+          </View>
+        ) : (
+          <Text style={styles.targetValue}>Every day</Text>
+        )}
       </View>
     </View>
+  );
+}
+
+function StepButton({
+  icon,
+  label,
+  disabled,
+  onPress,
+}: {
+  icon: 'add' | 'remove';
+  label: string;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      style={({ pressed }) => [
+        styles.stepButton,
+        disabled && styles.stepDisabled,
+        pressed && styles.pressed,
+      ]}
+    >
+      <Ionicons name={icon} size={20} color={colors.text} />
+    </Pressable>
   );
 }
 
@@ -212,6 +287,26 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: fonts.bold,
     color: colors.text,
+  },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  stepValue: {
+    minWidth: 44,
+    textAlign: 'center',
+  },
+  stepButton: {
+    width: tap,
+    height: tap,
+    borderRadius: radius.pill,
+    backgroundColor: colors.fill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepDisabled: {
+    opacity: 0.4,
   },
   row: {
     height: 60,

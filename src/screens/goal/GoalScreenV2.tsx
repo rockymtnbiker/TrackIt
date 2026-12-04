@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -49,12 +49,28 @@ import { CloseGoalSheet, isStuckReason, StatusSheet } from './StatusSheets';
 import { closeGoal, progressAtClose } from '../../lib/finishGoal';
 import { getGoalReflection } from '../../lib/reflect/goalReflect';
 import { markGoalReflected } from '../../lib/reflect/reflectSession';
+import {
+  beginTargetSession,
+  configureTargetSaver,
+  flushTargets,
+} from '../../lib/reflect/targetSession';
+import { applyTargetWrites } from '../../lib/goalTreeApi';
 import { ReflectComment } from '../reflect/ReflectComment';
 import { ReflectPlanned } from '../reflect/ReflectPlanned';
 import { leaveGoalFlow } from '../../navigation/leaveGoalFlow';
 import { periodsOnTarget, summaryFor, type RingModel } from './goalSummary';
 
 type Props = NativeStackScreenProps<GoalsStackParamList, 'Goal'>;
+
+// Reflect mode's target stepper saves to goal_targets (slice 11b-2).
+configureTargetSaver({
+  apply: (baseline, writes) => applyTargetWrites(baseline, writes),
+  onError: (error) =>
+    Alert.alert(
+      'Could not save the target',
+      error instanceof Error ? error.message : 'Please try again.',
+    ),
+});
 
 type TabKey = 'summary' | 'progress' | 'steps' | 'details';
 
@@ -221,6 +237,38 @@ function GoalShell({ navigation, route }: Props) {
     [node, nodes, entries, reflectWeek, isStep, today, weekStartsOn],
   );
   const plannedIds = useMemo(() => new Set(reflection?.plannedIds ?? []), [reflection]);
+
+  // Next week's target: each weekly step's session keeps the step as it was when first opened.
+  useEffect(() => {
+    if (!reflection || !node) {
+      return;
+    }
+    for (const item of reflection.planned) {
+      const step = nodes.find((candidate) => candidate.id === item.id);
+      if (item.kind === 'repeating' && item.stepper.editable && step) {
+        beginTargetSession({
+          weekStart: reflection.weekStart,
+          goalId: node.id,
+          step,
+          effectiveFrom: reflection.nextWeek,
+          weekStartsOn,
+        });
+      }
+    }
+  }, [reflection, node, nodes, weekStartsOn]);
+
+  // Leaving the screen (Done, back, a step) saves a target still waiting for its pause.
+  const reflectKey = reflection?.weekStart ?? null;
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        if (reflectKey) {
+          void flushTargets(reflectKey);
+        }
+      },
+      [reflectKey],
+    ),
+  );
 
   if (isStep) {
     return <GoalScreen navigation={navigation} route={route} />;
@@ -498,6 +546,7 @@ function GoalShell({ navigation, route }: Props) {
           <ReflectComment label={reflection.cardLabel} text={reflection.comment} bordered />
           <ReflectPlanned
             items={reflection.planned}
+            weekStart={reflection.weekStart}
             onOpenStep={(id) =>
               id === node.id ? switchTab('details') : navigation.push('Goal', { goalId: id })
             }

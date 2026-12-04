@@ -114,6 +114,17 @@ const goals = [
   goal('Run a marathon', { status: 'pending', actualStartDate: null }),
   goal('Stretching', { ...timesPerWeek(3), actualStartDate: C, createdDate: C }),
   goal('Someone else', { userId: 'other' }),
+  // Two planned steps last week: one done, one at 3 of 5 (60%). Averaged that is 80%, but only
+  // 1 of 2 steps is done, so the goal is Behind.
+  goal('Reduce waist size', { actualStartDate: L, createdDate: L }),
+  goal('Walk 10k steps', {
+    parentId: 'Reduce waist size',
+    status: 'achieved',
+    actualStartDate: L,
+    createdDate: L,
+    actualEndDate: addDays(L, 2),
+  }),
+  goal('Swim', { parentId: 'Reduce waist size', ...timesPerWeek(5), actualStartDate: L, createdDate: L }),
 ];
 const entries = [
   ...logs('Running', E, [1, 3]),
@@ -129,6 +140,7 @@ const entries = [
   ...logs('Savings', L, [2], 20),
   ...logs('Learn guitar', E, [0, 2, 4]),
   ...logs('Stretching', C, [0]),
+  ...logs('Swim', L, [0, 2, 4]),
 ];
 
 // A second person whose last week was fully done.
@@ -141,6 +153,9 @@ const fullEntries = [
   ...logs('reading', L, [0, 1, 2, 3, 4, 5, 6]),
 ];
 
+// A third person who logged nothing last week.
+const quietGoals = [goal('Running', { ...timesPerWeek(4), userId: 'quiet' })];
+
 const base = { userId: 'me', goals, entries, today, weekStartsOn };
 const cases = [
   ['Last week (default, nothing reflected)', { ...base, reflections: [], weekStart: null }],
@@ -150,6 +165,8 @@ const cases = [
     { ...base, reflections: [{ weekStart: L, goalIds: ['Running'] }], weekStart: null },
   ],
   ['Earlier week', { ...base, reflections: [], weekStart: E }],
+  ['Quiet last week', { ...base, userId: 'quiet', goals: quietGoals, entries: [], reflections: [], weekStart: null }],
+  ['Quiet older week', { ...base, reflections: [], weekStart: addDays(C, -21) }],
   ['Week with no steps', { ...base, reflections: [], weekStart: Z }],
 ];
 
@@ -185,8 +202,12 @@ const checks = [
   ['sub-lines', sub(last, 'Running') === '4 of 4 this week' && sub(last, 'reading') === '6 of 7 days' && sub(last, 'Job applications') === '3 of 5 applications' && sub(last, 'Savings') === '$40 of $50'],
   ['pills', pill(last, 'Running') === 'on_target' && pill(last, 'reading') === 'on_target' && pill(last, 'Job applications') === 'behind' && pill(last, 'Savings') === 'on_target'],
   ['full week opener', results['A full week'].systemLine.startsWith('Way to go! 2 of 2 done.')],
-  ['current week title and line', results[cur].title === "Start this week's reflection early" && results[cur].systemLine === "Here's where this week stands. So far, 0 of 5 done. Reading and Savings are on target. 3 goals have room to grow." && results[cur].canGoLater === false],
-  ['one name takes "has"', results[last].systemLine.endsWith('Job applications has room to grow.') && results[earlier].systemLine.endsWith('Running has room to grow.')],
+  ['current week title and line', results[cur].title === "Start this week's reflection early" && results[cur].systemLine === "Here's where this week stands. So far, 0 of 6 done. Reading and Savings are on target. 4 goals have room to grow." && results[cur].canGoLater === false],
+  ['one name takes "has", two take "have"', results[earlier].systemLine.endsWith('Running has room to grow.') && results[last].systemLine.endsWith('Job applications and Reduce waist size have room to grow.')],
+  ['two steps, one done: Behind with "1 of 2 steps this week"', pill(last, 'Reduce waist size') === 'behind' && sub(last, 'Reduce waist size') === '1 of 2 steps this week'],
+  ['quiet last week', results['Quiet last week'].systemLine === 'Last week was a quiet one. 0 of 1 done. Running has room to grow.'],
+  ['quiet older week', results['Quiet older week'].systemLine.startsWith('That week was a quiet one. 0 of ')],
+  ['no past week says "fresh start"', Object.values(results).every((r) => !r.systemLine.includes('fresh start'))],
   ['current week shows the new goal', titles(cur).includes('Stretching') && !titles(cur).includes('Paint the shed')],
   ['earlier week shows goals as they were', titles(earlier).includes('Learn guitar') && pill(earlier, 'Paint the shed') !== 'achieved' && results[earlier].title === 'Reflect on that week' && results[earlier].canGoLater === true],
   ['no-steps week', results['Week with no steps'].systemLine === 'No steps were planned this week.' && results['Week with no steps'].goals.length === 0],

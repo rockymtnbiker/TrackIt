@@ -85,6 +85,8 @@ export type SystemLineInput = {
   stepsDone: number;
   stepsTotal: number;
   isCurrentWeek: boolean;
+  /** Last week (as opposed to an older week); only matters when the week is not the current one. */
+  isLastWeek: boolean;
   onTargetTitles: string[];
   behindTitles: string[];
 };
@@ -277,9 +279,11 @@ function goalSubLine(
       return line;
     }
   }
-  if (items.length > 1) {
-    const done = items.filter((item) => item.isDone).length;
-    return `${done} of ${items.length} steps this week`;
+  // Planned steps, counted the same way as the pill.
+  const steps = items.filter((item) => item.goalId !== goal.id);
+  if (steps.length > 0) {
+    const done = steps.filter((item) => item.isDone).length;
+    return `${done} of ${steps.length} ${steps.length === 1 ? 'step' : 'steps'} this week`;
   }
   const visible = entriesOnOrBefore(entries, asOf);
   if (isTracked(goal) && goal.targetAmount != null) {
@@ -317,13 +321,19 @@ function plannedItems(goal: Goal, items: WeeklyReview['items']): WeeklyReview['i
   );
 }
 
-/** 0–1, unrounded. Null without planned steps. */
+/**
+ * 0–1, unrounded. Null without planned steps. One planned step counts its week result (6 of 7
+ * days is 86%); several count how many are done, so the pill agrees with "1 of 2 steps this week".
+ */
 function plannedDone(goal: Goal, items: WeeklyReview['items']): number | null {
   const planned = plannedItems(goal, items);
   if (planned.length === 0) {
     return null;
   }
-  return planned.reduce((sum, item) => sum + item.partial, 0) / planned.length;
+  if (planned.length === 1) {
+    return planned[0].partial;
+  }
+  return planned.filter((item) => item.isDone).length / planned.length;
 }
 
 function goalPill(
@@ -393,7 +403,9 @@ export function buildSystemLine(input: SystemLineInput): string {
         ? 'Good week.'
         : input.stepsDone > 0
           ? 'Every step counts.'
-          : 'A new week is a fresh start.';
+          : input.isLastWeek
+            ? 'Last week was a quiet one.'
+            : 'That week was a quiet one.';
   const count = input.isCurrentWeek
     ? `So far, ${input.stepsDone} of ${input.stepsTotal} done.`
     : `${input.stepsDone} of ${input.stepsTotal} done.`;
@@ -534,6 +546,7 @@ export function getWeekReflection(
       stepsDone: week.doneCount,
       stepsTotal: week.totalCount,
       isCurrentWeek,
+      isLastWeek: weekStart === last,
       onTargetTitles: byPill(['on_target', 'achieved']),
       behindTitles: byPill(['behind']),
     }),

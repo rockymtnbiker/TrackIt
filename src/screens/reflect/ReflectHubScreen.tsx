@@ -4,7 +4,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
 import { celebrateBadges } from '../../lib/badgeCelebration';
@@ -27,6 +27,8 @@ const SPINNER_DELAY_MS = 300;
 const DONUT_SIZE = 104;
 const DONUT_STROKE = 10;
 const BUTTON_HEIGHT = 56;
+/** The list fades out over this height above the pinned button. */
+const FADE_HEIGHT = 32;
 
 type Load =
   | { status: 'loading' }
@@ -149,7 +151,8 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
     }
   };
 
-  const buttonSpace = BUTTON_HEIGHT + insets.bottom + space.lg * 2;
+  // Enough room for the last row to scroll fully clear of the fade and the button.
+  const buttonSpace = FADE_HEIGHT + BUTTON_HEIGHT + insets.bottom + space.lg * 2;
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + space.sm }]}>
@@ -215,7 +218,17 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
       )}
 
       {result ? (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + space.lg }]}>
+        <View style={styles.footer} pointerEvents="box-none">
+          <Svg width="100%" height={FADE_HEIGHT} pointerEvents="none">
+            <Defs>
+              <LinearGradient id="hubFade" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={colors.bg} stopOpacity={0} />
+                <Stop offset="1" stopColor={colors.bg} stopOpacity={1} />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height={FADE_HEIGHT} fill="url(#hubFade)" />
+          </Svg>
+          <View style={[styles.footerButton, { paddingBottom: insets.bottom + space.lg }]}>
           <Pressable
             onPress={() => void finish()}
             disabled={saving}
@@ -230,6 +243,7 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
               </Text>
             )}
           </Pressable>
+          </View>
         </View>
       ) : null}
     </View>
@@ -555,8 +569,10 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+  },
+  footerButton: {
     paddingHorizontal: space.lg,
-    paddingTop: space.lg,
+    paddingTop: space.sm,
     backgroundColor: colors.bg,
   },
   finish: {

@@ -71,7 +71,7 @@ export type RootTabParamList = {
   Community: undefined;
   /** The + button. Its press opens the Create sheet (Today > CreateGoal); this screen is not shown. */
   Create: undefined;
-  /** The J circle: You (placeholder until slice 16), Past goals and a past goal. */
+  /** The letters circle: You and the screens opened from it. */
   You: NavigatorScreenParams<YouStackParamList> | undefined;
 };
 
@@ -80,7 +80,9 @@ export type { TodayStackParamList };
 /** Swipeable pages behind the bar: Home (v1 Do) and People (v1 Connect). */
 const PAGE_ROUTES: readonly string[] = ['Today', 'Community'];
 /** Full-screen routes that cover the bar. */
-const FULL_SCREEN_ROUTES: readonly string[] = ['Create', 'You'];
+const FULL_SCREEN_ROUTES: readonly string[] = ['Create'];
+/** You is a top-level tab: the bar shows on You itself and hides on the screens opened from it. */
+const YOU_ROUTE = 'You';
 // Every other route (Plan and Reflect) draws over the pages with the bar still showing.
 
 export type DashboardStackParamList = {
@@ -123,7 +125,9 @@ function SlidingPager({ state, navigation, descriptors }: Omit<BottomTabBarProps
     lastPage.current = focusedPage;
   }
   const pageIndex = onPage ? focusedPage : lastPage.current;
-  const showBar = !FULL_SCREEN_ROUTES.includes(focused?.name ?? '');
+  const showBar =
+    !FULL_SCREEN_ROUTES.includes(focused?.name ?? '') &&
+    (focused?.name !== YOU_ROUTE || nestedIndex === 0);
 
   if (initialOffset.current == null && frame.width > 0) {
     initialOffset.current = { x: pageIndex * frame.width, y: 0 };

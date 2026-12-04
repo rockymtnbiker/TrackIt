@@ -9,6 +9,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
+import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import { countShownEarned } from '../../constants/badges';
 import { listEarnedBadges } from '../../lib/badges';
 import { getAllGoals } from '../../lib/goalTreeApi';
@@ -24,12 +25,14 @@ import { pastGoals } from './pastGoalText';
 type Props = NativeStackScreenProps<YouStackParamList, 'YouMain'>;
 
 /**
- * You (6): back arrow and no bottom bar (journey 9). The icon opens Your icon (66), the name opens
- * Screen name (65), then Past goals, Badges, Learn and Settings.
+ * You (6): a top-level tab, so no back arrow, and the bottom bar shows with You active. The icon
+ * opens Your icon (66), the name opens Screen name (65), then Past goals, Badges, Learn and
+ * Settings. Screens opened from You keep their back arrow and hide the bar.
  */
 export default function YouScreen({ navigation }: Props) {
   const tabs = useNavigation<NavigationProp<RootTabParamList>>();
   const insets = useSafeAreaInsets();
+  const tabBarHeight = useFloatingTabBarHeight();
   const { user } = useAuth();
   const userId = user?.id ?? null;
   const letters = useMyIconLetters(userId);
@@ -73,19 +76,9 @@ export default function YouScreen({ navigation }: Props) {
   );
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top + space.sm }]}>
-      <View style={styles.topBar}>
-        <Pressable
-          onPress={() => tabs.goBack()}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          style={({ pressed }) => [styles.back, pressed && styles.pressed]}
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
-        </Pressable>
-      </View>
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xl }]}
+        contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + space.xl }]}
       >
         <Pressable
           onPress={() => setIconOpen(true)}
@@ -224,20 +217,10 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.bg,
   },
-  topBar: {
-    paddingHorizontal: space.lg,
-    paddingBottom: space.sm,
-  },
-  back: {
-    width: tap,
-    height: tap,
-    borderRadius: radius.pill,
-    backgroundColor: colors.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   content: {
     paddingHorizontal: space.lg,
+    // Same top padding as Home.
+    paddingTop: space.sm,
   },
   avatar: {
     alignSelf: 'center',

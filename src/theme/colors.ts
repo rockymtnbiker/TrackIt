@@ -5,6 +5,8 @@ export const colors = {
   text: '#0B0B0C',
   muted: '#6A6A72',
   line: '#E4E4E8',
+  /** Open circles and dashed add rows (boards 8, 51). */
+  outline: '#C9C9CF',
   fill: '#EBEBEF',
 
   blue: '#3478F6',
@@ -14,9 +16,13 @@ export const colors = {
 
   green: '#1E9E5A',
   greenText: '#167A47',
+  /** Week pill when the target was met (board 7). */
+  greenTint: '#E6F6EC',
 
   amber: '#C9A227',
   amberText: '#9A6700',
+  /** Week pill when a finished week fell short (board 7). */
+  amberTint: '#FFF3D9',
 
   purple: '#A99BFF',
   purpleText: '#5B4BC4',

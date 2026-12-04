@@ -191,9 +191,13 @@ export function DraggableItem({
 export function BlockRowPress({
   onPress,
   children,
+  style,
+  accessibilityLabel,
 }: {
   onPress: () => void;
   children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+  accessibilityLabel?: string;
 }) {
   const outer = useContext(OuterDragContext);
   const onPressRef = useRef(onPress);
@@ -215,7 +219,12 @@ export function BlockRowPress({
 
   return (
     <GestureDetector gesture={gesture}>
-      <View collapsable={false} style={styles.linkHit} accessibilityRole="button">
+      <View
+        collapsable={false}
+        style={[styles.linkHit, style]}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+      >
         {children}
       </View>
     </GestureDetector>

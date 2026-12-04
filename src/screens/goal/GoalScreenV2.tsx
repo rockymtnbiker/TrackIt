@@ -34,13 +34,15 @@ import {
   saveGoalProgress,
   setGoalStatus,
 } from '../../lib/goalTreeApi';
-import { todayLocal } from '../../lib/localDate';
+import { parseLocalDate, todayLocal } from '../../lib/localDate';
 import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import type { GoalsStackParamList } from '../../navigation/GoalsStackNavigator';
 import { colors, radius, space, tap, text } from '../../theme';
 import type { Goal, GoalEntry, GoalStatus } from '../../types/goal';
 import GoalScreen from '../GoalScreen';
 import { GoalDetailsTab } from './GoalDetailsTab';
+import { GoalProgressTab } from './GoalProgressTab';
+import { GoalStepsTab } from './GoalStepsTab';
 import { summaryFor, type RingModel } from './goalSummary';
 
 type Props = NativeStackScreenProps<GoalsStackParamList, 'Goal'>;
@@ -55,6 +57,18 @@ const TABS: { key: TabKey; label: string }[] = [
 ];
 
 const LOG_BUTTON_HEIGHT = 56;
+
+/** "Today", or "Mon, Nov 30" for a day picked on the Progress calendar. */
+function dayLabel(date: string, today: string): string {
+  if (date === today) {
+    return 'Today';
+  }
+  return parseLocalDate(date).toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+}
 
 /**
  * The Goal route. Version 2's goal screen (slice 8a) is for the person's own top-level goals;
@@ -115,6 +129,7 @@ function GoalShell({ navigation, route }: Props) {
   const [tab, setTab] = useState<TabKey>(route.params.editReminder ? 'details' : 'summary');
   const [busy, setBusy] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
+  const [logDate, setLogDate] = useState(today);
   const [logAmount, setLogAmount] = useState('');
   const [logError, setLogError] = useState<string | null>(null);
   const [estimateOpen, setEstimateOpen] = useState(false);
@@ -129,7 +144,8 @@ function GoalShell({ navigation, route }: Props) {
       const all = await getAllGoals(user.id);
       const found = all.find((item) => item.id === goalId) ?? null;
       const ids = found ? subtreeIds(found.id, all) : [];
-      const nextEntries = ids.length > 0 ? await getEntries(ids, undefined, undefined, user.id) : [];
+      const nextEntries =
+        ids.length > 0 ? await getEntries(ids, undefined, undefined, user.id) : [];
       setNodes(all);
       setNode(found);
       setEntries(nextEntries);
@@ -190,16 +206,18 @@ function GoalShell({ navigation, route }: Props) {
     }
   };
 
-  const run = async (work: () => Promise<unknown>, failTitle: string) => {
+  const run = async (work: () => Promise<unknown>, failTitle: string): Promise<boolean> => {
     if (busy) {
-      return;
+      return false;
     }
     setBusy(true);
     try {
       await work();
       await load();
+      return true;
     } catch (error) {
       Alert.alert(failTitle, error instanceof Error ? error.message : 'Please try again.');
+      return false;
     } finally {
       setBusy(false);
     }
@@ -224,7 +242,7 @@ function GoalShell({ navigation, route }: Props) {
   };
 
   const confirmDelete = (goal: Goal) => {
-    Alert.alert("Delete this goal?", "This can't be undone.", [
+    Alert.alert('Delete this goal?', "This can't be undone.", [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -299,48 +317,77 @@ function GoalShell({ navigation, route }: Props) {
 
   const summary = summaryFor(node, nodes, entries, today, weekStartsOn);
 
-  const logTap = () => {
-    const action = yesNoLogAction(node, entries, today);
+  // A count goal logs one at a time; tapping a day again offers Undo (Progress calendar too).
+  const logTap = (date: string = today) => {
+    const action = yesNoLogAction(node, entries, date);
+    const label = dayLabel(date, today);
     const undoLast = () => {
-      const latest = latestDayEntry(entries, node.id, today);
+      const latest = latestDayEntry(entries, node.id, date);
       if (latest) {
         void run(() => deleteEntryById(latest.id), 'Could not undo');
       }
     };
-    const clearToday = () => void run(() => deleteEntry(node.id, today), 'Could not undo');
-    const logOne = () => void run(() => insertEntry(node.id, today, null), 'Could not log');
+    const clearToday = () => void run(() => deleteEntry(node.id, date), 'Could not undo');
+    const logOne = () => void run(() => insertEntry(node.id, date, null), 'Could not log');
     if (action === 'insert') {
       logOne();
     } else if (action === 'remove-day') {
       clearToday();
     } else if (action === 'full-sheet') {
-      showActionSheet('Today', ['Undo one', 'Clear today'], (index) => {
-        if (index === 0) {
-          undoLast();
-        } else {
-          clearToday();
-        }
-      }, []);
+      showActionSheet(
+        label,
+        ['Undo one', date === today ? 'Clear today' : 'Clear this day'],
+        (index) => {
+          if (index === 0) {
+            undoLast();
+          } else {
+            clearToday();
+          }
+        },
+        [],
+      );
     } else {
-      showActionSheet('Today', ['Log another', 'Undo last'], (index) => {
-        if (index === 0) {
-          logOne();
-        } else {
-          undoLast();
-        }
-      }, []);
+      showActionSheet(
+        label,
+        ['Log another', 'Undo last'],
+        (index) => {
+          if (index === 0) {
+            logOne();
+          } else {
+            undoLast();
+          }
+        },
+        [],
+      );
     }
+  };
+
+  const openLogSheet = (date: string) => {
+    setLogDate(date);
+    setLogAmount('');
+    setLogError(null);
+    setLogOpen(true);
   };
 
   const logProgress = () => {
     if (summary.log === 'tap') {
       logTap();
     } else if (summary.log === 'amount') {
-      setLogAmount('');
-      setLogError(null);
-      setLogOpen(true);
+      openLogSheet(today);
     } else {
       setEstimateOpen(true);
+    }
+  };
+
+  // A day on the Progress calendar (future days can't be tapped).
+  const logDay = (date: string) => {
+    if (date > today) {
+      return;
+    }
+    if (summary.log === 'tap') {
+      logTap(date);
+    } else if (summary.log === 'amount') {
+      openLogSheet(date);
     }
   };
 
@@ -351,10 +398,10 @@ function GoalShell({ navigation, route }: Props) {
       return;
     }
     setLogOpen(false);
-    void run(() => insertEntry(node.id, today, amount), 'Could not log');
+    void run(() => insertEntry(node.id, logDate, amount), 'Could not log');
   };
 
-  const loggedToday = dayTotal(entries, node.id, today);
+  const loggedOnDay = dayTotal(entries, node.id, logDate);
   const why = node.why?.trim();
 
   return (
@@ -384,69 +431,87 @@ function GoalShell({ navigation, route }: Props) {
       </View>
 
       {tab === 'summary' ? (
-        <>
-          <ScrollView
-            style={styles.flex}
-            contentContainerStyle={[
-              styles.summaryContent,
-              { paddingBottom: tabBarHeight + LOG_BUTTON_HEIGHT + space.xl },
-            ]}
-          >
-            <View style={styles.ringCard}>
-              <BigRing ring={summary.ring} />
-            </View>
-            <View style={styles.tiles}>
-              {summary.tiles.map((tile) => (
-                <View key={tile.label} style={styles.tile}>
-                  <Text style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit>
-                    {tile.value}
-                  </Text>
-                  <Text style={styles.tileLabel} numberOfLines={2}>
-                    {tile.label}
-                  </Text>
-                </View>
-              ))}
-            </View>
-            {sharedNames.length > 0 ? (
-              <View style={styles.partnerRow}>
-                <Ionicons name="people-outline" size={20} color={colors.blueText} />
-                <Text style={styles.partnerText} numberOfLines={2}>
-                  {seesLine(sharedNames)}
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={[
+            styles.summaryContent,
+            { paddingBottom: tabBarHeight + LOG_BUTTON_HEIGHT + space.xl },
+          ]}
+        >
+          <View style={styles.ringCard}>
+            <BigRing ring={summary.ring} />
+          </View>
+          <View style={styles.tiles}>
+            {summary.tiles.map((tile) => (
+              <View key={tile.label} style={styles.tile}>
+                <Text style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit>
+                  {tile.value}
                 </Text>
-                <Pressable
-                  onPress={() => setShareOpen(true)}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
-                >
-                  <Text style={styles.link}>Manage</Text>
-                </Pressable>
+                <Text style={styles.tileLabel} numberOfLines={2}>
+                  {tile.label}
+                </Text>
               </View>
-            ) : null}
-          </ScrollView>
-          <Pressable
-            onPress={logProgress}
-            disabled={busy}
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.logButton,
-              { bottom: tabBarHeight + space.sm },
-              pressed && styles.pressed,
-            ]}
-          >
-            {busy ? (
-              <ActivityIndicator color={colors.card} />
-            ) : (
-              <Text style={styles.logText}>Log progress</Text>
-            )}
-          </Pressable>
-        </>
+            ))}
+          </View>
+          {sharedNames.length > 0 ? (
+            <View style={styles.partnerRow}>
+              <Ionicons name="people-outline" size={20} color={colors.blueText} />
+              <Text style={styles.partnerText} numberOfLines={2}>
+                {seesLine(sharedNames)}
+              </Text>
+              <Pressable
+                onPress={() => setShareOpen(true)}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
+              >
+                <Text style={styles.link}>Manage</Text>
+              </Pressable>
+            </View>
+          ) : null}
+        </ScrollView>
       ) : null}
 
-      {tab === 'progress' || tab === 'steps' ? (
-        // TEMP until slice 8b: the version 1 Progress and Steps sections.
-        <View style={styles.flex}>
-          <GoalScreen navigation={navigation} route={route} section={tab} />
-        </View>
+      {tab === 'progress' ? (
+        <GoalProgressTab
+          goal={node}
+          nodes={nodes}
+          entries={entries}
+          today={today}
+          weekStartsOn={weekStartsOn}
+          bottomInset={tabBarHeight + LOG_BUTTON_HEIGHT + space.xl}
+          onDayPress={logDay}
+        />
+      ) : null}
+
+      {tab === 'summary' || tab === 'progress' ? (
+        <Pressable
+          onPress={logProgress}
+          disabled={busy}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            styles.logButton,
+            { bottom: tabBarHeight + space.sm },
+            pressed && styles.pressed,
+          ]}
+        >
+          {busy ? (
+            <ActivityIndicator color={colors.card} />
+          ) : (
+            <Text style={styles.logText}>Log progress</Text>
+          )}
+        </Pressable>
+      ) : null}
+
+      {tab === 'steps' ? (
+        <GoalStepsTab
+          goal={node}
+          nodes={nodes}
+          today={today}
+          bottomInset={tabBarHeight + space.xl}
+          fadeBottom={tabBarHeight}
+          onOpenStep={(id) => navigation.push('Goal', { goalId: id })}
+          onRun={run}
+        />
       ) : null}
 
       {tab === 'details' ? (
@@ -479,7 +544,7 @@ function GoalShell({ navigation, route }: Props) {
                 {node.title || 'Untitled'}
               </Text>
               <Text style={styles.logToday}>
-                Today: {formatAmount(loggedToday)} {node.unit ?? ''}
+                {dayLabel(logDate, today)}: {formatAmount(loggedOnDay)} {node.unit ?? ''}
               </Text>
               <View style={styles.logInputRow}>
                 <TextInput
@@ -506,11 +571,11 @@ function GoalShell({ navigation, route }: Props) {
                 <Text style={styles.logText}>Done</Text>
               </Pressable>
               <View style={styles.logLinks}>
-                {loggedToday > 0 ? (
+                {loggedOnDay > 0 ? (
                   <Pressable
                     onPress={() => {
                       setLogOpen(false);
-                      const latest = latestDayEntry(entries, node.id, today);
+                      const latest = latestDayEntry(entries, node.id, logDate);
                       if (latest) {
                         void run(() => deleteEntryById(latest.id), 'Could not undo');
                       }

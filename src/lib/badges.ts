@@ -213,7 +213,7 @@ async function evaluateBadges(): Promise<string[]> {
     return [];
   }
 
-  // One row at a time, so a key the table refuses (for example streak_7 before its migration)
+  // One row at a time, so a key the table refuses (for example a new badge key)
   // does not stop the others from being saved.
   const earnedAt = new Date().toISOString();
   const saved: string[] = [];

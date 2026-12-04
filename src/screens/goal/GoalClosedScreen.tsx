@@ -49,8 +49,9 @@ export default function GoalClosedScreen({ route }: Props) {
             <Text style={styles.mayaName}>Maya</Text>
           </View>
           <Text style={styles.mayaText}>
-            Sometimes a goal just stops fitting. Want to talk through what got in the way? We can
-            find a smaller try that does.
+            {
+              "Sometimes finishing a goal just doesn't seem to make sense anymore. Want to talk through what changed or what got in the way? Let's figure out a better path forward."
+            }
           </Text>
         </View>
         <Pressable

@@ -74,8 +74,8 @@ export default function MayaLevelScreen({ navigation }: Props) {
           })}
         </View>
         <Text style={styles.footer}>
-          Maya only sees your goals and progress. It never sees chats with people, and Maya chats
-          are not saved.
+          Maya only sees your goals and progress. She never sees chats with people, and her chats are
+          not saved.
         </Text>
       </ScrollView>
     </View>

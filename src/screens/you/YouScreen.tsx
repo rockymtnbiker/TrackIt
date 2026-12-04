@@ -27,7 +27,7 @@ type Props = NativeStackScreenProps<YouStackParamList, 'YouMain'>;
 /**
  * You (6): a top-level tab, so no back arrow, and the bottom bar shows with You active. The icon
  * opens Your icon (66), the name opens Screen name (65), then Past goals, Badges, Learn and
- * Settings. Screens opened from You keep their back arrow and hide the bar.
+ * Settings. Which screens opened from You keep the bar is set in YouStackNavigator.
  */
 export default function YouScreen({ navigation }: Props) {
   const tabs = useNavigation<NavigationProp<RootTabParamList>>();

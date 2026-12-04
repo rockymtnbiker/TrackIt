@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PillTabs } from '../../components/PillTabs';
 import { useAuth } from '../../context/AuthContext';
 import { getAllGoals } from '../../lib/goalTreeApi';
+import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import type { YouStackParamList } from '../../navigation/YouStackNavigator';
 import { colors, fonts, radius, space, tap } from '../../theme';
 import type { Goal } from '../../types/goal';
@@ -33,6 +34,8 @@ const EMPTY: Record<Filter, string> = {
 export default function PastGoalsScreen({ navigation }: Props) {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
+  // This screen keeps the bottom bar (YouStackNavigator), so content clears it.
+  const tabBarHeight = useFloatingTabBarHeight();
   const [filter, setFilter] = useState<Filter>('all');
   const [goals, setGoals] = useState<Goal[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -89,7 +92,7 @@ export default function PastGoalsScreen({ navigation }: Props) {
         </View>
       ) : (
         <ScrollView
-          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + space.xl }]}
+          contentContainerStyle={[styles.list, { paddingBottom: tabBarHeight + space.xl }]}
         >
           {shown.length === 0 ? <Text style={styles.empty}>{EMPTY[filter]}</Text> : null}
           {shown.map((goal) => (

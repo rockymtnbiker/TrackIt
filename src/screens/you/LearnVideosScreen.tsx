@@ -3,6 +3,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LEARN_SECTIONS, type LearnVideo } from '../../constants/learnVideos';
+import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import type { YouStackParamList } from '../../navigation/YouStackNavigator';
 import { colors, fonts, radius, space, tap } from '../../theme';
 
@@ -13,6 +14,8 @@ const SIDE = 20;
 /** Learn: 20 short videos in 6 sections. Links live in constants/learnVideos.ts. */
 export default function LearnVideosScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
+  // This screen keeps the bottom bar (YouStackNavigator), so content clears it.
+  const tabBarHeight = useFloatingTabBarHeight();
 
   // No video opens yet: every row shows Coming soon until links are wired up.
   const open = (video: LearnVideo) => {
@@ -32,7 +35,7 @@ export default function LearnVideosScreen({ navigation }: Props) {
         </Pressable>
       </View>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xxl }]}
+        contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + space.xxl }]}
       >
         <Text style={styles.title} accessibilityRole="header">
           Learn

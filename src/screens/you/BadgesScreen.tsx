@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { countShownEarned, shownBadges } from '../../constants/badges';
 import { listEarnedBadges } from '../../lib/badges';
+import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import type { YouStackParamList } from '../../navigation/YouStackNavigator';
 import { colors, fonts, radius, space, tap } from '../../theme';
 
@@ -29,6 +30,8 @@ const COLUMNS = 3;
  */
 export default function BadgesScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
+  // This screen keeps the bottom bar (YouStackNavigator), so content clears it.
+  const tabBarHeight = useFloatingTabBarHeight();
   const { width } = useWindowDimensions();
   const [earned, setEarned] = useState<Set<string> | null>(null);
 
@@ -69,7 +72,7 @@ export default function BadgesScreen({ navigation }: Props) {
         </Pressable>
       </View>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xl }]}
+        contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + space.xl }]}
       >
         <Text style={styles.title} accessibilityRole="header">
           Badges

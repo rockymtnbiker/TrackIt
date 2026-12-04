@@ -52,7 +52,7 @@ import CreateGoalScreen from '../screens/CreateGoalScreen';
 import { GoalAddedToast } from '../components/GoalAddedToast';
 import TodayScreen from '../screens/TodayScreen';
 import { CreatePlaceholderScreen } from '../screens/PlaceholderScreens';
-import YouStackNavigator, { type YouStackParamList } from './YouStackNavigator';
+import YouStackNavigator, { youRouteShowsBar, type YouStackParamList } from './YouStackNavigator';
 import { useAuth } from '../context/AuthContext';
 import { useMyIconLetters } from '../lib/identity';
 import { colors, fonts, radius } from '../theme';
@@ -81,7 +81,7 @@ export type { TodayStackParamList };
 const PAGE_ROUTES: readonly string[] = ['Today', 'Community'];
 /** Full-screen routes that cover the bar. */
 const FULL_SCREEN_ROUTES: readonly string[] = ['Create'];
-/** You is a top-level tab: the bar shows on You itself and hides on the screens opened from it. */
+/** You is a top-level tab; which of its screens keep the bar is set in YouStackNavigator. */
 const YOU_ROUTE = 'You';
 // Every other route (Plan and Reflect) draws over the pages with the bar still showing.
 
@@ -125,9 +125,13 @@ function SlidingPager({ state, navigation, descriptors }: Omit<BottomTabBarProps
     lastPage.current = focusedPage;
   }
   const pageIndex = onPage ? focusedPage : lastPage.current;
+  const nestedName =
+    focused?.state && typeof focused.state.index === 'number'
+      ? focused.state.routes[focused.state.index]?.name
+      : undefined;
   const showBar =
     !FULL_SCREEN_ROUTES.includes(focused?.name ?? '') &&
-    (focused?.name !== YOU_ROUTE || nestedIndex === 0);
+    (focused?.name !== YOU_ROUTE || youRouteShowsBar(nestedName));
 
   if (initialOffset.current == null && frame.width > 0) {
     initialOffset.current = { x: pageIndex * frame.width, y: 0 };

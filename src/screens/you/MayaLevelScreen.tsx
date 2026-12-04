@@ -4,6 +4,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSettings } from '../../context/SettingsContext';
 import type { MayaLevel } from '../../lib/settingsApi';
+import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import type { YouStackParamList } from '../../navigation/YouStackNavigator';
 import { colors, fonts, radius, space, tap } from '../../theme';
 import { MAYA_LEVELS } from './mayaLevel';
@@ -13,6 +14,8 @@ type Props = NativeStackScreenProps<YouStackParamList, 'MayaLevel'>;
 /** Maya (board SettingsMaya): Off, Occasional or Lots, saved as soon as he picks one. */
 export default function MayaLevelScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
+  // This screen keeps the bottom bar (YouStackNavigator), so content clears it.
+  const tabBarHeight = useFloatingTabBarHeight();
   const { settings, updateSettings } = useSettings();
 
   const choose = (mayaLevel: MayaLevel) => {
@@ -40,7 +43,7 @@ export default function MayaLevelScreen({ navigation }: Props) {
         </Pressable>
       </View>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xl }]}
+        contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + space.xl }]}
       >
         <Text style={styles.title} accessibilityRole="header">
           Maya

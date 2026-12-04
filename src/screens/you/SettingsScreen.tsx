@@ -11,6 +11,7 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
+import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import type { YouStackParamList } from '../../navigation/YouStackNavigator';
 import { colors, fonts, radius, space, tap } from '../../theme';
 import { mayaLevelLabel } from './mayaLevel';
@@ -45,6 +46,8 @@ export default function SettingsScreen({ navigation }: Props) {
   // Loosely typed: the TEMP Notifications row opens a screen inside version 1's Plan stack.
   const tabs = useNavigation<NavigationProp<ParamListBase>>();
   const insets = useSafeAreaInsets();
+  // This screen keeps the bottom bar (YouStackNavigator), so content clears it.
+  const tabBarHeight = useFloatingTabBarHeight();
   const { user, signOut } = useAuth();
   const { settings } = useSettings();
   const [signingOut, setSigningOut] = useState(false);
@@ -126,7 +129,7 @@ export default function SettingsScreen({ navigation }: Props) {
         </Pressable>
       </View>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xl }]}
+        contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + space.xl }]}
       >
         <Text style={styles.title} accessibilityRole="header">
           Settings

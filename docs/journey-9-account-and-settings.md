@@ -4,7 +4,7 @@ Journey 9 is walked and closed. Where this doc differs from journey 9 or journey
 
 ## Decided and drawn
 - **Entry:** the J in the bottom bar opens You (6).
-- **You is a top-level tab (Rich, Dec 4; replaces the Dec 2 decision).** No back arrow; the bottom bar shows with the letters circle active (blue, white letters) and Home inactive. Screens opened from You keep their back arrow and hide the bar.
+- **You is a top-level tab (Rich, Dec 4; replaces the Dec 2 decision).** No back arrow; the bottom bar shows with the letters circle active (blue, white letters) and Home inactive. Past goals, a past goal, Badges, Learn, Settings and Maya keep the bar with their back arrow; Screen name, Help and feedback, Delete account (and Blocked people) hide it. Tapping the letters circle while deeper in You returns to You. The bar hides while the keyboard is open.
 - **You wording (Dec 2):** Past goals reads "Achieved and closed" (was "Completed and closed"). Badges: the badge is "Goal achieved" (was "Goal complete").
 - **Screen name (65):** tapping the name on You opens an editor with Save. It is no longer repeated in Settings.
   - **65a taken name (Dec 2):** amber message under the field, "That name is taken. Try another."; Save disabled until the name is free.

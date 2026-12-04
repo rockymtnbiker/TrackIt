@@ -27,6 +27,31 @@ export type YouStackParamList = {
   PastGoal: { goalId: string };
 };
 
+/**
+ * The one place that says which You screens keep the bottom bar. Browsing screens keep it with
+ * their back arrow; focused tasks with their own Save, Send or Delete button hide it. The bar also
+ * hides while the keyboard is open (FloatingTabBar). Screens that keep it pad their content by
+ * useFloatingTabBarHeight().
+ */
+const YOU_ROUTE_SHOWS_BAR: Record<keyof YouStackParamList, boolean> = {
+  YouMain: true,
+  PastGoals: true,
+  PastGoal: true,
+  Badges: true,
+  LearnVideos: true,
+  Settings: true,
+  MayaLevel: true,
+  ScreenName: false,
+  HelpFeedback: false,
+  DeleteAccount: false,
+  // Not in the rule; kept as it was (hidden).
+  Blocked: false,
+};
+
+export function youRouteShowsBar(name: string | undefined): boolean {
+  return name == null || YOU_ROUTE_SHOWS_BAR[name as keyof YouStackParamList] !== false;
+}
+
 const Stack = createNativeStackNavigator<YouStackParamList>();
 
 export default function YouStackNavigator() {

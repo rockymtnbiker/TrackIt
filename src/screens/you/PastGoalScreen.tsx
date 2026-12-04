@@ -24,6 +24,7 @@ import { buildChildrenMap } from '../../lib/goalTree';
 import { getAllGoals, getEntries } from '../../lib/goalTreeApi';
 import { todayLocal } from '../../lib/localDate';
 import { openGoalDetailsOnHome } from '../../navigation/leaveGoalFlow';
+import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import type { YouStackParamList } from '../../navigation/YouStackNavigator';
 import { colors, fonts, radius, space, tap } from '../../theme';
 import type { Goal, GoalEntry } from '../../types/goal';
@@ -58,6 +59,8 @@ export default function PastGoalScreen({ route }: Props) {
   const { user } = useAuth();
   const { settings } = useSettings();
   const insets = useSafeAreaInsets();
+  // This screen keeps the bottom bar (YouStackNavigator), so content clears it.
+  const tabBarHeight = useFloatingTabBarHeight();
   const today = todayLocal();
   const [goal, setGoal] = useState<Goal | null>(null);
   const [nodes, setNodes] = useState<Goal[]>([]);
@@ -161,7 +164,7 @@ export default function PastGoalScreen({ route }: Props) {
     <View style={[styles.screen, { paddingTop: insets.top + space.sm }]}>
       <View style={styles.topBar}>{back}</View>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xl }]}
+        contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + space.xl }]}
       >
         <View style={styles.titleRow}>
           <Text style={styles.title} accessibilityRole="header">

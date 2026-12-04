@@ -16,9 +16,9 @@ import {
 import { toDateString } from '../utils/date';
 import { ENTRIES_TABLE, GOALS_TABLE, amountToNumber } from './goalTables';
 import { normalizeClock } from './clock';
-import { goalStartDate, isRepeating, isTracked, storedTimesPerDay, targetFor } from './goalTree';
+import { goalStartDate, isRepeating, isTracked, storedTimesPerDay } from './goalTree';
 import type { TargetWrites } from './reflect/targetPlan';
-import { getActiveSettings, type WeekStart } from './settingsApi';
+import { getActiveSettings } from './settingsApi';
 import { statusForDb, statusFromDb } from './goalStatus';
 import { captureStatusDates } from './statusDates';
 import { awardBadges } from './badgeCelebration';
@@ -507,11 +507,7 @@ async function recordTargetChange(
  * and the goals row's target_amount. Versions go first and removals last, so the goals row never
  * changes while no version covers the older weeks.
  */
-export async function applyTargetWrites(
-  baseline: Goal,
-  writes: TargetWrites,
-  weekStartsOn: WeekStart = getActiveSettings().weekStart,
-): Promise<void> {
+export async function applyTargetWrites(baseline: Goal, writes: TargetWrites): Promise<void> {
   const userId = baseline.userId || (await requireUserId());
   for (const row of writes.upserts) {
     await upsertGoalTarget({ ...baseline, ...row, userId }, row.effectiveFrom);
@@ -529,22 +525,14 @@ export async function applyTargetWrites(
   }
 
   for (const day of writes.deletes) {
-    const { data, error } = await supabase
+    const { error } = await supabase
       .from(GOAL_TARGETS_TABLE)
       .delete()
       .eq('goal_id', baseline.id)
       .eq('user_id', userId)
-      .eq('effective_from', day)
-      .select('id');
+      .eq('effective_from', day);
     if (error) {
       throw error;
-    }
-    if ((data?.length ?? 0) === 0) {
-      // Nothing removed (no delete permission): keep the version with the old target instead,
-      // which reads the same for every week.
-      console.warn('Could not remove a target version; kept it with the old target', day);
-      const old = targetFor(baseline, day, endOfWeek(day, weekStartsOn));
-      await upsertGoalTarget({ ...baseline, ...old, userId }, day);
     }
   }
 }

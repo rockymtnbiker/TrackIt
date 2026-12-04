@@ -83,6 +83,8 @@ export type GoalReflection = {
   /** Steps planned in the viewed week, for the Steps tab's "This week" tag. */
   plannedIds: string[];
   isCurrentWeek: boolean;
+  /** The Summary's "N of M steps" when its comment leads with a step count, else null. */
+  stepCount: { done: number; total: number } | null;
   /** Where a new target starts: the week after this one, never before the current week. */
   nextWeek: string;
 };
@@ -296,7 +298,9 @@ export function getGoalReflection(
   if (counts.length === 1) {
     lead = { kind: 'count', ...counts[0] };
   } else if (steps.length >= 2) {
-    const done = week.items.filter((item) => item.isDone && item.goalId !== goal.id).length;
+    const done = steps.filter(
+      (item) => (item.kind === 'repeating' && item.met) || (item.kind === 'oneTime' && item.state === 'done'),
+    ).length;
     lead = { kind: 'steps', done, total: steps.length };
   } else if (amount) {
     lead = { kind: 'amount', text: amount.result, onPace: amount.onPace };
@@ -324,6 +328,7 @@ export function getGoalReflection(
     planned,
     plannedIds: week.items.map((item) => item.goalId).filter((id) => id !== goal.id),
     isCurrentWeek,
+    stepCount: lead.kind === 'steps' ? { done: lead.done, total: lead.total } : null,
     nextWeek,
   };
 }

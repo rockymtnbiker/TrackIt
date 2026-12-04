@@ -21,7 +21,7 @@ import {
   reorderGoals,
   setGoalStatus,
 } from '../../lib/goalTreeApi';
-import { goalStepCount } from '../../lib/reflect/weekSteps';
+import { stepsCaption } from '../../lib/reflect/weekSteps';
 import type { WeekStart } from '../../lib/settingsApi';
 import { colors, fonts, radius, space, tap } from '../../theme';
 import type { Goal, GoalEntry, GoalStatus } from '../../types/goal';
@@ -163,18 +163,18 @@ export function GoalStepsTab({
       items.push(step);
     }
   }
-  // The caption ("1 OF 4 DONE") counts every lowest-level step for the week, repeating ones
-  // included, with the same counter as the Reflect hub. Checks still saving count at once.
-  const counted = nodes.map((node) => {
-    const pending = pendingStatus.get(node.id);
-    if (pending == null || pending === node.status) {
-      return node;
-    }
-    return pending === 'achieved'
-      ? { ...node, status: pending, actualEndDate: today }
-      : { ...node, status: pending, actualEndDate: null };
+  // The caption ("1 OF 4 DONE"): every lowest-level step for the week, from the shared counter
+  // (reflect/weekSteps.ts), in reflect mode and out of it.
+  const caption = stepsCaption({
+    goal,
+    nodes,
+    entries,
+    weekStart,
+    weekStartsOn,
+    today,
+    nested,
+    pending: pendingStatus,
   });
-  const caption = goalStepCount(goal, counted, entries, weekStart, null, weekStartsOn);
 
   const canAdd = !isRepeating(goal) && goal.groupGoalId == null;
   const canBreak = isRepeating(goal) && steps.length === 0 && goal.groupGoalId == null;
@@ -335,7 +335,7 @@ export function GoalStepsTab({
     <>
       {steps.length > 0 ? (
         <Text style={styles.countHeader}>
-          {caption.done} OF {caption.total} STEPS DONE
+          {caption.text}
         </Text>
       ) : null}
       {steps.map((step, index) => {
@@ -386,7 +386,7 @@ export function GoalStepsTab({
     <>
       <View style={styles.nestedTop}>
         <Text style={styles.countHeaderInline}>
-          {caption.done} OF {caption.total} DONE
+          {caption.text}
         </Text>
         {canAdd ? (
           <Pressable

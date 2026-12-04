@@ -500,6 +500,58 @@ checks.push(
   ['target: step sizes 1 to 20, 5 to 100, then 10', ups.join(',') === '19,20,21,25,30,35,40,45,50' && downs.join(',') === '120,110,100,95,90,85,80,75,70'],
 );
 
+// The Steps tab caption must match the Summary's step count for the same goal and week. The
+// caption text comes from stepsCaption, the exact function GoalStepsTab renders; the Summary's
+// count from getGoalReflection, which the Summary tab renders.
+const { stepsCaption, weekSteps } = require(join(out, 'lib/reflect/weekSteps.js'));
+const agreeRows = [];
+const compare = (label, top, nodes, entriesFor, weekStart, todayFor) => {
+  const caption = stepsCaption({ goal: top, nodes, entries: entriesFor, weekStart, weekStartsOn, today: todayFor, nested: false });
+  const summary = getGoalReflection({ goal: top, goals: nodes, entries: entriesFor, weekStart, today: todayFor, weekStartsOn });
+  const kids = nodes.filter((n) => n.parentId === top.id);
+  const outOfPlay = weekSteps(kids, nodes, entriesFor, weekStart, null, weekStartsOn).filter((s) => !s.inWeek);
+  const sc = summary.stepCount;
+  const same = sc != null && sc.done === caption.done && sc.total === caption.total;
+  const status = sc == null ? 'no step count in Summary' : same ? 'AGREE' : outOfPlay.length > 0 ? `differ by design (${outOfPlay.map((s) => s.title).join(', ')} not in play that week)` : 'DISAGREE';
+  agreeRows.push({ label, status, ok: status !== 'DISAGREE' });
+  console.log(`  ${label}, week of ${weekStart} (${summary.rangeLabel}): caption "${caption.text}" | Summary ${sc ? `"${sc.done} of ${sc.total} steps"` : '—'} | ${status}`);
+  return { caption, sc };
+};
+
+console.log('\nSteps caption vs Summary count');
+// Rich's goal on fixed dates: Nov 15 to 21, viewed on Dec 4.
+const waistTop = goal('Reduce waist size (Rich)', { actualStartDate: '2026-11-01', createdDate: '2026-11-01' });
+const waistNodes = [
+  waistTop,
+  goal('Skip lunch dessert ?', { parentId: waistTop.id, ...timesPerWeek(5), actualStartDate: '2026-11-01', createdDate: '2026-11-01' }),
+  goal('Workout / Movement', { parentId: waistTop.id, ...daily, actualStartDate: '2026-11-01', createdDate: '2026-11-01' }),
+  goal('Djlffyy', { parentId: waistTop.id, actualStartDate: '2026-11-01', createdDate: '2026-11-01' }),
+  goal('Skibidy', { parentId: waistTop.id, actualStartDate: '2026-11-01', createdDate: '2026-11-01' }),
+];
+const rich = compare('Reduce waist size', waistTop, waistNodes, [], '2026-11-15', '2026-12-04');
+// What the caption counted before c45674b (one-time steps only), for comparison with the phone.
+const oneTimeOnly = waistNodes.filter((n) => n.parentId === waistTop.id && n.plannedDays === null);
+console.log(`  before c45674b the caption counted one-time steps only: "0 OF ${oneTimeOnly.length} STEPS DONE"`);
+
+// Every goal fixture with steps, across four weeks.
+const sweep = [
+  ...goalGoals.filter((g) => g.parentId == null).map((g) => [g, goalGoals, goalEntries]),
+  ...goals.filter((g) => g.parentId == null && g.userId === 'me').map((g) => [g, goals, entries]),
+];
+for (const [top, nodes, ents] of sweep) {
+  if (!nodes.some((n) => n.parentId === top.id)) {
+    continue;
+  }
+  for (const week of [E, L, C]) {
+    compare(top.title, top, nodes, ents, week, today);
+  }
+}
+
+checks.push(
+  ['caption = Summary: Reduce waist size, Nov 15 to 21 is 0 OF 4', rich.caption.text === '0 OF 4 STEPS DONE' && rich.sc?.done === 0 && rich.sc?.total === 4],
+  ['caption = Summary wherever every step is in play that week', agreeRows.every((row) => row.ok)],
+);
+
 console.log('');
 let failed = 0;
 for (const [name, ok] of checks) {

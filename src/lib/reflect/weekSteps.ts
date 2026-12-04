@@ -155,3 +155,32 @@ export function goalStepCount(
   const children = buildChildrenMap(goals).get(goal.id) ?? [];
   return countSteps(weekSteps(children, goals, entries, weekStart, asOf, weekStartsOn));
 }
+
+/**
+ * The Steps tab caption, exactly as shown: "0 OF 4 STEPS DONE" on the flat list, "0 OF 4 DONE"
+ * on the nested list. Counts every lowest-level step for the week with goalStepCount; checks
+ * still saving (pending) count at once, as achieved today.
+ */
+export function stepsCaption(input: {
+  goal: Goal;
+  nodes: Goal[];
+  entries: GoalEntry[];
+  /** The reflected week, else this week. */
+  weekStart: string;
+  weekStartsOn: WeekStart;
+  today: string;
+  nested: boolean;
+  pending?: ReadonlyMap<string, Goal['status']>;
+}): StepCount & { text: string } {
+  const counted = input.nodes.map((node) => {
+    const pending = input.pending?.get(node.id);
+    if (pending == null || pending === node.status) {
+      return node;
+    }
+    return pending === 'achieved'
+      ? { ...node, status: pending, actualEndDate: input.today }
+      : { ...node, status: pending, actualEndDate: null };
+  });
+  const count = goalStepCount(input.goal, counted, input.entries, input.weekStart, null, input.weekStartsOn);
+  return { ...count, text: `${count.done} OF ${count.total} ${input.nested ? 'DONE' : 'STEPS DONE'}` };
+}

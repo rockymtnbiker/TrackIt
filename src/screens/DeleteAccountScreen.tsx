@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { KeyboardSafe } from '../components/KeyboardSafe';
 import { useAuth } from '../context/AuthContext';
+import { colors } from '../theme';
 import { supabase } from '../lib/supabase';
 
 const CONFIRM_TEXT = 'DELETE';
@@ -108,7 +109,7 @@ export default function DeleteAccountScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#f2f2f7',
+    backgroundColor: colors.bg,
   },
   content: {
     padding: 20,
@@ -131,13 +132,14 @@ const styles = StyleSheet.create({
     fontSize: 17,
     color: '#111',
   },
+  // No red anywhere (CLAUDE.md): the error is amber text and the button is dark.
   error: {
     fontSize: 15,
-    color: '#ff3b30',
+    color: colors.amberText,
   },
   button: {
     marginTop: 8,
-    backgroundColor: '#ff3b30',
+    backgroundColor: colors.text,
     borderRadius: 12,
     minHeight: 48,
     alignItems: 'center',

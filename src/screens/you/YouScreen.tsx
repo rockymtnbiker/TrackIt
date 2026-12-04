@@ -121,7 +121,7 @@ export default function YouScreen({ navigation }: Props) {
             icon="settings-outline"
             title="Settings"
             sub="Notifications, Maya, privacy, account"
-            comingSoon
+            onPress={() => navigation.navigate('Settings')}
           />
         </View>
 

@@ -96,6 +96,53 @@ export async function upsertVote(
   }
 }
 
+export type HelpKind = 'problem' | 'question' | 'idea';
+
+/** The app version for support: "1.0.0", with the update id when there is one. */
+export function supportAppVersion(): string {
+  return appVersionLabel();
+}
+
+/**
+ * Help and feedback (68): one message to the support team, stored in public.feedback with its
+ * kind and the email to reply to. Until migration 20261205130000 adds those two columns, the
+ * message is saved without them rather than lost.
+ */
+export async function sendHelpMessage(
+  kind: HelpKind,
+  body: string,
+  replyEmail: string | null,
+): Promise<void> {
+  const userId = await requireUserId();
+  const trimmed = body.trim();
+  if (!trimmed) {
+    throw new Error('Write a message first.');
+  }
+  const base = {
+    user_id: userId,
+    body: trimmed.slice(0, 2000),
+    screen: 'help_and_feedback',
+    app_version: appVersionLabel(),
+  };
+  const { error } = await supabase
+    .from('feedback')
+    .insert({ ...base, kind, reply_email: replyEmail });
+  if (!error) {
+    return;
+  }
+  const missingColumn =
+    error.code === 'PGRST204' || error.code === '42703' || /column/i.test(error.message ?? '');
+  if (!missingColumn) {
+    throw error;
+  }
+  const { error: retryError } = await supabase
+    .from('feedback')
+    .insert({ ...base, body: `[${kind}] ${base.body}`.slice(0, 2000) });
+  if (retryError) {
+    throw retryError;
+  }
+}
+
 export async function sendFeedback(body: string, screen: string): Promise<void> {
   const userId = await requireUserId();
   const trimmed = body.trim();

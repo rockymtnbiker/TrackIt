@@ -236,11 +236,12 @@ export async function isScreenNameAvailable(name: string): Promise<boolean> {
   return data === true;
 }
 
-export type SaveScreenNameResult = 'saved' | 'taken';
+export type SaveScreenNameResult = 'saved' | 'taken' | 'locked';
 
 /**
  * Saves the screen name, and uses it as the display name partners and groups see.
- * The server stamps screen_name_changed_at. Returns 'taken' if someone claimed it first.
+ * The server stamps screen_name_changed_at. Returns 'taken' if someone claimed it first, and
+ * 'locked' if the server refused a second change within 30 days (migration 20261205120000).
  */
 export async function saveScreenName(name: string): Promise<SaveScreenNameResult> {
   const userId = await requireUserId();
@@ -252,9 +253,52 @@ export async function saveScreenName(name: string): Promise<SaveScreenNameResult
     if (error.code === '23505') {
       return 'taken';
     }
+    if (error.message?.includes('screen_name_locked')) {
+      return 'locked';
+    }
     throw error;
   }
   return 'saved';
+}
+
+/** Who the person is on You: screen name, when it last changed, and icon letters. */
+export type MyIdentity = {
+  screenName: string;
+  displayName: string;
+  /** Set by the server when an existing screen name changes; null before the first change. */
+  screenNameChangedAt: string | null;
+  iconLetters: string | null;
+};
+
+export async function getMyIdentity(): Promise<MyIdentity> {
+  const userId = await requireUserId();
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('display_name, screen_name, screen_name_changed_at, icon_letters')
+    .eq('id', userId)
+    .maybeSingle();
+  if (error) {
+    throw error;
+  }
+  const row = data as ProfileRow | null;
+  return {
+    screenName: (row?.screen_name ?? '').trim(),
+    displayName: (row?.display_name ?? '').trim(),
+    screenNameChangedAt: row?.screen_name_changed_at ?? null,
+    iconLetters: row?.icon_letters?.trim() || null,
+  };
+}
+
+/** Saves the icon letters (already cleaned: 1 or 2 uppercase letters). */
+export async function saveIconLetters(letters: string): Promise<void> {
+  const userId = await requireUserId();
+  const { error } = await supabase
+    .from('profiles')
+    .update({ icon_letters: letters })
+    .eq('id', userId);
+  if (error) {
+    throw error;
+  }
 }
 
 /**

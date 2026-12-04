@@ -8,7 +8,7 @@ import {
   isScreenNameAvailable,
   saveScreenName,
 } from '../../lib/profileApi';
-import { containsBlockedWord } from '../../lib/wordFilter';
+import { screenNameProblem } from '../../lib/identity';
 import type { OnboardingStackParamList } from '../../navigation/OnboardingStackNavigator';
 import { colors, fonts, radius, space } from '../../theme';
 import { OnboardingButton, OnboardingFrame } from './OnboardingFrame';
@@ -51,7 +51,7 @@ export default function ScreenNameScreen({ navigation }: Props) {
     if (!canSave) {
       return;
     }
-    if (containsBlockedWord(trimmed)) {
+    if (screenNameProblem(trimmed) === 'blocked') {
       setMessage(copy.blocked);
       return;
     }

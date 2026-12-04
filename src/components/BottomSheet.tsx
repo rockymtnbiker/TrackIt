@@ -1,6 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, radius, space, tap } from '../theme';
 
@@ -16,6 +25,7 @@ export function BottomSheet({
   children,
   scroll = false,
   scrimOpacity = 0.4,
+  avoidKeyboard = false,
 }: {
   visible: boolean;
   title: string;
@@ -27,6 +37,8 @@ export function BottomSheet({
   scroll?: boolean;
   /** Sheet 55 uses a 45% scrim. */
   scrimOpacity?: number;
+  /** For a sheet with a text field (Your icon): the sheet rises above the keyboard. */
+  avoidKeyboard?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const body = (
@@ -40,7 +52,11 @@ export function BottomSheet({
   );
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
-      <View style={styles.root}>
+      <KeyboardAvoidingView
+        style={styles.root}
+        behavior={avoidKeyboard && Platform.OS === 'ios' ? 'padding' : undefined}
+        enabled={avoidKeyboard}
+      >
         <Pressable style={[styles.scrim, { opacity: scrimOpacity }]} onPress={onClose} accessibilityLabel="Close" />
         <View style={[styles.sheet, { paddingBottom: insets.bottom + space.lg }]}>
           <View style={styles.grabBar} />
@@ -52,7 +68,7 @@ export function BottomSheet({
             body
           )}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -87,15 +103,26 @@ export function SheetPrimaryButton({
   );
 }
 
-/** Plain 14 muted text button, 44 tall ("Not yet", "Keep it", "Cancel"). */
-export function SheetQuietButton({ label, onPress }: { label: string; onPress: () => void }) {
+/**
+ * Plain 14 muted text button, 44 tall ("Not yet", "Keep it", "Cancel"); with `link`, 14/600 blue
+ * (the Cancel on Your icon, 66).
+ */
+export function SheetQuietButton({
+  label,
+  onPress,
+  link = false,
+}: {
+  label: string;
+  onPress: () => void;
+  link?: boolean;
+}) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       style={({ pressed }) => [styles.quiet, pressed && styles.pressed]}
     >
-      <Text style={styles.quietText}>{label}</Text>
+      <Text style={[styles.quietText, link && styles.quietLink]}>{label}</Text>
     </Pressable>
   );
 }
@@ -238,6 +265,10 @@ const styles = StyleSheet.create({
   quietText: {
     fontSize: 14,
     color: colors.muted,
+  },
+  quietLink: {
+    fontWeight: fonts.semibold,
+    color: colors.blueText,
   },
   radioRow: {
     minHeight: 52,

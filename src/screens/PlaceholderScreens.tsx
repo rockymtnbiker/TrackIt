@@ -7,7 +7,7 @@ import type { RootTabParamList } from '../navigation/TabNavigator';
 import { colors, fonts, radius, space, tap } from '../theme';
 
 /**
- * Stand-ins for the + (Create) and J (You) buttons until their own slices are built.
+ * Stand-in for the + (Create) tab route; the + itself opens the Create sheet.
  * Full screen, back arrow, no bottom bar.
  */
 function Placeholder({ title, children }: { title: string; children?: ReactNode }) {
@@ -33,44 +33,6 @@ function Placeholder({ title, children }: { title: string; children?: ReactNode 
 
 export function CreatePlaceholderScreen() {
   return <Placeholder title="Create a goal" />;
-}
-
-export function YouPlaceholderScreen() {
-  const navigation = useNavigation<NavigationProp<RootTabParamList>>();
-  return (
-    <Placeholder title="You">
-      <View style={[styles.list, styles.listGap]}>
-        <Pressable
-          onPress={() => navigation.navigate('You', { screen: 'PastGoals' })}
-          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Past goals, Achieved and closed"
-        >
-          <View style={styles.rowStack}>
-            <Text style={styles.rowText}>Past goals</Text>
-            <Text style={styles.rowSub}>Achieved and closed</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-        </Pressable>
-      </View>
-      {/* TEMP: remove when replaced. Version 1's Plan and Reflect, until version 2 replaces them. */}
-      <View style={styles.list}>
-        <TempRow label="Plan (version 1)" onPress={() => navigation.navigate('Goals')} />
-        <View style={styles.divider} />
-        <TempRow label="Reflect (version 1)" onPress={() => navigation.navigate('Dashboard')} />
-      </View>
-    </Placeholder>
-  );
-}
-
-// TEMP: remove when replaced.
-function TempRow({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={styles.row} accessibilityRole="button" accessibilityLabel={label}>
-      <Text style={styles.rowText}>{label}</Text>
-      <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-    </Pressable>
-  );
 }
 
 const styles = StyleSheet.create({

@@ -53,7 +53,8 @@ import { GoalAddedToast } from '../components/GoalAddedToast';
 import TodayScreen from '../screens/TodayScreen';
 import { CreatePlaceholderScreen } from '../screens/PlaceholderScreens';
 import YouStackNavigator, { type YouStackParamList } from './YouStackNavigator';
-import { getDisplayName } from '../lib/profileApi';
+import { useAuth } from '../context/AuthContext';
+import { useMyIconLetters } from '../lib/identity';
 import { colors, fonts, radius } from '../theme';
 import CommunityStackNavigator from './CommunityStackNavigator';
 import GoalsStackNavigator, {
@@ -422,28 +423,11 @@ function DashboardStackNavigator() {
   );
 }
 
-/** First letter of the person's name for the J circle, until icon letters exist (slice A3). */
-function useProfileLetter(): string {
-  const [letter, setLetter] = useState('');
-  useEffect(() => {
-    let cancelled = false;
-    getDisplayName()
-      .then((name) => {
-        if (!cancelled) {
-          setLetter(name.trim().charAt(0).toUpperCase());
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  return letter;
-}
-
 function TabScreens() {
   const { hasAttention } = useCommunity();
-  const letter = useProfileLetter();
+  const { user } = useAuth();
+  // His icon letters (Your icon, 66); the first letter of his name until he picks some.
+  const letter = useMyIconLetters(user?.id);
 
   return (
     <Tab.Navigator

@@ -1,0 +1,208 @@
+// Checks the Reflect hub's week math and system line (src/lib/reflect/weekReflect.ts) on fixture
+// goals: last week, a full week, the current week, an earlier week, and a week with no steps.
+// Run from the project folder: node scripts/check-week-reflect.mjs
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const out = mkdtempSync(join(tmpdir(), 'week-reflect-'));
+execFileSync(
+  process.execPath,
+  [
+    'node_modules/typescript/bin/tsc',
+    '--ignoreConfig',
+    '--rootDir', 'src',
+    '--outDir', out,
+    '--module', 'commonjs',
+    '--target', 'es2020',
+    // Only the files the check runs; types are already checked by `npx tsc --noEmit`.
+    '--noResolve',
+    '--noCheck',
+    'src/lib/reflect/weekReflect.ts',
+    'src/lib/weeklyReview.ts',
+    'src/lib/goalTree.ts',
+    'src/lib/asOfDate.ts',
+    'src/lib/statusMessages.ts',
+    'src/lib/week.ts',
+    'src/lib/localDate.ts',
+    'src/utils/date.ts',
+  ],
+  { stdio: 'inherit' },
+);
+// settingsApi talks to Supabase; the math only needs the week start.
+writeFileSync(
+  join(out, 'lib/settingsApi.js'),
+  'exports.getActiveSettings = () => ({ weekStart: 0 });\n',
+);
+const require = createRequire(import.meta.url);
+const { getWeekReflection } = require(join(out, 'lib/reflect/weekReflect.js'));
+const { todayLocal } = require(join(out, 'lib/localDate.js'));
+const { addDays } = require(join(out, 'utils/date.js'));
+const { startOfWeek } = require(join(out, 'lib/week.js'));
+
+const weekStartsOn = 0; // Sunday
+const today = todayLocal();
+const C = startOfWeek(today, weekStartsOn); // this week
+const L = addDays(C, -7); // last week
+const E = addDays(C, -14); // the week before
+const Z = addDays(C, -70); // before any goal started
+
+let order = 0;
+const goal = (id, extra) => ({
+  id,
+  userId: 'me',
+  parentId: null,
+  title: id,
+  description: null,
+  why: null,
+  category: null,
+  sortOrder: (order += 1),
+  status: 'active',
+  targetStartDate: null,
+  targetEndDate: null,
+  actualStartDate: addDays(C, -35),
+  actualEndDate: null,
+  createdDate: addDays(C, -35),
+  unit: null,
+  targetAmount: null,
+  repeatPeriod: null,
+  plannedDays: null,
+  timesPerDay: 1,
+  reminderTime: null,
+  starterKey: null,
+  progressPct: null,
+  targetHistory: [],
+  groupGoalId: null,
+  groupLink: null,
+  connectedAt: null,
+  closedAt: null,
+  closeReason: null,
+  progressAtClose: null,
+  skippedOn: null,
+  ...extra,
+});
+const timesPerWeek = (n) => ({ plannedDays: [], repeatPeriod: 'week', targetAmount: n });
+const daily = { plannedDays: [0, 1, 2, 3, 4, 5, 6], repeatPeriod: 'week' };
+
+let entryId = 0;
+const logs = (goalId, weekStart, days, value = null) =>
+  days
+    .map((d) => addDays(weekStart, d))
+    .filter((date) => date <= today)
+    .map((date) => ({ id: `e${(entryId += 1)}`, goalId, entryDate: date, value, createdAt: `${date}T09:00:00Z` }));
+
+const goals = [
+  goal('Running', timesPerWeek(4)),
+  goal('reading', daily),
+  goal('Job applications', {}),
+  goal('Send applications', { parentId: 'Job applications', ...timesPerWeek(5), unit: 'applications' }),
+  goal('Savings', { unit: '$', targetAmount: 50, targetEndDate: addDays(C, 35) }),
+  goal('Paint the shed', {
+    status: 'achieved',
+    actualStartDate: addDays(C, -20),
+    createdDate: addDays(C, -20),
+    actualEndDate: addDays(L, 3),
+  }),
+  goal('Learn guitar', {
+    ...timesPerWeek(3),
+    status: 'closed',
+    actualEndDate: addDays(L, 2),
+    closedAt: `${addDays(L, 2)}T12:00:00Z`,
+  }),
+  goal('Run a marathon', { status: 'pending', actualStartDate: null }),
+  goal('Stretching', { ...timesPerWeek(3), actualStartDate: C, createdDate: C }),
+  goal('Someone else', { userId: 'other' }),
+];
+const entries = [
+  ...logs('Running', E, [1, 3]),
+  ...logs('Running', L, [1, 2, 4, 5]),
+  ...logs('Running', C, [1]),
+  ...logs('reading', E, [0, 1, 2, 3, 4, 5, 6]),
+  ...logs('reading', L, [0, 1, 2, 3, 4, 5]),
+  ...logs('reading', C, [0, 1, 2, 3, 4, 5]),
+  ...logs('Send applications', E, [1], 5),
+  ...logs('Send applications', L, [1], 1),
+  ...logs('Send applications', L, [3], 2),
+  ...logs('Savings', E, [1], 20),
+  ...logs('Savings', L, [2], 20),
+  ...logs('Learn guitar', E, [0, 2, 4]),
+  ...logs('Stretching', C, [0]),
+];
+
+// A second person whose last week was fully done.
+const fullGoals = [
+  goal('Running', { ...timesPerWeek(4), userId: 'full' }),
+  goal('reading', { ...daily, userId: 'full' }),
+];
+const fullEntries = [
+  ...logs('Running', L, [0, 1, 2, 3]),
+  ...logs('reading', L, [0, 1, 2, 3, 4, 5, 6]),
+];
+
+const base = { userId: 'me', goals, entries, today, weekStartsOn };
+const cases = [
+  ['Last week (default, nothing reflected)', { ...base, reflections: [], weekStart: null }],
+  ['A full week', { ...base, userId: 'full', goals: fullGoals, entries: fullEntries, reflections: [], weekStart: null }],
+  [
+    'Current week (last week already reflected)',
+    { ...base, reflections: [{ weekStart: L, goalIds: ['Running'] }], weekStart: null },
+  ],
+  ['Earlier week', { ...base, reflections: [], weekStart: E }],
+  ['Week with no steps', { ...base, reflections: [], weekStart: Z }],
+];
+
+const results = {};
+for (const [name, input] of cases) {
+  const r = getWeekReflection(input);
+  results[name] = r;
+  console.log(`\n=== ${name}: ${r.title} (${r.rangeLabel})`);
+  console.log(`${r.cardLabel}: ${r.systemLine}`);
+  console.log(
+    `${r.percent}%, ${r.stepsDone} of ${r.stepsTotal} steps done; on pace ${
+      r.goalsOnPace ? `${r.goalsOnPace.onPace} of ${r.goalsOnPace.total}` : '—'
+    }; vs prior ${r.vsPrior ?? '—'}; streak ${r.streakWeeks} weeks`,
+  );
+  console.log(`reflected ${r.isReflected}, current ${r.isCurrentWeek}, later arrow ${r.canGoLater}`);
+  for (const g of r.goals) {
+    console.log(`  ${g.reflectedThisWeek ? '[x]' : '[ ]'} ${g.title} | ${g.subLine} | ${g.pill ?? 'no pill'}`);
+  }
+}
+
+const titles = (name) => results[name].goals.map((g) => g.title);
+const pill = (name, id) => results[name].goals.find((g) => g.id === id)?.pill;
+const sub = (name, id) => results[name].goals.find((g) => g.id === id)?.subLine;
+const last = 'Last week (default, nothing reflected)';
+const cur = 'Current week (last week already reflected)';
+const earlier = 'Earlier week';
+const checks = [
+  ['last week title', results[last].title === 'Reflect on last week' && results[last].cardLabel === 'Last week'],
+  ['last week later arrow greyed', results[last].canGoLater === false],
+  ['closed during last week is left out', !titles(last).includes('Learn guitar')],
+  ['pending, other people and later goals left out', ['Run a marathon', 'Someone else', 'Stretching'].every((t) => !titles(last).includes(t))],
+  ['achieved during last week shows Achieved', pill(last, 'Paint the shed') === 'achieved'],
+  ['sub-lines', sub(last, 'Running') === '4 of 4 this week' && sub(last, 'reading') === '6 of 7 days' && sub(last, 'Job applications') === '3 of 5 applications' && sub(last, 'Savings') === '$40 of $50'],
+  ['pills', pill(last, 'Running') === 'on_target' && pill(last, 'reading') === 'on_target' && pill(last, 'Job applications') === 'behind' && pill(last, 'Savings') === 'on_target'],
+  ['full week opener', results['A full week'].systemLine.startsWith('Way to go! 2 of 2 done.')],
+  ['current week title and line', results[cur].title === "Start this week's reflection early" && results[cur].systemLine.includes('So far,') && results[cur].canGoLater === false],
+  ['current week shows the new goal', titles(cur).includes('Stretching') && !titles(cur).includes('Paint the shed')],
+  ['earlier week shows goals as they were', titles(earlier).includes('Learn guitar') && pill(earlier, 'Paint the shed') !== 'achieved' && results[earlier].title === 'Reflect on that week' && results[earlier].canGoLater === true],
+  ['no-steps week', results['Week with no steps'].systemLine === 'No steps were planned this week.' && results['Week with no steps'].goals.length === 0],
+  ['never negative words', Object.values(results).every((r) => !/\b(behind|missed|only|failed)\b|\?/i.test(r.systemLine))],
+];
+
+console.log('');
+let failed = 0;
+for (const [name, ok] of checks) {
+  if (!ok) {
+    failed += 1;
+  }
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}`);
+}
+rmSync(out, { recursive: true, force: true });
+if (failed > 0) {
+  console.error(`${failed} failed`);
+  process.exit(1);
+}
+console.log('All passed');

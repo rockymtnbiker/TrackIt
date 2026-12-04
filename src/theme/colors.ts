@@ -18,11 +18,15 @@ export const colors = {
   greenText: '#167A47',
   /** Week pill when the target was met (board 7). */
   greenTint: '#E6F6EC',
+  /** On target pill on the Reflect hub (board ReflectOff), with greenText. */
+  onTargetTint: '#E3F4EA',
 
   amber: '#C9A227',
   amberText: '#9A6700',
   /** Week pill when a finished week fell short (board 7). */
   amberTint: '#FFF3D9',
+  /** Behind pill on the Reflect hub (board ReflectOff), with amberText. */
+  behindTint: '#FDF3DC',
 
   purple: '#A99BFF',
   purpleText: '#5B4BC4',

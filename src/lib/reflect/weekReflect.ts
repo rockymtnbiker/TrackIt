@@ -1,0 +1,508 @@
+import type { Goal, GoalEntry } from '../../types/goal';
+import { addDays } from '../../utils/date';
+import { entriesOnOrBefore, periodTotalAsOf } from '../asOfDate';
+import {
+  buildChildrenMap,
+  effectivePct,
+  goalStartDate,
+  isDaily,
+  isRepeating,
+  isTracked,
+  paceInfo,
+  rollupTotal,
+  weekTargetFor,
+} from '../goalTree';
+import { normalizeDateOnly, parseLocalDate } from '../localDate';
+import type { WeekStart } from '../settingsApi';
+import { endOfWeek, startOfWeek } from '../week';
+import { getWeekStreak, getWeeklyItems, type WeeklyReview } from '../weeklyReview';
+
+/**
+ * Reflect hub numbers for one week (slice 11a, Maya off). Pure: the caller loads goals, entries and
+ * reflections. The hub's system line comes from buildSystemLine so the Maya recap can replace it.
+ */
+
+/** A goal counts as On target when its planned steps are at least this far done. */
+export const ON_TARGET_DONE = 0.8;
+
+export type ReflectPill = 'on_target' | 'behind' | 'achieved';
+
+export type ReflectGoal = {
+  id: string;
+  title: string;
+  subLine: string;
+  pill: ReflectPill | null;
+  reflectedThisWeek: boolean;
+};
+
+export type WeekReflection = {
+  weekStart: string;
+  /** "Nov 16 to 22", "Nov 30 to Dec 6". */
+  rangeLabel: string;
+  title: string;
+  cardLabel: string;
+  /** Steps done over steps planned, 0–100. */
+  percent: number;
+  stepsDone: number;
+  stepsTotal: number;
+  /** Goals with a target amount and a target date that are at or ahead of pace. Null when none have both. */
+  goalsOnPace: { onPace: number; total: number } | null;
+  /** "+8%", "0%", "−5%". Null when the week before had no steps. */
+  vsPrior: string | null;
+  streakWeeks: number;
+  goals: ReflectGoal[];
+  systemLine: string;
+  isReflected: boolean;
+  isCurrentWeek: boolean;
+  canGoLater: boolean;
+};
+
+/** A saved reflection (weekly_reviews row): its week and the goals in goal_checkins. */
+export type SavedReflection = {
+  weekStart: string;
+  goalIds: string[];
+};
+
+export type WeekReflectionInput = {
+  userId: string;
+  /** All of his goals and steps, any status. */
+  goals: Goal[];
+  entries: GoalEntry[];
+  reflections: SavedReflection[];
+  /** The week to show; null opens the default week (last week, or this week once last week is reflected). */
+  weekStart: string | null;
+  today: string;
+  weekStartsOn: WeekStart;
+};
+
+/** What the system line is built from. */
+export type SystemLineInput = {
+  percent: number;
+  stepsDone: number;
+  stepsTotal: number;
+  isCurrentWeek: boolean;
+  onTargetTitles: string[];
+  behindTitles: string[];
+};
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "Nov 16 to 22"; the month repeats only when the week crosses into another month. */
+export function weekRangeLabel(weekStart: string, weekStartsOn: WeekStart): string {
+  const start = parseLocalDate(weekStart);
+  const end = parseLocalDate(endOfWeek(weekStart, weekStartsOn));
+  const from = `${MONTHS[start.getMonth()]} ${start.getDate()}`;
+  const to =
+    end.getMonth() === start.getMonth()
+      ? String(end.getDate())
+      : `${MONTHS[end.getMonth()]} ${end.getDate()}`;
+  return `${from} to ${to}`;
+}
+
+/** Last week until it is reflected, then the current week. */
+export function defaultReflectWeek(
+  today: string,
+  weekStartsOn: WeekStart,
+  reflections: SavedReflection[],
+): string {
+  const current = startOfWeek(today, weekStartsOn);
+  const last = addDays(current, -7);
+  return reflectedWeek(reflections, last, weekStartsOn) ? current : last;
+}
+
+function reflectedWeek(
+  reflections: SavedReflection[],
+  weekStart: string,
+  weekStartsOn: WeekStart,
+): SavedReflection | null {
+  return (
+    reflections.find((item) => startOfWeek(item.weekStart.slice(0, 10), weekStartsOn) === weekStart) ??
+    null
+  );
+}
+
+/** The day a finished goal ended: actual end date, else the day it was closed. */
+function endedOn(goal: Goal): string | null {
+  return normalizeDateOnly(goal.actualEndDate) ?? normalizeDateOnly(goal.closedAt);
+}
+
+function isFinished(goal: Goal): boolean {
+  return goal.status === 'achieved' || goal.status === 'closed';
+}
+
+/**
+ * His top-level goals that were active at some point in the week, judged by dates so an earlier
+ * week shows goals as they were. Not started, started later, finished before the week and closed
+ * during the week are left out.
+ */
+export function goalsForWeek(
+  goals: Goal[],
+  userId: string,
+  weekStart: string,
+  weekEnd: string,
+): Goal[] {
+  return goals.filter((goal) => {
+    if (goal.parentId != null || goal.userId !== userId || goal.status === 'pending') {
+      return false;
+    }
+    const start = goalStartDate(goal);
+    if (!start || start > weekEnd) {
+      return false;
+    }
+    if (isFinished(goal)) {
+      const ended = endedOn(goal);
+      if (ended != null && ended < weekStart) {
+        return false;
+      }
+      if (goal.status === 'closed' && ended != null && ended <= weekEnd) {
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+function achievedInWeek(goal: Goal, weekStart: string, weekEnd: string): boolean {
+  const ended = endedOn(goal);
+  return goal.status === 'achieved' && ended != null && ended >= weekStart && ended <= weekEnd;
+}
+
+/** The shown goals and every step under them. */
+function subtreeOf(roots: Goal[], goals: Goal[]): Goal[] {
+  const children = buildChildrenMap(goals);
+  const out: Goal[] = [];
+  const stack = [...roots];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!node) {
+      continue;
+    }
+    out.push(node);
+    stack.push(...(children.get(node.id) ?? []));
+  }
+  return out;
+}
+
+function topAncestorId(goal: Goal, byId: Map<string, Goal>): string {
+  let current = goal;
+  for (let guard = 0; current.parentId != null && guard < 20; guard += 1) {
+    const parent = byId.get(current.parentId);
+    if (!parent) {
+      break;
+    }
+    current = parent;
+  }
+  return current.id;
+}
+
+/** asOf null counts the whole week. */
+function weekItems(
+  roots: Goal[],
+  goals: Goal[],
+  entries: GoalEntry[],
+  weekStart: string,
+  asOf: string | null,
+  weekStartsOn: WeekStart,
+): WeeklyReview {
+  return getWeeklyItems(
+    subtreeOf(roots, goals),
+    entries,
+    parseLocalDate(weekStart),
+    asOf ? parseLocalDate(asOf) : undefined,
+    weekStartsOn,
+  );
+}
+
+function qty(value: number): string {
+  return String(Math.round(value * 100) / 100);
+}
+
+const MONEY = new Set(['$', '€', '£', '¥']);
+
+/** "$40 of $50", "3 of 5 applications", "4 of 4". */
+function amountOf(total: number, target: number, unit: string | null): string {
+  const clean = unit?.trim() ?? '';
+  if (MONEY.has(clean)) {
+    return `${clean}${qty(total)} of ${clean}${qty(target)}`;
+  }
+  return clean ? `${qty(total)} of ${qty(target)} ${clean}` : `${qty(total)} of ${qty(target)}`;
+}
+
+/** A weekly repeating goal or step's result for the week. Null without a weekly target. */
+function weekCountLine(
+  goal: Goal,
+  entries: GoalEntry[],
+  weekStart: string,
+  asOf: string,
+  weekStartsOn: WeekStart,
+): string | null {
+  if (!isRepeating(goal) || goal.repeatPeriod !== 'week') {
+    return null;
+  }
+  const { target } = weekTargetFor(goal, weekStart, weekStartsOn);
+  if (target == null || target <= 0) {
+    return null;
+  }
+  const total = periodTotalAsOf(goal, entries, asOf, weekStartsOn);
+  if (isTracked(goal)) {
+    return amountOf(total, target, goal.unit);
+  }
+  if (isDaily(goal)) {
+    return `${qty(total)} of ${qty(target)} days`;
+  }
+  return `${qty(total)} of ${qty(target)} this week`;
+}
+
+function goalSubLine(
+  goal: Goal,
+  items: WeeklyReview['items'],
+  goals: Goal[],
+  entries: GoalEntry[],
+  weekStart: string,
+  asOf: string,
+  weekStartsOn: WeekStart,
+): string {
+  const own = weekCountLine(goal, entries, weekStart, asOf, weekStartsOn);
+  if (own) {
+    return own;
+  }
+  if (items.length === 1 && items[0].goalId !== goal.id) {
+    const step = goals.find((node) => node.id === items[0].goalId);
+    const line = step ? weekCountLine(step, entries, weekStart, asOf, weekStartsOn) : null;
+    if (line) {
+      return line;
+    }
+  }
+  if (items.length > 1) {
+    const done = items.filter((item) => item.isDone).length;
+    return `${done} of ${items.length} steps this week`;
+  }
+  const visible = entriesOnOrBefore(entries, asOf);
+  if (isTracked(goal) && goal.targetAmount != null) {
+    const total = rollupTotal(goal, goals, visible) ?? 0;
+    return amountOf(total, goal.targetAmount, goal.unit);
+  }
+  // A goal achieved after this week was still open then.
+  const ended = endedOn(goal);
+  const asItWas =
+    goal.status === 'achieved' && (ended == null || ended > asOf)
+      ? { ...goal, status: 'active' as const }
+      : goal;
+  const pct = effectivePct(asItWas, { nodes: goals, entries: visible });
+  return pct == null ? '' : `${Math.round(pct)}% done`;
+}
+
+function hasPace(goal: Goal): boolean {
+  return goal.targetAmount != null && Boolean(goal.targetEndDate);
+}
+
+/** At or ahead of pace as of asOf. Null when the goal has no target amount and date. */
+function atOrAheadOfPace(goal: Goal, goals: Goal[], entries: GoalEntry[], asOf: string): boolean | null {
+  if (!hasPace(goal)) {
+    return null;
+  }
+  const total = rollupTotal(goal, goals, entriesOnOrBefore(entries, asOf)) ?? 0;
+  const pace = paceInfo(goal, total, asOf);
+  return pace == null ? null : pace.pctDone >= pace.pctExpected;
+}
+
+function goalPill(
+  goal: Goal,
+  items: WeeklyReview['items'],
+  goals: Goal[],
+  entries: GoalEntry[],
+  weekStart: string,
+  weekEnd: string,
+  asOf: string,
+): ReflectPill | null {
+  if (achievedInWeek(goal, weekStart, weekEnd)) {
+    return 'achieved';
+  }
+  // Planned steps: its steps, or the goal itself when it repeats weekly. A one-time goal with no
+  // steps is judged by pace instead (its week result is only done or not done).
+  const planned = items.filter(
+    (item) => item.goalId !== goal.id || (isRepeating(goal) && goal.repeatPeriod === 'week'),
+  );
+  if (planned.length > 0) {
+    const done = planned.reduce((sum, item) => sum + item.partial, 0) / planned.length;
+    return done >= ON_TARGET_DONE ? 'on_target' : 'behind';
+  }
+  const pace = atOrAheadOfPace(goal, goals, entries, asOf);
+  if (pace == null) {
+    return null;
+  }
+  return pace ? 'on_target' : 'behind';
+}
+
+/** "+8%", "0%", "−5%" (a real minus sign). */
+export function formatVsPrior(points: number): string {
+  if (points > 0) {
+    return `+${points}%`;
+  }
+  if (points < 0) {
+    return `−${Math.abs(points)}%`;
+  }
+  return '0%';
+}
+
+function capitalize(text: string): string {
+  return text.length > 0 ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+}
+
+/** "Running", "Running and reading", or "3 goals". */
+function namesPhrase(titles: string[]): { text: string; plural: boolean } {
+  if (titles.length === 1) {
+    return { text: capitalize(titles[0]), plural: false };
+  }
+  if (titles.length === 2) {
+    return { text: `${capitalize(titles[0])} and ${titles[1]}`, plural: true };
+  }
+  return { text: `${titles.length} goals`, plural: true };
+}
+
+/**
+ * The plain system line on the hub when Maya is off. Short, warm, never a question, and never
+ * "behind", "missed", "only" or "failed". The Maya recap replaces this function later.
+ */
+export function buildSystemLine(input: SystemLineInput): string {
+  if (input.stepsTotal === 0) {
+    return 'No steps were planned this week.';
+  }
+  const opener =
+    input.percent >= 80
+      ? 'Way to go!'
+      : input.percent >= 50
+        ? 'Good week.'
+        : input.stepsDone > 0
+          ? 'Every step counts.'
+          : 'A new week is a fresh start.';
+  const count = input.isCurrentWeek
+    ? `So far, ${input.stepsDone} of ${input.stepsTotal} done.`
+    : `${input.stepsDone} of ${input.stepsTotal} done.`;
+  const parts = [opener, count];
+  const titles = (list: string[]) => list.map((title) => title.trim() || 'Untitled');
+  if (input.onTargetTitles.length > 0) {
+    const names = namesPhrase(titles(input.onTargetTitles));
+    parts.push(`${names.text} ${names.plural ? 'were' : 'was'} on target.`);
+  }
+  if (input.behindTitles.length > 0) {
+    const names = namesPhrase(titles(input.behindTitles));
+    parts.push(`${names.text} ${names.plural ? 'have' : 'has'} room to grow.`);
+  }
+  return parts.join(' ');
+}
+
+export function getWeekReflection(
+  input: WeekReflectionInput,
+  systemLine: (line: SystemLineInput) => string = buildSystemLine,
+): WeekReflection {
+  const { goals, entries, userId, today, weekStartsOn, reflections } = input;
+  const current = startOfWeek(today, weekStartsOn);
+  const last = addDays(current, -7);
+  const requested = input.weekStart
+    ? startOfWeek(input.weekStart, weekStartsOn)
+    : defaultReflectWeek(today, weekStartsOn, reflections);
+  // No reflecting a week that has not started.
+  const weekStart = requested > current ? current : requested;
+  const weekEnd = endOfWeek(weekStart, weekStartsOn);
+  const isCurrentWeek = weekStart === current;
+  const asOf = isCurrentWeek ? today : weekEnd;
+
+  const saved = reflectedWeek(reflections, weekStart, weekStartsOn);
+  const lastReflected = reflectedWeek(reflections, last, weekStartsOn) != null;
+
+  const shown = goalsForWeek(goals, userId, weekStart, weekEnd);
+  const week = weekItems(shown, goals, entries, weekStart, isCurrentWeek ? asOf : null, weekStartsOn);
+  const percent = week.totalCount === 0 ? 0 : Math.round((week.doneCount / week.totalCount) * 100);
+
+  const priorStart = addDays(weekStart, -7);
+  const priorEnd = endOfWeek(priorStart, weekStartsOn);
+  const prior = weekItems(
+    goalsForWeek(goals, userId, priorStart, priorEnd),
+    goals,
+    entries,
+    priorStart,
+    // The same point in the week before, as version 1 compares (the whole week for past weeks).
+    addDays(asOf, -7),
+    weekStartsOn,
+  );
+  const vsPrior =
+    prior.totalCount === 0
+      ? null
+      : formatVsPrior(Math.round(week.donePct * 100) - Math.round(prior.donePct * 100));
+
+  const paced = shown.filter(hasPace);
+  const goalsOnPace =
+    paced.length === 0
+      ? null
+      : {
+          onPace: paced.filter(
+            (goal) =>
+              achievedInWeek(goal, weekStart, weekEnd) ||
+              atOrAheadOfPace(goal, goals, entries, asOf) === true,
+          ).length,
+          total: paced.length,
+        };
+
+  const byId = new Map(goals.map((goal) => [goal.id, goal]));
+  const itemsByGoal = new Map<string, WeeklyReview['items']>();
+  for (const item of week.items) {
+    const node = byId.get(item.goalId);
+    const top = node ? topAncestorId(node, byId) : item.goalId;
+    itemsByGoal.set(top, [...(itemsByGoal.get(top) ?? []), item]);
+  }
+
+  const ordered = [...shown].sort((a, b) => a.sortOrder - b.sortOrder);
+  const reflectGoals: ReflectGoal[] = ordered.map((goal) => {
+    const items = itemsByGoal.get(goal.id) ?? [];
+    return {
+      id: goal.id,
+      title: goal.title,
+      subLine: goalSubLine(goal, items, goals, entries, weekStart, asOf, weekStartsOn),
+      pill: goalPill(goal, items, goals, entries, weekStart, weekEnd, asOf),
+      reflectedThisWeek: saved?.goalIds.includes(goal.id) ?? false,
+    };
+  });
+
+  const byPill = (pills: ReflectPill[]) =>
+    reflectGoals.filter((goal) => goal.pill != null && pills.includes(goal.pill)).map((goal) => goal.title);
+
+  let title: string;
+  let cardLabel: string;
+  if (isCurrentWeek) {
+    title = "Start this week's reflection early";
+    cardLabel = 'This week';
+  } else if (weekStart === last) {
+    title = 'Reflect on last week';
+    cardLabel = 'Last week';
+  } else {
+    title = 'Reflect on that week';
+    cardLabel = 'That week';
+  }
+
+  return {
+    weekStart,
+    rangeLabel: weekRangeLabel(weekStart, weekStartsOn),
+    title,
+    cardLabel,
+    percent,
+    stepsDone: week.doneCount,
+    stepsTotal: week.totalCount,
+    goalsOnPace,
+    vsPrior,
+    streakWeeks: getWeekStreak(goals, entries, parseLocalDate(asOf), weekStartsOn),
+    goals: reflectGoals,
+    systemLine: systemLine({
+      percent,
+      stepsDone: week.doneCount,
+      stepsTotal: week.totalCount,
+      isCurrentWeek,
+      onTargetTitles: byPill(['on_target', 'achieved']),
+      behindTitles: byPill(['behind']),
+    }),
+    isReflected: saved != null,
+    isCurrentWeek,
+    // Last week's later arrow opens the current week only once last week is reflected.
+    canGoLater: weekStart < last || (weekStart === last && lastReflected),
+  };
+}

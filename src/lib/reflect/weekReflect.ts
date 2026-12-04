@@ -32,6 +32,8 @@ export type ReflectGoal = {
   title: string;
   subLine: string;
   pill: ReflectPill | null;
+  /** Its planned steps' week result, 0–100, saved with the reflection. Null without planned steps. */
+  weekPct: number | null;
   reflectedThisWeek: boolean;
 };
 
@@ -55,6 +57,8 @@ export type WeekReflection = {
   isReflected: boolean;
   isCurrentWeek: boolean;
   canGoLater: boolean;
+  /** False once the week before would end before his first goal was created. */
+  canGoEarlier: boolean;
 };
 
 /** A saved reflection (weekly_reviews row): its week and the goals in goal_checkins. */
@@ -306,6 +310,22 @@ function atOrAheadOfPace(goal: Goal, goals: Goal[], entries: GoalEntry[], asOf: 
   return pace == null ? null : pace.pctDone >= pace.pctExpected;
 }
 
+/** A goal's planned steps: its steps, or the goal itself when it repeats weekly. */
+function plannedItems(goal: Goal, items: WeeklyReview['items']): WeeklyReview['items'] {
+  return items.filter(
+    (item) => item.goalId !== goal.id || (isRepeating(goal) && goal.repeatPeriod === 'week'),
+  );
+}
+
+/** 0–1, unrounded. Null without planned steps. */
+function plannedDone(goal: Goal, items: WeeklyReview['items']): number | null {
+  const planned = plannedItems(goal, items);
+  if (planned.length === 0) {
+    return null;
+  }
+  return planned.reduce((sum, item) => sum + item.partial, 0) / planned.length;
+}
+
 function goalPill(
   goal: Goal,
   items: WeeklyReview['items'],
@@ -318,13 +338,9 @@ function goalPill(
   if (achievedInWeek(goal, weekStart, weekEnd)) {
     return 'achieved';
   }
-  // Planned steps: its steps, or the goal itself when it repeats weekly. A one-time goal with no
-  // steps is judged by pace instead (its week result is only done or not done).
-  const planned = items.filter(
-    (item) => item.goalId !== goal.id || (isRepeating(goal) && goal.repeatPeriod === 'week'),
-  );
-  if (planned.length > 0) {
-    const done = planned.reduce((sum, item) => sum + item.partial, 0) / planned.length;
+  // A one-time goal with no steps is judged by pace instead (its week result is only done or not).
+  const done = plannedDone(goal, items);
+  if (done != null) {
     return done >= ON_TARGET_DONE ? 'on_target' : 'behind';
   }
   const pace = atOrAheadOfPace(goal, goals, entries, asOf);
@@ -368,8 +384,10 @@ export function buildSystemLine(input: SystemLineInput): string {
   if (input.stepsTotal === 0) {
     return 'No steps were planned this week.';
   }
-  const opener =
-    input.percent >= 80
+  // The current week is not over: a neutral opener and the present tense.
+  const opener = input.isCurrentWeek
+    ? "Here's where this week stands."
+    : input.percent >= 80
       ? 'Way to go!'
       : input.percent >= 50
         ? 'Good week.'
@@ -383,7 +401,14 @@ export function buildSystemLine(input: SystemLineInput): string {
   const titles = (list: string[]) => list.map((title) => title.trim() || 'Untitled');
   if (input.onTargetTitles.length > 0) {
     const names = namesPhrase(titles(input.onTargetTitles));
-    parts.push(`${names.text} ${names.plural ? 'were' : 'was'} on target.`);
+    const verb = input.isCurrentWeek
+      ? names.plural
+        ? 'are'
+        : 'is'
+      : names.plural
+        ? 'were'
+        : 'was';
+    parts.push(`${names.text} ${verb} on target.`);
   }
   if (input.behindTitles.length > 0) {
     const names = namesPhrase(titles(input.behindTitles));
@@ -460,9 +485,21 @@ export function getWeekReflection(
       title: goal.title,
       subLine: goalSubLine(goal, items, goals, entries, weekStart, asOf, weekStartsOn),
       pill: goalPill(goal, items, goals, entries, weekStart, weekEnd, asOf),
+      weekPct: (() => {
+        const done = plannedDone(goal, items);
+        return done == null ? null : Math.round(done * 100);
+      })(),
       reflectedThisWeek: saved?.goalIds.includes(goal.id) ?? false,
     };
   });
+
+  let earliest: string | null = null;
+  for (const goal of goals) {
+    const created = goal.userId === userId ? normalizeDateOnly(goal.createdDate) : null;
+    if (created && (earliest == null || created < earliest)) {
+      earliest = created;
+    }
+  }
 
   const byPill = (pills: ReflectPill[]) =>
     reflectGoals.filter((goal) => goal.pill != null && pills.includes(goal.pill)).map((goal) => goal.title);
@@ -504,5 +541,6 @@ export function getWeekReflection(
     isCurrentWeek,
     // Last week's later arrow opens the current week only once last week is reflected.
     canGoLater: weekStart < last || (weekStart === last && lastReflected),
+    canGoEarlier: earliest != null && priorEnd >= earliest,
   };
 }

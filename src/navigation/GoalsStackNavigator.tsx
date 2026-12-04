@@ -77,6 +77,8 @@ export type TodayStackParamList = {
   Learn: { tab?: LearnTab } | undefined;
   LearnArticle: { id: string };
   HowItWorks: undefined;
+  /** Reflect hub (11a). from 'You' sends Back to You; weekStart opens that week. */
+  ReflectHub: { weekStart?: string; from?: 'You' } | undefined;
 };
 
 const Stack = createNativeStackNavigator<GoalsStackParamList>();

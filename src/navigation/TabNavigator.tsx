@@ -51,6 +51,7 @@ import GoalSetupScreen from '../screens/GoalSetupScreen';
 import CreateGoalScreen from '../screens/CreateGoalScreen';
 import { GoalAddedToast } from '../components/GoalAddedToast';
 import TodayScreen from '../screens/TodayScreen';
+import ReflectHubScreen from '../screens/reflect/ReflectHubScreen';
 import { CreatePlaceholderScreen } from '../screens/PlaceholderScreens';
 import YouStackNavigator, { youRouteShowsBar, type YouStackParamList } from './YouStackNavigator';
 import { useAuth } from '../context/AuthContext';
@@ -81,6 +82,8 @@ export type { TodayStackParamList };
 const PAGE_ROUTES: readonly string[] = ['Today', 'Community'];
 /** Full-screen routes that cover the bar. */
 const FULL_SCREEN_ROUTES: readonly string[] = ['Create'];
+/** Screens inside a tab's stack that hide the bar (they pin their own main button). */
+const BARLESS_STACK_ROUTES: readonly string[] = ['ReflectHub'];
 /** You is a top-level tab; which of its screens keep the bar is set in YouStackNavigator. */
 const YOU_ROUTE = 'You';
 // Every other route (Plan and Reflect) draws over the pages with the bar still showing.
@@ -131,6 +134,7 @@ function SlidingPager({ state, navigation, descriptors }: Omit<BottomTabBarProps
       : undefined;
   const showBar =
     !FULL_SCREEN_ROUTES.includes(focused?.name ?? '') &&
+    !BARLESS_STACK_ROUTES.includes(nestedName ?? '') &&
     (focused?.name !== YOU_ROUTE || youRouteShowsBar(nestedName));
 
   if (initialOffset.current == null && frame.width > 0) {
@@ -321,6 +325,11 @@ function TodayStackNavigator() {
           headerTitleAlign: 'center',
           headerBackVisible: false,
         }}
+      />
+      <TodayStack.Screen
+        name="ReflectHub"
+        component={ReflectHubScreen}
+        options={{ headerShown: false }}
       />
       <TodayStack.Screen
         name="Goal"

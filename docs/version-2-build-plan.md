@@ -36,6 +36,7 @@ How we work: small slices, one prompt each, tested in Expo Go, then commit, push
 **G. You and Settings** (journey 9)
 16. You: screen name and icon letters, Past goals, Badges, Learn list; Settings (Login, Blocked people, Notifications, Maya level, Help and feedback, Privacy and Terms links, Log out, Delete account).
 17. Notifications per journey 11 (nudge rules, lapse push every 8 days up to 5, group daily summary).
+17b. Remove version 1 leftovers once slices 11 and 17 are built (added Dec 5): the "Plan (version 1)" and "Reflect (version 1)" rows on You, the Plan tab route and its screens, and the version 1 settings screen (ProfileScreen, which Settings → Notifications opens until slice 17). Check first that nothing else still links to them. Plan has no version 2 replacement (the Plan tab question is still open), so confirm with Rich before deleting it.
 
 **H. Before inviting testers**
 18. Separate production Supabase for the production env vars; privacy and terms pages published at a web address; test info updated in App Store Connect.

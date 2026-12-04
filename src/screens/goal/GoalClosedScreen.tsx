@@ -12,15 +12,14 @@ type Props = NativeStackScreenProps<GoalsStackParamList, 'GoalClosed'>;
 /**
  * Goal closed, with Maya (11b). Shown only after a "stuck" reason and with Maya on; the goal is
  * already closed. Maya's conversation comes in slice 15, so "Talk it through" says Coming soon.
- * Not now (and back) should go to Past goals; until Past goals exists (9b) they go Home.
+ * Not now, back, and Talk it through (after the note) go to Past goals.
  */
 export default function GoalClosedScreen({ route }: Props) {
   const { title } = route.params;
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
   const insets = useSafeAreaInsets();
 
-  // TODO 9b: go to Past goals instead of Home.
-  const toPastGoals = () => leaveGoalFlow(navigation, 'home');
+  const toPastGoals = () => leaveGoalFlow(navigation, 'pastGoals');
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>

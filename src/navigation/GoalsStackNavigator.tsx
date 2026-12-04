@@ -22,6 +22,8 @@ export type GoalRouteParams = {
   sharedByName?: string;
   /** Open the goal scrolled to the Reminder row. */
   editReminder?: boolean;
+  /** Open on this tab (Reopen lands on Details). */
+  openTab?: 'details';
   /** Show a bar that returns to the weekly reflection in progress. */
   fromReflection?: boolean;
   /** Goal page opened while the Reflect tab is in reflect mode. */

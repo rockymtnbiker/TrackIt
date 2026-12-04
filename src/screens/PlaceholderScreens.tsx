@@ -39,6 +39,20 @@ export function YouPlaceholderScreen() {
   const navigation = useNavigation<NavigationProp<RootTabParamList>>();
   return (
     <Placeholder title="You">
+      <View style={[styles.list, styles.listGap]}>
+        <Pressable
+          onPress={() => navigation.navigate('You', { screen: 'PastGoals' })}
+          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Past goals, Achieved and closed"
+        >
+          <View style={styles.rowStack}>
+            <Text style={styles.rowText}>Past goals</Text>
+            <Text style={styles.rowSub}>Achieved and closed</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+        </Pressable>
+      </View>
       {/* TEMP: remove when replaced. Version 1's Plan and Reflect, until version 2 replaces them. */}
       <View style={styles.list}>
         <TempRow label="Plan (version 1)" onPress={() => navigation.navigate('Goals')} />
@@ -95,6 +109,21 @@ const styles = StyleSheet.create({
     fontWeight: fonts.regular,
     fontSize: 16,
     color: colors.text,
+  },
+  listGap: {
+    marginBottom: space.lg,
+  },
+  rowStack: {
+    flex: 1,
+    paddingVertical: space.sm,
+  },
+  rowSub: {
+    fontSize: 13,
+    color: colors.muted,
+    marginTop: 2,
+  },
+  pressed: {
+    opacity: 0.7,
   },
   divider: {
     height: StyleSheet.hairlineWidth,

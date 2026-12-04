@@ -51,7 +51,8 @@ import GoalSetupScreen from '../screens/GoalSetupScreen';
 import CreateGoalScreen from '../screens/CreateGoalScreen';
 import { GoalAddedToast } from '../components/GoalAddedToast';
 import TodayScreen from '../screens/TodayScreen';
-import { CreatePlaceholderScreen, YouPlaceholderScreen } from '../screens/PlaceholderScreens';
+import { CreatePlaceholderScreen } from '../screens/PlaceholderScreens';
+import YouStackNavigator, { type YouStackParamList } from './YouStackNavigator';
 import { getDisplayName } from '../lib/profileApi';
 import { colors, fonts, radius } from '../theme';
 import CommunityStackNavigator from './CommunityStackNavigator';
@@ -69,8 +70,8 @@ export type RootTabParamList = {
   Community: undefined;
   /** The + button. Its press opens the Create sheet (Today > CreateGoal); this screen is not shown. */
   Create: undefined;
-  /** The J circle. Placeholder until the You slice (journey 9). */
-  You: undefined;
+  /** The J circle: You (placeholder until slice 16), Past goals and a past goal. */
+  You: NavigatorScreenParams<YouStackParamList> | undefined;
 };
 
 export type { TodayStackParamList };
@@ -514,7 +515,7 @@ function TabScreens() {
       />
       <Tab.Screen
         name="You"
-        component={YouPlaceholderScreen}
+        component={YouStackNavigator}
         options={{
           tabBarLabel: 'You',
           tabBarIcon: ({ color, size }) =>

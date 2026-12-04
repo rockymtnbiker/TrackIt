@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { ShareWithSection } from '../../components/GroupGoalShare';
+import { PillTabs } from '../../components/PillTabs';
 import { KeyboardSafe } from '../../components/KeyboardSafe';
 import ProgressSheet from '../../components/ProgressSheet';
 import { showActionSheet } from '../../components/showActionSheet';
@@ -129,7 +130,9 @@ function GoalShell({ navigation, route }: Props) {
   const [nodes, setNodes] = useState<Goal[]>([]);
   const [entries, setEntries] = useState<GoalEntry[]>([]);
   const [sharedNames, setSharedNames] = useState<string[]>([]);
-  const [tab, setTab] = useState<TabKey>(route.params.editReminder ? 'details' : 'summary');
+  const [tab, setTab] = useState<TabKey>(
+    route.params.editReminder || route.params.openTab === 'details' ? 'details' : 'summary',
+  );
   const [busy, setBusy] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [logDate, setLogDate] = useState(today);
@@ -260,8 +263,7 @@ function GoalShell({ navigation, route }: Props) {
         if (isStuckReason(reason) && settings.mayaLevel !== 'self') {
           navigation.navigate('GoalClosed', { goalId: goal.id, title: goal.title });
         } else {
-          // TODO 9b: go to Past goals.
-          leaveGoalFlow(navigation, 'home');
+          leaveGoalFlow(navigation, 'pastGoals');
         }
       },
     );
@@ -442,22 +444,7 @@ function GoalShell({ navigation, route }: Props) {
         </Text>
         {why ? <Text style={styles.why}>{why}</Text> : null}
       </View>
-      <View style={styles.tabs} accessibilityRole="tablist">
-        {TABS.map((item) => {
-          const selected = tab === item.key;
-          return (
-            <Pressable
-              key={item.key}
-              onPress={() => switchTab(item.key)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected }}
-              style={[styles.tab, selected && styles.tabSelected]}
-            >
-              <Text style={[styles.tabText, selected && styles.tabTextSelected]}>{item.label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <PillTabs tabs={TABS} selected={tab} onSelect={switchTab} />
 
       {tab === 'summary' ? (
         <ScrollView
@@ -840,31 +827,6 @@ const styles = StyleSheet.create({
   why: {
     ...text.body,
     color: colors.muted,
-  },
-  tabs: {
-    flexDirection: 'row',
-    marginHorizontal: space.lg,
-    marginBottom: space.md,
-    padding: 2,
-    borderRadius: radius.md,
-    backgroundColor: colors.fill,
-  },
-  tab: {
-    flex: 1,
-    minHeight: tap,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.md - 2,
-  },
-  tabSelected: {
-    backgroundColor: colors.blue,
-  },
-  tabText: {
-    ...text.tab,
-    color: colors.muted,
-  },
-  tabTextSelected: {
-    color: colors.card,
   },
   summaryContent: {
     paddingHorizontal: space.lg,

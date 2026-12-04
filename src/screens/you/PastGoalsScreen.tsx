@@ -1,0 +1,182 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PillTabs } from '../../components/PillTabs';
+import { useAuth } from '../../context/AuthContext';
+import { getAllGoals } from '../../lib/goalTreeApi';
+import type { YouStackParamList } from '../../navigation/YouStackNavigator';
+import { colors, fonts, radius, space, tap } from '../../theme';
+import type { Goal } from '../../types/goal';
+import { PastGoalBadge } from './PastGoalBadge';
+import { endDay, monthYear, pastGoals } from './pastGoalText';
+
+type Props = NativeStackScreenProps<YouStackParamList, 'PastGoals'>;
+
+type Filter = 'all' | 'achieved' | 'closed';
+
+const TABS: { key: Filter; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'achieved', label: 'Achieved' },
+  { key: 'closed', label: 'Closed' },
+];
+
+const EMPTY: Record<Filter, string> = {
+  all: 'Nothing here yet.',
+  achieved: 'No achieved goals yet.',
+  closed: 'No closed goals yet.',
+};
+
+/** Past goals (25): every Achieved and Closed top-level goal, newest first. */
+export default function PastGoalsScreen({ navigation }: Props) {
+  const { user } = useAuth();
+  const insets = useSafeAreaInsets();
+  const [filter, setFilter] = useState<Filter>('all');
+  const [goals, setGoals] = useState<Goal[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!user?.id) {
+        return;
+      }
+      let live = true;
+      void getAllGoals(user.id)
+        .then((all) => {
+          if (live) {
+            setGoals(pastGoals(all));
+            setLoadError(null);
+          }
+        })
+        .catch((error) => {
+          if (live) {
+            setLoadError(error instanceof Error ? error.message : 'Could not load past goals.');
+          }
+        });
+      return () => {
+        live = false;
+      };
+    }, [user?.id]),
+  );
+
+  const shown = (goals ?? []).filter((goal) => filter === 'all' || goal.status === filter);
+
+  return (
+    <View style={[styles.screen, { paddingTop: insets.top + space.sm }]}>
+      <View style={styles.topBar}>
+        <Pressable
+          onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          style={({ pressed }) => [styles.circle, pressed && styles.pressed]}
+        >
+          <Ionicons name="chevron-back" size={22} color={colors.text} />
+        </Pressable>
+      </View>
+      <Text style={styles.title} accessibilityRole="header">
+        Past goals
+      </Text>
+      <PillTabs tabs={TABS} selected={filter} onSelect={setFilter} />
+      {goals == null ? (
+        <View style={styles.center}>
+          {loadError ? (
+            <Text style={styles.empty}>{loadError}</Text>
+          ) : (
+            <ActivityIndicator color={colors.blue} />
+          )}
+        </View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + space.xl }]}
+        >
+          {shown.length === 0 ? <Text style={styles.empty}>{EMPTY[filter]}</Text> : null}
+          {shown.map((goal) => (
+            <Pressable
+              key={goal.id}
+              onPress={() => navigation.navigate('PastGoal', { goalId: goal.id })}
+              accessibilityRole="button"
+              accessibilityLabel={`${goal.title || 'Untitled'}, ${goal.status === 'achieved' ? 'Achieved' : 'Closed'}`}
+              style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+            >
+              <View style={styles.cardText}>
+                <Text style={styles.cardTitle} numberOfLines={1}>
+                  {goal.title || 'Untitled'}
+                </Text>
+                <Text style={styles.cardSub}>{monthYear(endDay(goal))}</Text>
+              </View>
+              <PastGoalBadge goal={goal} />
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
+  topBar: {
+    paddingHorizontal: space.lg,
+    paddingBottom: space.sm,
+  },
+  circle: {
+    width: tap,
+    height: tap,
+    borderRadius: radius.pill,
+    backgroundColor: colors.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: fonts.bold,
+    color: colors.text,
+    paddingHorizontal: space.lg,
+    marginBottom: space.md,
+  },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  list: {
+    paddingHorizontal: space.lg,
+    gap: space.sm,
+  },
+  card: {
+    height: 64,
+    borderRadius: radius.card,
+    backgroundColor: colors.card,
+    paddingHorizontal: space.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  cardText: {
+    flex: 1,
+  },
+  cardTitle: {
+    fontSize: 15,
+    fontWeight: fonts.semibold,
+    color: colors.text,
+  },
+  cardSub: {
+    fontSize: 12,
+    color: colors.muted,
+    marginTop: 2,
+  },
+  empty: {
+    fontSize: 14,
+    color: colors.muted,
+    textAlign: 'center',
+    marginTop: space.xl,
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+});

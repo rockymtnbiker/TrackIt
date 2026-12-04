@@ -123,7 +123,8 @@ import {
 } from '../utils/date';
 import { calculateStreak, STREAK_LOOKBACK_DAYS } from '../utils/streak';
 import { colors, fonts, radius, space, tap, text } from '../theme';
-import { isFinished, liveNodes } from '../lib/goalStatus';
+import { isFinished } from '../lib/goalStatus';
+import { achievedInWeekOf, isAchievedGoal, nodesForWeek } from '../lib/homeWeek';
 import { BottomSheet, SheetPrimaryButton, SheetQuietButton } from '../components/BottomSheet';
 import { PastGoalBadge } from './you/PastGoalBadge';
 import {
@@ -507,21 +508,6 @@ function detailSubtitle(
   }
 
   return null;
-}
-
-/** A top-level goal that is Achieved: it leaves the step rows and shows as an Achieved card. */
-function isAchievedGoal(node: Goal): boolean {
-  return node.parentId == null && node.status === 'achieved';
-}
-
-/** An Achieved goal stays on Home through the end of the week (Home's week) it was achieved. */
-function achievedInWeekOf(node: Goal, selectedDate: string, weekStartsOn: WeekStart): boolean {
-  const end = node.actualEndDate?.slice(0, 10);
-  return (
-    isAchievedGoal(node) &&
-    end != null &&
-    startOfWeek(end, weekStartsOn) === startOfWeek(selectedDate, weekStartsOn)
-  );
 }
 
 /** Repeating steps stay on Today until they are marked done. */
@@ -1472,7 +1458,12 @@ export default function TodayScreen() {
   highlightRef.current = highlightId;
   cardGoalRef.current = cardGoalId;
 
-  const [nodes, setNodes] = useState<Goal[]>([]);
+  /** Every goal as saved. Home draws `nodes`, the view of them for the selected week. */
+  const [baseNodes, setNodes] = useState<Goal[]>([]);
+  const nodes = useMemo(
+    () => nodesForWeek(baseNodes, selectedDate, weekStartsOn),
+    [baseNodes, selectedDate, weekStartsOn],
+  );
   const groupLabels = useGroupGoalLabels(nodes.map((node) => node.groupGoalId));
   const { dismissed: dismissedPrompts, dismiss: dismissPrompt } = useDismissedGroupPrompts(user?.id);
   const [connectCopyId, setConnectCopyId] = useState<string | null>(null);
@@ -1526,11 +1517,11 @@ export default function TodayScreen() {
   const dismissedDuringLoad = useRef(new Set<string>());
   const pendingTogglesRef = useRef<Set<string>>(new Set());
   const visibleWeekStartRef = useRef(visibleWeekStart);
-  const nodesRef = useRef(nodes);
+  const nodesRef = useRef(baseNodes);
   const entriesRef = useRef(entries);
   const requestedWeekRef = useRef(visibleWeekStart);
   visibleWeekStartRef.current = visibleWeekStart;
-  nodesRef.current = nodes;
+  nodesRef.current = baseNodes;
   entriesRef.current = entries;
 
   const loadEntryLogs = useCallback(
@@ -1559,7 +1550,7 @@ export default function TodayScreen() {
     async (weekStart: string) => {
       setLoadError(null);
       try {
-        const nextNodes = liveNodes(await getAllGoals());
+        const nextNodes = await getAllGoals();
         setNodes(nextNodes);
         setGoalsLoaded(true);
         requestedWeekRef.current = weekStart;
@@ -1970,9 +1961,12 @@ export default function TodayScreen() {
     [doEntries, nodesById],
   );
   /** Board 54: one banner at a time, the earliest target date first. */
-  const targetBannerGoal = useMemo(() => targetDateReached(nodes, today)[0] ?? null, [nodes, today]);
-  const targetSheetGoal = nodes.find((node) => node.id === targetSheetId) ?? null;
-  const targetWheelGoal = nodes.find((node) => node.id === targetWheelId) ?? null;
+  const targetBannerGoal = useMemo(
+    () => targetDateReached(nodesForWeek(baseNodes, today, weekStartsOn), today)[0] ?? null,
+    [baseNodes, today, weekStartsOn],
+  );
+  const targetSheetGoal = baseNodes.find((node) => node.id === targetSheetId) ?? null;
+  const targetWheelGoal = baseNodes.find((node) => node.id === targetWheelId) ?? null;
   const activeTip =
     dismissedTips == null
       ? undefined
@@ -2072,7 +2066,7 @@ export default function TodayScreen() {
       return;
     }
     const next: GoalStatus = markingDone ? 'achieved' : 'active';
-    const previous = nodes.find((node) => node.id === step.id) ?? step;
+    const previous = baseNodes.find((node) => node.id === step.id) ?? step;
 
     setNodes((current) =>
       current.map((node) => {
@@ -2137,14 +2131,16 @@ export default function TodayScreen() {
     }
     closeProgress();
     dismissDoTip(TIP_DO_LOG);
-    const previous = nodes;
-    const activating = pct > 0 && step.status === 'pending';
+    const previous = baseNodes;
+    // Built from the saved goal: in an earlier week an Achieved goal reads as Active on Home.
+    const saved = baseNodes.find((node) => node.id === step.id) ?? step;
+    const activating = pct > 0 && saved.status === 'pending';
     const optimistic: Goal = {
-      ...step,
+      ...saved,
       progressPct: pct,
-      status: activating ? 'active' : step.status,
+      status: activating ? 'active' : saved.status,
       actualStartDate:
-        activating && step.actualStartDate == null ? today : step.actualStartDate,
+        activating && saved.actualStartDate == null ? today : saved.actualStartDate,
     };
     setNodes((current) => current.map((node) => (node.id === step.id ? optimistic : node)));
     void saveGoalProgress(step.id, pct)
@@ -2217,7 +2213,7 @@ export default function TodayScreen() {
       return;
     }
     setDonePromptGoalId(null);
-    const previous = nodes;
+    const previous = baseNodes;
     setNodes((current) =>
       current.map((node) =>
         node.id === goal.id

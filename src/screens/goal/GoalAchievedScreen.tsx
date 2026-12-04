@@ -69,16 +69,23 @@ function daysBetween(start: string, end: string): number {
 }
 
 /** "14 wks" / "14 weeks" from start to finish; days under two weeks. */
-function duration(goal: Goal, today: string): { short: string; long: string } {
+function duration(
+  goal: Goal,
+  today: string,
+): { short: string; long: string; days: number } {
   const start = goalStartDate(goal) || today;
   const end = goal.actualEndDate?.slice(0, 10) || today;
   const days = daysBetween(start, end) + 1;
   if (days < 14) {
     const word = days === 1 ? 'day' : 'days';
-    return { short: `${days} ${word}`, long: `${days} ${word}` };
+    return { short: `${days} ${word}`, long: `${days} ${word}`, days };
   }
   const weeks = Math.round(days / 7);
-  return { short: `${weeks} wks`, long: `${weeks} weeks` };
+  return {
+    short: `${weeks} ${weeks === 1 ? 'wk' : 'wks'}`,
+    long: `${weeks} ${weeks === 1 ? 'week' : 'weeks'}`,
+    days,
+  };
 }
 
 function withUnit(value: number, unit: string | null): string {
@@ -88,30 +95,48 @@ function withUnit(value: number, unit: string | null): string {
   return unit ? `${formatAmount(value)} ${unit}` : formatAmount(value);
 }
 
-/** The second tile: a total, a count, or steps (one time). */
+/** "Days active": start to finish, counting both days ("1 day", "12 days"). */
+function daysActive(goal: Goal, today: string): { value: string; label: string } {
+  const start = goalStartDate(goal) || today;
+  const end = goal.actualEndDate?.slice(0, 10) || today;
+  const days = daysBetween(start, end) + 1;
+  return { value: `${days} ${days === 1 ? 'day' : 'days'}`, label: 'Days active' };
+}
+
+/**
+ * The second tile: a total, a count, or steps (one time); Days active when nothing was logged.
+ * `progress` is true when something was logged or a step was checked (for Maya's line).
+ */
 function secondTile(
   goal: Goal,
   nodes: Goal[],
   entries: GoalEntry[],
   today: string,
-): { value: string; label: string } {
+): { value: string; label: string; progress: boolean } {
   const own = entries.filter((entry) => entry.goalId === goal.id);
   if (isTracked(goal)) {
     const total = isRepeating(goal)
       ? own.reduce((sum, entry) => sum + (entry.value ?? 0), 0)
       : (rollupTotal(goal, nodes, entries) ?? 0);
-    return { value: withUnit(total, goal.unit), label: 'logged' };
+    return total > 0
+      ? { value: withUnit(total, goal.unit), label: 'logged', progress: true }
+      : { ...daysActive(goal, today), progress: false };
   }
   if (isRepeating(goal)) {
-    return { value: `${own.length} ${own.length === 1 ? 'time' : 'times'}`, label: 'logged' };
+    return own.length > 0
+      ? {
+          value: `${own.length} ${own.length === 1 ? 'time' : 'times'}`,
+          label: 'logged',
+          progress: true,
+        }
+      : { ...daysActive(goal, today), progress: false };
   }
   const steps = buildChildrenMap(nodes).get(goal.id) ?? [];
   if (steps.length > 0) {
     const achieved = steps.filter(isAchieved).length;
-    return { value: `${achieved} of ${steps.length}`, label: 'steps' };
+    return { value: `${achieved} of ${steps.length}`, label: 'steps', progress: achieved > 0 };
   }
-  const start = goalStartDate(goal) || today;
-  return { value: String(daysBetween(start, today) + 1), label: 'Days active' };
+  return { ...daysActive(goal, today), progress: false };
 }
 
 /**
@@ -196,6 +221,8 @@ export default function GoalAchievedScreen({ route }: Props) {
 
   const time = duration(goal, today);
   const second = secondTile(goal, nodes, entries, today);
+  // Fixed template until slice 15: the follow-through line needs a week and some progress.
+  const stuckWithIt = time.days >= 7 && second.progress;
   const groupGoal = goal.groupGoalId != null;
   const mayaOn = settings.mayaLevel !== 'self';
   const shareLabel = groupGoal ? 'Share with the group' : shared ? 'Share with partners' : null;
@@ -245,11 +272,15 @@ export default function GoalAchievedScreen({ route }: Props) {
               </View>
               <Text style={styles.mayaText}>
                 <Text style={styles.mayaName}>Maya</Text>
-                {` · You stuck with it for ${time.long}. That's real follow-through.`}
+                {stuckWithIt
+                  ? ` · You stuck with it for ${time.long}. That's real follow-through.`
+                  : ' · You did it. Nice work.'}
               </Text>
             </>
           ) : (
-            <Text style={styles.mayaText}>{`You stuck with it for ${time.long}.`}</Text>
+            <Text style={styles.mayaText}>
+              {stuckWithIt ? `You stuck with it for ${time.long}.` : 'You did it. Nice work.'}
+            </Text>
           )}
         </View>
 

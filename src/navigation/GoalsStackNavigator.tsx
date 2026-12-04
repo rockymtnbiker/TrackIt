@@ -28,6 +28,8 @@ export type GoalRouteParams = {
   fromReflection?: boolean;
   /** Goal page opened while the Reflect tab is in reflect mode. */
   reflect?: boolean;
+  /** Version 2 reflect mode (11b): the week being reflected (its first day). */
+  reflectWeek?: string;
 };
 
 /** Journey 8: the Achieved celebration (16) and Goal closed with Maya (11b). */

@@ -105,6 +105,15 @@ export function weekRangeLabel(weekStart: string, weekStartsOn: WeekStart): stri
   return `${from} to ${to}`;
 }
 
+/** The hub's card label for a week: "This week", "Last week" or "That week". */
+export function weekCardLabel(weekStart: string, today: string, weekStartsOn: WeekStart): string {
+  const current = startOfWeek(today, weekStartsOn);
+  if (weekStart === current) {
+    return 'This week';
+  }
+  return weekStart === addDays(current, -7) ? 'Last week' : 'That week';
+}
+
 /** Last week until it is reflected, then the current week. */
 export function defaultReflectWeek(
   today: string,
@@ -174,7 +183,7 @@ function achievedInWeek(goal: Goal, weekStart: string, weekEnd: string): boolean
 }
 
 /** The shown goals and every step under them. */
-function subtreeOf(roots: Goal[], goals: Goal[]): Goal[] {
+export function subtreeOf(roots: Goal[], goals: Goal[]): Goal[] {
   const children = buildChildrenMap(goals);
   const out: Goal[] = [];
   const stack = [...roots];
@@ -219,14 +228,14 @@ function weekItems(
   );
 }
 
-function qty(value: number): string {
+export function qty(value: number): string {
   return String(Math.round(value * 100) / 100);
 }
 
 const MONEY = new Set(['$', '€', '£', '¥']);
 
 /** "$40 of $50", "3 of 5 applications", "4 of 4". */
-function amountOf(total: number, target: number, unit: string | null): string {
+export function amountOf(total: number, target: number, unit: string | null): string {
   const clean = unit?.trim() ?? '';
   if (MONEY.has(clean)) {
     return `${clean}${qty(total)} of ${clean}${qty(target)}`;
@@ -305,7 +314,7 @@ function hasPace(goal: Goal): boolean {
 }
 
 /** At or ahead of pace as of asOf. Null when the goal has no target amount and date. */
-function atOrAheadOfPace(goal: Goal, goals: Goal[], entries: GoalEntry[], asOf: string): boolean | null {
+export function atOrAheadOfPace(goal: Goal, goals: Goal[], entries: GoalEntry[], asOf: string): boolean | null {
   if (!hasPace(goal)) {
     return null;
   }
@@ -371,7 +380,7 @@ export function formatVsPrior(points: number): string {
   return '0%';
 }
 
-function capitalize(text: string): string {
+export function capitalize(text: string): string {
   return text.length > 0 ? text.charAt(0).toUpperCase() + text.slice(1) : text;
 }
 

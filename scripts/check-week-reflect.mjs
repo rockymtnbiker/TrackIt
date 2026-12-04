@@ -21,6 +21,7 @@ execFileSync(
     '--noResolve',
     '--noCheck',
     'src/lib/reflect/weekReflect.ts',
+    'src/lib/reflect/goalReflect.ts',
     'src/lib/weeklyReview.ts',
     'src/lib/goalTree.ts',
     'src/lib/asOfDate.ts',
@@ -38,6 +39,7 @@ writeFileSync(
 );
 const require = createRequire(import.meta.url);
 const { getWeekReflection } = require(join(out, 'lib/reflect/weekReflect.js'));
+const { getGoalReflection } = require(join(out, 'lib/reflect/goalReflect.js'));
 const { todayLocal } = require(join(out, 'lib/localDate.js'));
 const { addDays } = require(join(out, 'utils/date.js'));
 const { startOfWeek } = require(join(out, 'lib/week.js'));
@@ -213,6 +215,74 @@ const checks = [
   ['no-steps week', results['Week with no steps'].systemLine === 'No steps were planned this week.' && results['Week with no steps'].goals.length === 0],
   ['never negative words', Object.values(results).every((r) => !/\b(behind|missed|only|failed)\b|\?/i.test(r.systemLine))],
 ];
+
+// Goals in reflect mode (11b): the goal's comment and its planned items.
+const job = goal('Get a job', {});
+const goalGoals = [
+  job,
+  goal('Send applications', { parentId: 'Get a job', ...timesPerWeek(5), unit: 'applications' }),
+  goal('Resume update', { parentId: 'Get a job', status: 'achieved', actualEndDate: addDays(L, 4) }),
+  goal('Learn Spanish', { progressPct: 40 }),
+  goal('Get fit', {}),
+  goal('Run', { parentId: 'Get fit', ...timesPerWeek(4) }),
+  goal('Read', { parentId: 'Get fit', ...daily }),
+  ...goals.filter((g) => ['Savings', 'Reduce waist size', 'Walk 10k steps', 'Swim'].includes(g.id)),
+];
+const goalEntries = [
+  ...logs('Send applications', L, [1], 1),
+  ...logs('Send applications', L, [3], 2),
+  ...logs('Run', L, [0, 1, 2, 3]),
+  ...logs('Read', L, [0, 1, 2, 3, 4, 5]),
+  ...entries.filter((e) => ['Savings', 'Swim'].includes(e.goalId)),
+];
+const goalCase = (id, weekStart) =>
+  getGoalReflection({
+    goal: goalGoals.find((g) => g.id === id),
+    goals: goalGoals,
+    entries: goalEntries,
+    weekStart,
+    today,
+    weekStartsOn,
+  });
+const goalCases = [
+  ['Board example (last week)', 'Get a job', L],
+  ['Estimate goal', 'Learn Spanish', L],
+  ['Amount goal', 'Savings', L],
+  ['Goal with a done step and a weekly step', 'Reduce waist size', L],
+  ['Two weekly steps', 'Get fit', L],
+  ['Current week', 'Get a job', C],
+  ['Quiet week', 'Get a job', addDays(C, -21)],
+];
+const goalResults = {};
+for (const [name, id, weekStart] of goalCases) {
+  const r = goalCase(id, weekStart);
+  goalResults[name] = r;
+  console.log(`
+--- ${name}: ${id} (${r.rangeLabel}), ${r.cardLabel}`);
+  console.log(r.comment);
+  for (const p of r.planned) {
+    const detail =
+      p.kind === 'repeating'
+        ? `${p.result}${p.met ? ' (met)' : ''}, next week's target ${p.nextTarget}`
+        : p.kind === 'oneTime'
+          ? p.state
+          : p.kind === 'estimate'
+            ? `${p.pct}%`
+            : `${p.result}${p.onPace ? ' (on pace)' : ''}`;
+    console.log(`  ${p.kind}: ${p.title} | ${detail}`);
+  }
+}
+const said = (name) => goalResults[name].comment;
+checks.push(
+  ['goal: board example', said('Board example (last week)') === "3 of 5 applications this week, that is 60%. Resume update is done. You got this! Check next week's target below."],
+  ['goal: estimate', said('Estimate goal') === 'You put it at 40%. You got this! Update your estimate below.'],
+  ['goal: amount', said('Amount goal') === '$40 of $50 so far. Nice work!'],
+  ['goal: two weekly steps', said('Two weekly steps') === "1 of 2 steps done this week. You got this! Check next week's target below."],
+  ['goal: current week', said('Current week').startsWith('0 of 5 applications so far this week, that is 0%.') && goalResults['Current week'].cardLabel === 'This week'],
+  ['goal: quiet week', said('Quiet week').startsWith('0 of 5 applications this week, that is 0%.') && goalResults['Quiet week'].cardLabel === 'That week'],
+  ['goal: label for last week', goalResults['Board example (last week)'].cardLabel === 'Last week'],
+  ['goal: never negative words', Object.values(goalResults).every((r) => !/\b(behind|missed|only|failed)\b|\?/i.test(r.comment))],
+);
 
 console.log('');
 let failed = 0;

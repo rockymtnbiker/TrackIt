@@ -31,6 +31,12 @@ export const colors = {
   purple: '#A99BFF',
   purpleText: '#5B4BC4',
   purpleTint: '#EFEBFF',
+  /** Reflect mode (boards ReflectGoalOff, ReflectGoalSteps): page, band pill and card border. */
+  reflectBg: '#F1EFFA',
+  reflectBand: '#E6E0FF',
+  reflectBorder: '#D9D2FF',
+  /** Progress bar fill below target (board ReflectGoalOff). */
+  amberFill: '#F2B84B',
 } as const;
 
 export type ColorName = keyof typeof colors;

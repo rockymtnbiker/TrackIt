@@ -10,10 +10,13 @@ export function PillTabs<Key extends string>({
   tabs,
   selected,
   onSelect,
+  accent,
 }: {
   tabs: readonly { key: Key; label: string }[];
   selected: Key;
   onSelect: (key: Key) => void;
+  /** The selected tab's color; blue unless set (purple in reflect mode). */
+  accent?: string;
 }) {
   return (
     <View style={styles.tabs} accessibilityRole="tablist">
@@ -25,7 +28,11 @@ export function PillTabs<Key extends string>({
             onPress={() => onSelect(item.key)}
             accessibilityRole="tab"
             accessibilityState={{ selected: isSelected }}
-            style={[styles.tab, isSelected && styles.tabSelected]}
+            style={[
+              styles.tab,
+              isSelected && styles.tabSelected,
+              isSelected && accent ? { backgroundColor: accent } : null,
+            ]}
           >
             <Text style={[styles.tabText, isSelected && styles.tabTextSelected]}>{item.label}</Text>
           </Pressable>

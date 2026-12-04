@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useLayoutEffect, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -14,7 +14,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { ShareWithSection } from '../../components/GroupGoalShare';
 import { PillTabs } from '../../components/PillTabs';
 import { KeyboardSafe } from '../../components/KeyboardSafe';
@@ -38,7 +38,7 @@ import {
 import { parseLocalDate, todayLocal } from '../../lib/localDate';
 import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import type { GoalsStackParamList } from '../../navigation/GoalsStackNavigator';
-import { colors, radius, space, tap, text } from '../../theme';
+import { colors, fonts, radius, space, tap, text } from '../../theme';
 import type { CloseReason, Goal, GoalEntry, GoalStatus } from '../../types/goal';
 import GoalScreen from '../GoalScreen';
 import { GoalDetailsTab } from './GoalDetailsTab';
@@ -46,6 +46,10 @@ import { GoalProgressTab } from './GoalProgressTab';
 import { GoalStepsTab } from './GoalStepsTab';
 import { CloseGoalSheet, isStuckReason, StatusSheet } from './StatusSheets';
 import { closeGoal, progressAtClose } from '../../lib/finishGoal';
+import { getGoalReflection } from '../../lib/reflect/goalReflect';
+import { markGoalReflected } from '../../lib/reflect/reflectSession';
+import { ReflectComment } from '../reflect/ReflectComment';
+import { ReflectPlanned } from '../reflect/ReflectPlanned';
 import { leaveGoalFlow } from '../../navigation/leaveGoalFlow';
 import { periodsOnTarget, summaryFor, type RingModel } from './goalSummary';
 
@@ -61,6 +65,9 @@ const TABS: { key: TabKey; label: string }[] = [
 ];
 
 const LOG_BUTTON_HEIGHT = 56;
+/** Reflect mode: "Done with this goal" over a fade (board ReflectGoalOff). */
+const DONE_HEIGHT = 56;
+const DONE_FADE = 116;
 
 /** "Today", or "Mon, Nov 30" for a day picked on the Progress calendar. */
 function dayLabel(date: string, today: string): string {
@@ -142,6 +149,8 @@ function GoalShell({ navigation, route }: Props) {
   const [shareOpen, setShareOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
+  // Reflect mode (11b): the week being reflected, from the hub.
+  const reflectWeek = route.params.reflectWeek ?? null;
 
   const load = useCallback(async () => {
     if (!user?.id) {
@@ -202,6 +211,15 @@ function GoalShell({ navigation, route }: Props) {
   useLayoutEffect(() => {
     navigation.setOptions({ headerShown: isStep, title: '' });
   }, [navigation, isStep]);
+
+  const reflection = useMemo(
+    () =>
+      node && reflectWeek && !isStep
+        ? getGoalReflection({ goal: node, goals: nodes, entries, weekStart: reflectWeek, today, weekStartsOn })
+        : null,
+    [node, nodes, entries, reflectWeek, isStep, today, weekStartsOn],
+  );
+  const plannedIds = useMemo(() => new Set(reflection?.plannedIds ?? []), [reflection]);
 
   if (isStep) {
     return <GoalScreen navigation={navigation} route={route} />;
@@ -318,9 +336,17 @@ function GoalShell({ navigation, route }: Props) {
       >
         <Ionicons name="chevron-back" size={22} color={colors.text} />
       </Pressable>
+      {reflection ? (
+        <View style={styles.band}>
+          <Text style={styles.bandText} numberOfLines={1}>
+            Reflecting on {reflection.rangeLabel}
+          </Text>
+        </View>
+      ) : null}
       {node ? (
         <Pressable
-          onPress={() => openMore(node)}
+          // Reflect mode: More opens the Details tab (board ReflectGoalOff).
+          onPress={() => (reflection ? switchTab('details') : openMore(node))}
           accessibilityRole="button"
           accessibilityLabel="More"
           style={({ pressed }) => [styles.circle, pressed && styles.pressed]}
@@ -434,9 +460,18 @@ function GoalShell({ navigation, route }: Props) {
 
   const loggedOnDay = dayTotal(entries, node.id, logDate);
   const why = node.why?.trim();
+  // In reflect mode the bar is hidden and "Done with this goal" sits at the bottom instead.
+  const doneSpace = DONE_HEIGHT + insets.bottom + space.lg;
+  const bottomSpace = reflection ? doneSpace : tabBarHeight;
+  const finishGoal = () => {
+    if (reflectWeek) {
+      markGoalReflected(reflectWeek, node.id);
+    }
+    navigation.goBack();
+  };
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, reflection && styles.reflectScreen]}>
       {header}
       <View style={styles.titleBlock}>
         <Text style={styles.title} accessibilityRole="header">
@@ -444,9 +479,33 @@ function GoalShell({ navigation, route }: Props) {
         </Text>
         {why ? <Text style={styles.why}>{why}</Text> : null}
       </View>
-      <PillTabs tabs={TABS} selected={tab} onSelect={switchTab} />
+      <PillTabs
+        tabs={TABS}
+        selected={tab}
+        onSelect={switchTab}
+        accent={reflection ? colors.purpleText : undefined}
+      />
 
-      {tab === 'summary' ? (
+      {tab === 'summary' && reflection ? (
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={[
+            styles.summaryContent,
+            { paddingBottom: Math.max(DONE_FADE, doneSpace) + space.lg },
+          ]}
+        >
+          <ReflectComment label={reflection.cardLabel} text={reflection.comment} bordered />
+          <ReflectPlanned
+            items={reflection.planned}
+            onOpenStep={(id) =>
+              id === node.id ? switchTab('details') : navigation.push('Goal', { goalId: id })
+            }
+            onUpdateEstimate={() => setEstimateOpen(true)}
+          />
+        </ScrollView>
+      ) : null}
+
+      {tab === 'summary' && !reflection ? (
         <ScrollView
           style={styles.flex}
           contentContainerStyle={[
@@ -494,12 +553,14 @@ function GoalShell({ navigation, route }: Props) {
           entries={entries}
           today={today}
           weekStartsOn={weekStartsOn}
-          bottomInset={tabBarHeight + LOG_BUTTON_HEIGHT + space.xl}
+          bottomInset={
+            reflection ? Math.max(DONE_FADE, doneSpace) : tabBarHeight + LOG_BUTTON_HEIGHT + space.xl
+          }
           onDayPress={logDay}
         />
       ) : null}
 
-      {tab === 'summary' || tab === 'progress' ? (
+      {(tab === 'summary' || tab === 'progress') && !reflection ? (
         <Pressable
           onPress={logProgress}
           disabled={busy}
@@ -523,11 +584,13 @@ function GoalShell({ navigation, route }: Props) {
           goal={node}
           nodes={nodes}
           today={today}
-          bottomInset={tabBarHeight + space.xl}
-          fadeBottom={tabBarHeight}
+          bottomInset={bottomSpace + space.xl}
+          fadeBottom={bottomSpace}
           onOpenStep={(id) => navigation.push('Goal', { goalId: id })}
           onRun={run}
           onAchieve={() => navigation.navigate('GoalAchieved', { goalId: node.id })}
+          plannedIds={reflection ? plannedIds : undefined}
+          accent={reflection ? colors.purpleText : undefined}
         />
       ) : null}
 
@@ -535,11 +598,42 @@ function GoalShell({ navigation, route }: Props) {
         <GoalDetailsTab
           goal={node}
           sharedNames={sharedNames}
-          bottomInset={tabBarHeight}
+          bottomInset={bottomSpace}
           onChangeStatus={() => setStatusOpen(true)}
           onChangeSharing={() => setShareOpen(true)}
           onSaved={() => void load()}
         />
+      ) : null}
+
+      {reflection ? (
+        <View
+          style={[styles.doneArea, { height: Math.max(DONE_FADE, doneSpace) }]}
+          pointerEvents="box-none"
+        >
+          <Svg
+            width="100%"
+            height={DONE_FADE}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          >
+            <Defs>
+              <LinearGradient id="reflectDoneFade" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={colors.reflectBg} stopOpacity={0} />
+                <Stop offset="0.45" stopColor={colors.reflectBg} stopOpacity={1} />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height={DONE_FADE} fill="url(#reflectDoneFade)" />
+          </Svg>
+          <View style={[styles.doneButtonWrap, { paddingBottom: insets.bottom + space.lg }]}>
+            <Pressable
+              onPress={finishGoal}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.doneButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.doneText}>Done with this goal</Text>
+            </Pressable>
+          </View>
+        </View>
       ) : null}
 
       <Modal
@@ -786,6 +880,47 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.bg,
+  },
+  reflectScreen: {
+    backgroundColor: colors.reflectBg,
+  },
+  band: {
+    flex: 1,
+    alignSelf: 'center',
+    alignItems: 'center',
+    marginHorizontal: space.sm,
+  },
+  bandText: {
+    fontSize: 13,
+    fontWeight: fonts.semibold,
+    color: colors.purpleText,
+    backgroundColor: colors.reflectBand,
+    borderRadius: 16,
+    overflow: 'hidden',
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+  },
+  doneArea: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    justifyContent: 'flex-end',
+  },
+  doneButtonWrap: {
+    paddingHorizontal: space.lg,
+  },
+  doneButton: {
+    height: DONE_HEIGHT,
+    borderRadius: DONE_HEIGHT / 2,
+    backgroundColor: colors.purpleText,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  doneText: {
+    fontSize: 16,
+    fontWeight: fonts.semibold,
+    color: colors.card,
   },
   flex: {
     flex: 1,

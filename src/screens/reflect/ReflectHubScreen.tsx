@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -12,6 +12,7 @@ import { checkBadges } from '../../lib/badges';
 import { todayLocal } from '../../lib/localDate';
 import type { ReflectGoal, ReflectPill, WeekReflection } from '../../lib/reflect/weekReflect';
 import { loadWeekReflection } from '../../lib/reflect/weekReflectApi';
+import { clearReflectSession, useReflectedGoals } from '../../lib/reflect/reflectSession';
 import { cancelThisWeeksReflectionReminder } from '../../lib/reminders';
 import { saveReflection } from '../../lib/reviewApi';
 import { startOfWeek } from '../../lib/week';
@@ -59,6 +60,9 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
   const [reloadKey, setReloadKey] = useState(0);
   const savingRef = useRef(false);
 
+  // "Done with this goal" checks live only while the hub is open.
+  useEffect(() => () => clearReflectSession(), []);
+
   useFocusEffect(
     useCallback(() => {
       if (!userId) {
@@ -104,6 +108,7 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
 
   const result = load.status === 'ready' ? load.result : null;
   const header = result ?? shown;
+  const doneGoals = useReflectedGoals(result?.weekStart ?? null);
 
   const finish = async () => {
     if (!result || savingRef.current) {
@@ -124,6 +129,7 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
         coachCheckin: null,
         maya: false,
       });
+      clearReflectSession(result.weekStart);
     } catch (error) {
       savingRef.current = false;
       setSaving(false);
@@ -208,8 +214,13 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
                 <GoalRow
                   key={goal.id}
                   goal={goal}
-                  checked={result.isReflected || goal.reflectedThisWeek}
-                  onPress={() => navigation.navigate('Goal', { goalId: goal.id })}
+                  checked={result.isReflected || goal.reflectedThisWeek || doneGoals.has(goal.id)}
+                  onPress={() =>
+                    // A reflected week opens the normal goal screen until past weeks (11d).
+                    result.isReflected
+                      ? navigation.push('Goal', { goalId: goal.id })
+                      : navigation.push('Goal', { goalId: goal.id, reflectWeek: result.weekStart })
+                  }
                 />
               ))}
             </View>

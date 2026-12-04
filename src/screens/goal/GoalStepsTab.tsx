@@ -91,6 +91,8 @@ export function GoalStepsTab({
   onOpenStep,
   onRun,
   onAchieve,
+  plannedIds,
+  accent,
 }: {
   goal: Goal;
   nodes: Goal[];
@@ -103,7 +105,18 @@ export function GoalStepsTab({
   onRun: RunWork;
   /** Sheet 63's Mark as achieved: opens the celebration (16). */
   onAchieve: () => void;
+  /** Reflect mode: steps planned in the viewed week get a "This week" tag. */
+  plannedIds?: ReadonlySet<string>;
+  /** Reflect mode: color for the add links (purple). */
+  accent?: string;
 }) {
+  const tag = (id: string) =>
+    plannedIds?.has(id) ? (
+      <View style={styles.weekTag}>
+        <Text style={styles.weekTagText}>This week</Text>
+      </View>
+    ) : null;
+  const accentText = accent ? { color: accent } : null;
   // Shown at once while the save runs; dropped when fresh data arrives.
   const [pendingStatus, setPendingStatus] = useState<Map<string, GoalStatus>>(new Map());
   const [order, setOrder] = useState<string[] | null>(null);
@@ -315,6 +328,7 @@ export function GoalStepsTab({
                 <Text style={[styles.flatTitle, done && styles.titleDone]} numberOfLines={2}>
                   {step.title || 'Untitled'}
                 </Text>
+                {tag(step.id)}
               </View>
             </View>
           </DraggableItem>
@@ -329,7 +343,7 @@ export function GoalStepsTab({
             accessibilityRole="button"
             style={({ pressed }) => [styles.dashedRow, pressed && styles.pressed]}
           >
-            <Text style={styles.dashedText}>Add a step</Text>
+            <Text style={[styles.dashedText, accentText]}>Add a step</Text>
           </Pressable>
         )
       ) : null}
@@ -361,7 +375,7 @@ export function GoalStepsTab({
             accessibilityRole="button"
             style={({ pressed }) => pressed && styles.pressed}
           >
-            <Text style={styles.addLink}>+ Add a step</Text>
+            <Text style={[styles.addLink, accentText]}>+ Add a step</Text>
           </Pressable>
         ) : null}
       </View>
@@ -417,6 +431,7 @@ export function GoalStepsTab({
                       {step.title || 'Untitled'}
                     </Text>
                   </BlockRowPress>
+                  {tag(step.id)}
                   {subSteps.length > 0 ? (
                     <Text style={styles.stepCount}>
                       {open.filter(isDone).length} of {open.length}
@@ -445,6 +460,7 @@ export function GoalStepsTab({
                               <Text style={styles.moreInside}>{inside} more inside</Text>
                             ) : null}
                           </BlockRowPress>
+                          {tag(subStep.id)}
                         </View>
                       );
                     })
@@ -458,7 +474,7 @@ export function GoalStepsTab({
                       style={styles.addSubRow}
                       accessibilityLabel="Add a sub-step"
                     >
-                      <Text style={styles.addLink}>+ Add a sub-step</Text>
+                      <Text style={[styles.addLink, accentText]}>+ Add a sub-step</Text>
                     </BlockRowPress>
                   )
                 ) : null}
@@ -616,6 +632,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: space.sm,
+  },
+  weekTag: {
+    borderRadius: 10,
+    backgroundColor: colors.purpleTint,
+    paddingVertical: 3,
+    paddingHorizontal: space.sm,
+    marginLeft: space.sm,
+    marginRight: space.sm,
+  },
+  weekTagText: {
+    fontSize: 11,
+    fontWeight: fonts.semibold,
+    color: colors.purpleText,
   },
   addLink: {
     fontSize: 13,

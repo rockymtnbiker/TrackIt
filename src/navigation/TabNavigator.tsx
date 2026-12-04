@@ -82,7 +82,10 @@ export type { TodayStackParamList };
 const PAGE_ROUTES: readonly string[] = ['Today', 'Community'];
 /** Full-screen routes that cover the bar. */
 const FULL_SCREEN_ROUTES: readonly string[] = ['Create'];
-/** Screens inside a tab's stack that hide the bar (they pin their own main button). */
+/**
+ * The bar hides while one of these is anywhere under the current screen in a tab's stack: the
+ * Reflect hub pins its own button, and so do the goals and steps opened from it.
+ */
 const BARLESS_STACK_ROUTES: readonly string[] = ['ReflectHub'];
 /** You is a top-level tab; which of its screens keep the bar is set in YouStackNavigator. */
 const YOU_ROUTE = 'You';
@@ -132,9 +135,15 @@ function SlidingPager({ state, navigation, descriptors }: Omit<BottomTabBarProps
     focused?.state && typeof focused.state.index === 'number'
       ? focused.state.routes[focused.state.index]?.name
       : undefined;
+  const nestedIndexNow =
+    focused?.state && typeof focused.state.index === 'number' ? focused.state.index : -1;
+  const underBarless =
+    focused?.state?.routes
+      .slice(0, nestedIndexNow + 1)
+      .some((nested) => BARLESS_STACK_ROUTES.includes(nested.name)) ?? false;
   const showBar =
     !FULL_SCREEN_ROUTES.includes(focused?.name ?? '') &&
-    !BARLESS_STACK_ROUTES.includes(nestedName ?? '') &&
+    !underBarless &&
     (focused?.name !== YOU_ROUTE || youRouteShowsBar(nestedName));
 
   if (initialOffset.current == null && frame.width > 0) {

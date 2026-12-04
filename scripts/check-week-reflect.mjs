@@ -1,5 +1,6 @@
 // Checks the Reflect hub's week math and system line (src/lib/reflect/weekReflect.ts) on fixture
 // goals: last week, a full week, the current week, an earlier week, and a week with no steps.
+// Also the Steps tab caption count, which shares its step counter with the hub.
 // Run from the project folder: node scripts/check-week-reflect.mjs
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -22,6 +23,7 @@ execFileSync(
     '--noCheck',
     'src/lib/reflect/weekReflect.ts',
     'src/lib/reflect/goalReflect.ts',
+    'src/lib/reflect/weekSteps.ts',
     'src/lib/weeklyReview.ts',
     'src/lib/goalTree.ts',
     'src/lib/asOfDate.ts',
@@ -282,6 +284,77 @@ checks.push(
   ['goal: quiet week', said('Quiet week').startsWith('0 of 5 applications this week, that is 0%.') && goalResults['Quiet week'].cardLabel === 'That week'],
   ['goal: label for last week', goalResults['Board example (last week)'].cardLabel === 'Last week'],
   ['goal: never negative words', Object.values(goalResults).every((r) => !/\b(behind|missed|only|failed)\b|\?/i.test(r.comment))],
+);
+
+// Steps tab caption (goalStepCount) and the hub's count (weekSteps, in play that week only).
+const { goalStepCount } = require(join(out, 'lib/reflect/weekSteps.js'));
+const stepCase = (title, roots, extraGoals, extraEntries, weekStart) => {
+  const all = [...roots, ...extraGoals];
+  const count = goalStepCount(roots[0], all, extraEntries, weekStart, null, weekStartsOn);
+  const hub = getWeekReflection({ userId: 'steps', goals: all, entries: extraEntries, today, weekStartsOn, reflections: [], weekStart });
+  const row = hub.goals.find((g) => g.id === roots[0].id);
+  console.log(`\n${title} (week of ${weekStart})`);
+  console.log(`  Steps tab caption: ${count.done} OF ${count.total} DONE`);
+  console.log(`  Hub: ${hub.stepsDone} of ${hub.stepsTotal} steps done | sub-line: "${row?.subLine}"`);
+  return { count, hub, row };
+};
+const mine = (id, extra) => goal(id, { userId: 'steps', ...extra });
+
+// Rich's goal: two repeating and two one-time steps, nothing logged that week.
+const waist = mine('Reduce waist size 2', {});
+const waistCase = stepCase(
+  'Two repeating plus two one-time steps',
+  [waist],
+  [
+    mine('Skip lunch dessert ?', { parentId: waist.id, ...timesPerWeek(5), targetEndDate: addDays(C, 60) }),
+    mine('Workout / Movement', { parentId: waist.id, ...daily }),
+    mine('Djlffyy', { parentId: waist.id }),
+    mine('Skibidy', { parentId: waist.id }),
+  ],
+  [],
+  L,
+);
+
+// The board's Get a job: one step achieved two weeks ago, a weekly step short of 5, two open.
+const jobGoal = mine('Get a job 2', {});
+const boardCase = stepCase(
+  "Board's Get a job",
+  [jobGoal],
+  [
+    mine('Decide what job I want', { parentId: jobGoal.id, status: 'achieved', actualEndDate: addDays(E, 2) }),
+    mine('Update resume', { parentId: jobGoal.id }),
+    mine('Apply to 5 jobs a week', { parentId: jobGoal.id, ...timesPerWeek(5) }),
+    mine('Practice interview answers', { parentId: jobGoal.id }),
+  ],
+  logs('Apply to 5 jobs a week', L, [1, 2, 3]),
+  L,
+);
+
+// Sub-steps count through their parent; repeating steps outside the week by date are left out;
+// a weekly step that reached its target is done; a step achieved after the week is not done yet.
+const move = mine('Move house', {});
+const subCase = stepCase(
+  'Sub-steps, dates and a met weekly target',
+  [move],
+  [
+    mine('Pack', { parentId: move.id }),
+    mine('Kitchen', { parentId: 'Pack', status: 'achieved', actualEndDate: addDays(L, 1) }),
+    mine('Books', { parentId: 'Pack' }),
+    mine('Call movers', { parentId: move.id, status: 'achieved', actualEndDate: addDays(C, 0) }),
+    mine('Walk the new area', { parentId: move.id, ...timesPerWeek(2) }),
+    mine('Old weekly check', { parentId: move.id, ...timesPerWeek(1), status: 'closed', closedAt: addDays(E, 1), actualEndDate: addDays(E, 1) }),
+    mine('Starts this week', { parentId: move.id, ...timesPerWeek(3), actualStartDate: C, createdDate: C }),
+  ],
+  logs('Walk the new area', L, [2, 4]),
+  L,
+);
+
+checks.push(
+  ['steps: two repeating plus two one-time = 0 OF 4', waistCase.count.done === 0 && waistCase.count.total === 4],
+  ['steps: hub and sub-line agree (0 of 4)', waistCase.hub.stepsTotal === 4 && waistCase.hub.stepsDone === 0 && waistCase.row?.subLine === '0 of 4 steps this week'],
+  ["steps: board's 1 OF 4", boardCase.count.done === 1 && boardCase.count.total === 4],
+  ['steps: hub leaves out the step achieved before the week (0 of 3)', boardCase.hub.stepsTotal === 3 && boardCase.row?.subLine === '0 of 3 steps this week'],
+  ['steps: sub-steps, dates, met target = 2 OF 4', subCase.count.done === 2 && subCase.count.total === 4],
 );
 
 console.log('');

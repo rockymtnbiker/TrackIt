@@ -12,16 +12,14 @@ import {
   weekTargetFor,
 } from '../goalTree';
 import { entriesOnOrBefore } from '../asOfDate';
-import { parseLocalDate } from '../localDate';
 import type { WeekStart } from '../settingsApi';
 import { endOfWeek, startOfWeek } from '../week';
-import { getWeeklyItems } from '../weeklyReview';
+import { weekSteps } from './weekSteps';
 import {
   amountOf,
   atOrAheadOfPace,
   capitalize,
   qty,
-  subtreeOf,
   weekCardLabel,
   weekRangeLabel,
 } from './weekReflect';
@@ -198,13 +196,11 @@ export function getGoalReflection(
   // A new target starts the week after the reflected week, and never before this week.
   const nextWeek = addDays(weekStart, 7) > current ? addDays(weekStart, 7) : current;
 
-  const week = getWeeklyItems(
-    subtreeOf([goal], goals),
-    entries,
-    parseLocalDate(weekStart),
-    isCurrentWeek ? parseLocalDate(asOf) : undefined,
-    weekStartsOn,
-  );
+  // Steps in play that week, from the same counter as the hub and the Steps tab caption.
+  const week = {
+    items: weekSteps([goal], goals, entries, weekStart, isCurrentWeek ? asOf : null, weekStartsOn)
+      .filter((step) => step.inWeek),
+  };
   const byId = new Map(goals.map((node) => [node.id, node]));
   const hasSteps = (buildChildrenMap(goals).get(goal.id)?.length ?? 0) > 0;
   const visible = entriesOnOrBefore(entries, asOf);

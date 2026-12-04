@@ -15,7 +15,8 @@ import {
 import { normalizeDateOnly, parseLocalDate } from '../localDate';
 import type { WeekStart } from '../settingsApi';
 import { endOfWeek, startOfWeek } from '../week';
-import { getWeekStreak, getWeeklyItems, type WeeklyReview } from '../weeklyReview';
+import { getWeekStreak, type WeeklyReview } from '../weeklyReview';
+import { weekSteps } from './weekSteps';
 
 /**
  * Reflect hub numbers for one week (slice 11a, Maya off). Pure: the caller loads goals, entries and
@@ -210,7 +211,10 @@ function topAncestorId(goal: Goal, byId: Map<string, Goal>): string {
   return current.id;
 }
 
-/** asOf null counts the whole week. */
+/**
+ * Steps in play that week, from the same counter as the Steps tab caption (weekSteps). asOf null
+ * counts the whole week.
+ */
 function weekItems(
   roots: Goal[],
   goals: Goal[],
@@ -219,13 +223,27 @@ function weekItems(
   asOf: string | null,
   weekStartsOn: WeekStart,
 ): WeeklyReview {
-  return getWeeklyItems(
-    subtreeOf(roots, goals),
-    entries,
-    parseLocalDate(weekStart),
-    asOf ? parseLocalDate(asOf) : undefined,
-    weekStartsOn,
-  );
+  const items = weekSteps(roots, goals, entries, weekStart, asOf, weekStartsOn)
+    .filter((step) => step.inWeek)
+    .map(({ goalId, title, parentTitle, isDone, partial }) => ({
+      goalId,
+      title,
+      parentTitle,
+      isDone,
+      partial,
+    }));
+  const totalCount = items.length;
+  const doneCount = items.filter((item) => item.isDone).length;
+  return {
+    items,
+    doneCount,
+    totalCount,
+    inProgressCount: items.filter((item) => !item.isDone && item.partial > 0 && item.partial < 1)
+      .length,
+    donePct: totalCount === 0 ? 0 : doneCount / totalCount,
+    partialPct:
+      totalCount === 0 ? 0 : items.reduce((sum, item) => sum + item.partial, 0) / totalCount,
+  };
 }
 
 export function qty(value: number): string {

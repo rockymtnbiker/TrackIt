@@ -39,6 +39,7 @@ import { parseLocalDate, todayLocal } from '../../lib/localDate';
 import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import type { GoalsStackParamList } from '../../navigation/GoalsStackNavigator';
 import { colors, fonts, radius, space, tap, text } from '../../theme';
+import { startOfWeek } from '../../lib/week';
 import type { CloseReason, Goal, GoalEntry, GoalStatus } from '../../types/goal';
 import GoalScreen from '../GoalScreen';
 import { GoalDetailsTab } from './GoalDetailsTab';
@@ -584,6 +585,9 @@ function GoalShell({ navigation, route }: Props) {
           goal={node}
           nodes={nodes}
           today={today}
+          entries={entries}
+          weekStart={reflection?.weekStart ?? startOfWeek(today, weekStartsOn)}
+          weekStartsOn={weekStartsOn}
           bottomInset={bottomSpace + space.xl}
           fadeBottom={bottomSpace}
           onOpenStep={(id) => navigation.push('Goal', { goalId: id })}

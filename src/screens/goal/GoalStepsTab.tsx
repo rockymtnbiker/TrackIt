@@ -21,8 +21,10 @@ import {
   reorderGoals,
   setGoalStatus,
 } from '../../lib/goalTreeApi';
+import { goalStepCount } from '../../lib/reflect/weekSteps';
+import type { WeekStart } from '../../lib/settingsApi';
 import { colors, fonts, radius, space, tap } from '../../theme';
-import type { Goal, GoalStatus } from '../../types/goal';
+import type { Goal, GoalEntry, GoalStatus } from '../../types/goal';
 
 /** Runs a save through the goal screen (busy state, error alert, reload); true when it worked. */
 export type RunWork = (work: () => Promise<unknown>, failTitle: string) => Promise<boolean>;
@@ -86,6 +88,9 @@ export function GoalStepsTab({
   goal,
   nodes,
   today,
+  entries,
+  weekStart,
+  weekStartsOn,
   bottomInset,
   fadeBottom,
   onOpenStep,
@@ -97,6 +102,10 @@ export function GoalStepsTab({
   goal: Goal;
   nodes: Goal[];
   today: string;
+  entries: GoalEntry[];
+  /** The week the caption counts: the reflected week, else this week. */
+  weekStart: string;
+  weekStartsOn: WeekStart;
   /** Scroll padding so the last row clears the floating bar. */
   bottomInset: number;
   /** Where the fade sits: just above the floating bar. */
@@ -143,8 +152,8 @@ export function GoalStepsTab({
   const statusOf = (item: Goal) => pendingStatus.get(item.id) ?? item.status;
   const isDone = (item: Goal) => statusOf(item) === 'achieved';
 
-  // What the header counts and the sheet waits for: each sub-step, or the step itself when it has
-  // none. Repeating steps keep going, so they are never checked off.
+  // What the all-checked sheet waits for: each one-time sub-step, or the one-time step itself when
+  // it has none. Repeating steps keep going, so they are never checked off.
   const items: Goal[] = [];
   for (const step of steps) {
     const subSteps = subStepsOf(step.id);
@@ -154,7 +163,18 @@ export function GoalStepsTab({
       items.push(step);
     }
   }
-  const doneCount = items.filter(isDone).length;
+  // The caption ("1 OF 4 DONE") counts every lowest-level step for the week, repeating ones
+  // included, with the same counter as the Reflect hub. Checks still saving count at once.
+  const counted = nodes.map((node) => {
+    const pending = pendingStatus.get(node.id);
+    if (pending == null || pending === node.status) {
+      return node;
+    }
+    return pending === 'achieved'
+      ? { ...node, status: pending, actualEndDate: today }
+      : { ...node, status: pending, actualEndDate: null };
+  });
+  const caption = goalStepCount(goal, counted, entries, weekStart, null, weekStartsOn);
 
   const canAdd = !isRepeating(goal) && goal.groupGoalId == null;
   const canBreak = isRepeating(goal) && steps.length === 0 && goal.groupGoalId == null;
@@ -315,7 +335,7 @@ export function GoalStepsTab({
     <>
       {steps.length > 0 ? (
         <Text style={styles.countHeader}>
-          {doneCount} OF {items.length} STEPS DONE
+          {caption.done} OF {caption.total} STEPS DONE
         </Text>
       ) : null}
       {steps.map((step, index) => {
@@ -366,7 +386,7 @@ export function GoalStepsTab({
     <>
       <View style={styles.nestedTop}>
         <Text style={styles.countHeaderInline}>
-          {doneCount} OF {items.length} DONE
+          {caption.done} OF {caption.total} DONE
         </Text>
         {canAdd ? (
           <Pressable

@@ -19,9 +19,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
-import { openStepsUnder } from '../../lib/finishGoal';
+import { openStepsUnder, reopenGoal } from '../../lib/finishGoal';
 import { buildChildrenMap } from '../../lib/goalTree';
-import { getAllGoals, getEntries, setGoalStatus } from '../../lib/goalTreeApi';
+import { getAllGoals, getEntries } from '../../lib/goalTreeApi';
 import { todayLocal } from '../../lib/localDate';
 import { openGoalDetailsOnHome } from '../../navigation/leaveGoalFlow';
 import type { YouStackParamList } from '../../navigation/YouStackNavigator';
@@ -49,8 +49,8 @@ function subtreeIds(rootId: string, nodes: Goal[]): string[] {
 
 /**
  * A past goal, read-only. Closed (25a): why, progress at close, the private reason, open steps
- * and Reopen goal. Achieved (no board): the same layout with a Progress row, no reason and no
- * Reopen. No Maya and no celebration here.
+ * and Reopen goal. Achieved (no board): the same layout with a Progress row and no reason, and
+ * Reopen goal too (decided Dec 4). No Maya and no celebration here.
  */
 export default function PastGoalScreen({ route }: Props) {
   const { goalId } = route.params;
@@ -102,7 +102,7 @@ export default function PastGoalScreen({ route }: Props) {
       return;
     }
     setBusy(true);
-    void setGoalStatus(goal.id, 'active')
+    void reopenGoal(goal)
       .then(() => openGoalDetailsOnHome(navigation, goal.id))
       .catch((error) => {
         setBusy(false);
@@ -206,25 +206,21 @@ export default function PastGoalScreen({ route }: Props) {
           </>
         ) : null}
 
-        {closed ? (
-          <>
-            <Pressable
-              onPress={reopen}
-              disabled={busy}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
-            >
-              {busy ? (
-                <ActivityIndicator color={colors.card} />
-              ) : (
-                <Text style={styles.primaryText}>Reopen goal</Text>
-              )}
-            </Pressable>
-            <Text style={styles.caption}>
-              It comes back as Active with your steps as you left them.
-            </Text>
-          </>
-        ) : null}
+        <Pressable
+          onPress={reopen}
+          disabled={busy}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
+        >
+          {busy ? (
+            <ActivityIndicator color={colors.card} />
+          ) : (
+            <Text style={styles.primaryText}>Reopen goal</Text>
+          )}
+        </Pressable>
+        <Text style={styles.caption}>
+          It comes back as Active with your steps as you left them.
+        </Text>
       </ScrollView>
     </View>
   );

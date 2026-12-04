@@ -2,7 +2,7 @@ import type { CloseReason, Goal, GoalEntry } from '../types/goal';
 import { buildChildrenMap, effectivePct, isRepeating, isTracked, rollupTotal } from './goalTree';
 import { isOpen } from './goalStatus';
 import { GOALS_TABLE } from './goalTables';
-import { setGoalStatus } from './goalTreeApi';
+import { setGoalStatus, updateGoal } from './goalTreeApi';
 import { disconnectGoal } from './groupsApi';
 import { supabase } from './supabase';
 
@@ -78,6 +78,20 @@ export async function closeGoal(
 ): Promise<void> {
   await setGoalStatus(goal.id, 'closed', today, { reason, progressAtClose });
   await disconnectIfConnected(goal);
+}
+
+/**
+ * Reopen a past goal (Achieved or Closed) as Active. setGoalStatus clears actual_end_date and,
+ * for a Closed goal, the close fields. An Achieved one-time goal also gets back the progress
+ * achieving forced to 100: it is cleared, so a goal with steps reads from its steps again (its
+ * earlier percent was not kept). Steps, skipped steps, badges and groups are left as they are.
+ */
+export async function reopenGoal(goal: Goal): Promise<void> {
+  const wasAchieved = goal.status === 'achieved';
+  await setGoalStatus(goal.id, 'active');
+  if (wasAchieved && !isRepeating(goal) && goal.progressPct === 100) {
+    await updateGoal(goal.id, { progressPct: null });
+  }
 }
 
 async function disconnectIfConnected(goal: Goal): Promise<void> {

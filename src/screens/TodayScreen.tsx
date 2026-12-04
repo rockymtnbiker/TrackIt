@@ -51,6 +51,7 @@ import {
   insertEntry,
   saveGoalProgress,
   setGoalStatus,
+  updateGoal,
   type UpsertedEntry,
 } from '../lib/goalTreeApi';
 import {
@@ -124,6 +125,12 @@ import { calculateStreak, STREAK_LOOKBACK_DAYS } from '../utils/streak';
 import { colors, fonts, radius, space, tap, text } from '../theme';
 import { isFinished, liveNodes } from '../lib/goalStatus';
 import { BottomSheet, SheetPrimaryButton, SheetQuietButton } from '../components/BottomSheet';
+import { PastGoalBadge } from './you/PastGoalBadge';
+import {
+  TargetDateBanner,
+  TargetDateSheet,
+  targetDateReached,
+} from '../components/TargetDateNudge';
 
 // Left circle on Home rows: drawn at 36 inside a 44pt tap target.
 const RING_SIZE = 36;
@@ -178,7 +185,9 @@ type StepControl =
 
 type DoEntry =
   | { kind: 'step'; step: Goal }
-  | { kind: 'next'; goal: Goal };
+  | { kind: 'next'; goal: Goal }
+  /** An Achieved top-level goal in the week it was achieved: header row and badge only. */
+  | { kind: 'achieved'; goal: Goal };
 
 type StepGroup = {
   id: string;
@@ -277,6 +286,12 @@ function doEntriesInPlanOrder(
 
   const walk = (node: Goal) => {
     seen.add(node.id);
+    if (isAchievedGoal(node)) {
+      if (achievedInWeekOf(node, selectedDate, weekStartsOn)) {
+        entries.push({ kind: 'achieved', goal: node });
+      }
+      return;
+    }
     if (included.has(node.id)) {
       entries.push({ kind: 'step', step: node });
     }
@@ -318,7 +333,7 @@ function groupDoEntries(entries: DoEntry[], byId: Map<string, Goal>): StepGroup[
 
   for (const group of groups) {
     const hasStructure = group.rows.some(
-      (entry) => entry.kind === 'next' || entry.step.id !== group.id,
+      (entry) => entry.kind === 'next' || (entry.kind === 'step' && entry.step.id !== group.id),
     );
     if (hasStructure) {
       const topGoal = byId.get(group.id);
@@ -494,6 +509,21 @@ function detailSubtitle(
   return null;
 }
 
+/** A top-level goal that is Achieved: it leaves the step rows and shows as an Achieved card. */
+function isAchievedGoal(node: Goal): boolean {
+  return node.parentId == null && node.status === 'achieved';
+}
+
+/** An Achieved goal stays on Home through the end of the week (Home's week) it was achieved. */
+function achievedInWeekOf(node: Goal, selectedDate: string, weekStartsOn: WeekStart): boolean {
+  const end = node.actualEndDate?.slice(0, 10);
+  return (
+    isAchievedGoal(node) &&
+    end != null &&
+    startOfWeek(end, weekStartsOn) === startOfWeek(selectedDate, weekStartsOn)
+  );
+}
+
 /** Repeating steps stay on Today until they are marked done. */
 function listedAsRepeating(node: Goal): boolean {
   return (
@@ -604,8 +634,9 @@ function actionableInPlanOrder(
     nodes
       .filter(
         (node) =>
-          (listedAsRepeating(node) && startedOnOrBefore(node, selectedDate)) ||
-          showsInProgress(node, selectedDate, today, weekStartsOn, childrenMap),
+          !isAchievedGoal(node) &&
+          ((listedAsRepeating(node) && startedOnOrBefore(node, selectedDate)) ||
+            showsInProgress(node, selectedDate, today, weekStartsOn, childrenMap)),
       )
       .map((node) => node.id),
   );
@@ -1473,6 +1504,9 @@ export default function TodayScreen() {
   const [donePromptGoalId, setDonePromptGoalId] = useState<string | null>(null);
   /** Sheet 64: the circle on a one-time goal with no steps asks before the celebration. */
   const [achievePromptId, setAchievePromptId] = useState<string | null>(null);
+  /** Sheet 55 and its "Not yet" date wheel, for the goal on the target-date banner. */
+  const [targetSheetId, setTargetSheetId] = useState<string | null>(null);
+  const [targetWheelId, setTargetWheelId] = useState<string | null>(null);
   const [logAmount, setLogAmount] = useState('');
   const [logError, setLogError] = useState<string | null>(null);
   const [dismissedTips, setDismissedTips] = useState<ReadonlySet<string> | null>(null);
@@ -1935,6 +1969,10 @@ export default function TodayScreen() {
     () => groupDoEntries(doEntries, nodesById),
     [doEntries, nodesById],
   );
+  /** Board 54: one banner at a time, the earliest target date first. */
+  const targetBannerGoal = useMemo(() => targetDateReached(nodes, today)[0] ?? null, [nodes, today]);
+  const targetSheetGoal = nodes.find((node) => node.id === targetSheetId) ?? null;
+  const targetWheelGoal = nodes.find((node) => node.id === targetWheelId) ?? null;
   const activeTip =
     dismissedTips == null
       ? undefined
@@ -2645,6 +2683,12 @@ export default function TodayScreen() {
 
       </View>
 
+      {targetBannerGoal ? (
+        <TargetDateBanner
+          goal={targetBannerGoal}
+          onReview={() => setTargetSheetId(targetBannerGoal.id)}
+        />
+      ) : null}
       {connectPrompts.map((goal) => (
         <ConnectGroupGoalCard
           key={goal.id}
@@ -2696,6 +2740,31 @@ export default function TodayScreen() {
                 </>
               ) : null}
               {group.rows.map((entry, rowIndex) => {
+                if (entry.kind === 'achieved') {
+                  const goal = entry.goal;
+                  return (
+                    <Pressable
+                      key={`achieved-${goal.id}`}
+                      onPress={() => navigation.navigate('Goal', { goalId: goal.id })}
+                      style={({ pressed }) => [styles.achievedHeader, pressed && styles.pressed]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${goal.title || 'Untitled'}, Achieved`}
+                    >
+                      {goal.category && AREA_ICONS[goal.category] ? (
+                        <MaterialCommunityIcons
+                          name={AREA_ICONS[goal.category]}
+                          size={15}
+                          color={colors.muted}
+                        />
+                      ) : null}
+                      <Text style={styles.cardHeaderTitle} numberOfLines={1}>
+                        {goal.title || 'Untitled'}
+                      </Text>
+                      <PastGoalBadge goal={goal} />
+                      <Ionicons name="chevron-forward" size={15} color={colors.muted} />
+                    </Pressable>
+                  );
+                }
                 if (entry.kind === 'next') {
                   const goal = entry.goal;
                   const adding = nextTitleGoalId === goal.id;
@@ -3019,7 +3088,7 @@ export default function TodayScreen() {
       <BottomSheet
         visible={achievePromptId != null}
         title="Mark as achieved?"
-        subtitle={`${nodes.find((node) => node.id === achievePromptId)?.title || 'Untitled'}. This moves it to Past goals.`}
+        subtitle={`${nodes.find((node) => node.id === achievePromptId)?.title || 'Untitled'}. It stays on Home through the end of the week, then moves to Past goals.`}
         onClose={() => setAchievePromptId(null)}
       >
         <SheetPrimaryButton
@@ -3034,6 +3103,43 @@ export default function TodayScreen() {
         />
         <SheetQuietButton label="Not yet" onPress={() => setAchievePromptId(null)} />
       </BottomSheet>
+      <TargetDateSheet
+        goal={targetSheetGoal}
+        onClose={() => setTargetSheetId(null)}
+        onAchieved={() => {
+          const goalId = targetSheetId;
+          setTargetSheetId(null);
+          if (goalId) {
+            navigation.navigate('GoalAchieved', { goalId });
+          }
+        }}
+        onNotYet={() => {
+          const goalId = targetSheetId;
+          setTargetSheetId(null);
+          // Let the sheet finish closing before the wheel's own modal opens (iOS shows one at a time).
+          setTimeout(() => setTargetWheelId(goalId), 350);
+        }}
+      />
+      {targetWheelGoal ? (
+        <DatePickerModal
+          title="New target date"
+          value={parseLocalDate(addDays(today, 7))}
+          minimumDate={parseLocalDate(addDays(today, 1))}
+          onCancel={() => setTargetWheelId(null)}
+          onConfirm={(date) => {
+            const goalId = targetWheelGoal.id;
+            setTargetWheelId(null);
+            void updateGoal(goalId, { targetEndDate: toLocalDateString(date) })
+              .then(() => loadTodayData(visibleWeekStartRef.current))
+              .catch((error) => {
+                Alert.alert(
+                  'Could not save the new date',
+                  error instanceof Error ? error.message : 'Please try again.',
+                );
+              });
+          }}
+        />
+      ) : null}
       {donePromptGoal ? (
         <DatePickerModal
           title="Actual end"
@@ -3295,6 +3401,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.sm,
     minHeight: 48,
+    paddingLeft: space.lg,
+    paddingRight: space.lg,
+  },
+  /** The Achieved card's only row (board 1 header row plus the badge). */
+  achievedHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    minHeight: 56,
     paddingLeft: space.lg,
     paddingRight: space.lg,
   },

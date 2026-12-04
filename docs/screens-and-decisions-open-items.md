@@ -15,3 +15,7 @@ This is the "Open items" section of the screens doc, copied in full. Several wer
 - App name (stays TrackIt for now); the name of the People screen; lawyer-review items (teens, coach booking, AI data terms, crisis response).
 - Domain for universal links (about $12 a year), needed so the invite link opens existing users straight to Accept.
 - Drawn screens still to check by tapping through.
+
+## Later
+
+- Target-date banner (54): show it once per target date, then a line on that goal's Summary tab if it was ignored. For now (slice 9c, Dec 4) the banner stays on Home until the target date is answered (Yes, I achieved it) or changed (Not yet and a new date).

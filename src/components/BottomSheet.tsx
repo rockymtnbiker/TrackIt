@@ -15,6 +15,7 @@ export function BottomSheet({
   onClose,
   children,
   scroll = false,
+  scrimOpacity = 0.4,
 }: {
   visible: boolean;
   title: string;
@@ -24,6 +25,8 @@ export function BottomSheet({
   children: ReactNode;
   /** For a tall sheet (the Close reasons) on a short phone. */
   scroll?: boolean;
+  /** Sheet 55 uses a 45% scrim. */
+  scrimOpacity?: number;
 }) {
   const insets = useSafeAreaInsets();
   const body = (
@@ -38,7 +41,7 @@ export function BottomSheet({
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
       <View style={styles.root}>
-        <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" />
+        <Pressable style={[styles.scrim, { opacity: scrimOpacity }]} onPress={onClose} accessibilityLabel="Close" />
         <View style={[styles.sheet, { paddingBottom: insets.bottom + space.lg }]}>
           <View style={styles.grabBar} />
           {scroll ? (
@@ -54,15 +57,17 @@ export function BottomSheet({
   );
 }
 
-/** Filled blue pill, 52 tall (the sheet's main button). */
+/** Filled blue pill, 52 tall (the sheet's main button); 56 tall with `large` (sheet 55). */
 export function SheetPrimaryButton({
   label,
   onPress,
   disabled = false,
+  large = false,
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  large?: boolean;
 }) {
   return (
     <Pressable
@@ -72,11 +77,12 @@ export function SheetPrimaryButton({
       accessibilityState={{ disabled }}
       style={({ pressed }) => [
         styles.primary,
+        large && styles.large,
         disabled && styles.primaryDisabled,
         pressed && styles.pressed,
       ]}
     >
-      <Text style={styles.primaryText}>{label}</Text>
+      <Text style={[styles.primaryText, large && styles.largeText]}>{label}</Text>
     </Pressable>
   );
 }
@@ -90,6 +96,19 @@ export function SheetQuietButton({ label, onPress }: { label: string; onPress: (
       style={({ pressed }) => [styles.quiet, pressed && styles.pressed]}
     >
       <Text style={styles.quietText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** Gray pill, 56 tall, dark 16/600 text: the second choice on sheet 55 ("Not yet"). */
+export function SheetSecondaryButton({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
+    >
+      <Text style={styles.secondaryText}>{label}</Text>
     </Pressable>
   );
 }
@@ -146,7 +165,6 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     backgroundColor: colors.text,
-    opacity: 0.4,
   },
   sheet: {
     maxHeight: '92%',
@@ -182,6 +200,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: space.sm,
+  },
+  large: {
+    height: 56,
+    borderRadius: 28,
+  },
+  largeText: {
+    fontSize: 16,
+  },
+  secondary: {
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: space.sm,
+  },
+  secondaryText: {
+    fontSize: 16,
+    fontWeight: fonts.semibold,
+    color: colors.text,
   },
   primaryDisabled: {
     opacity: 0.4,

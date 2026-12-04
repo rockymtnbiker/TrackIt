@@ -14,8 +14,9 @@ begin;
 --    - age_range: once a birthdate exists, age_range cannot be changed either. The app derives it
 --      from the birthdate at sign-up, and the chat safety checks read it, so a teen must not be
 --      able to switch it to an adult range on the Profile screen.
---    - screen_name_changed_at: stamped by the server whenever screen_name changes (first choice
---      included), and never taken from the client. The 30-day rule will read this.
+--    - screen_name_changed_at: stamped by the server only when an existing screen_name changes,
+--      and never taken from the client. The first choice (old screen_name null) does not start
+--      the 30-day clock. The 30-day rule will read this.
 -- -----------------------------------------------------------------------------
 create or replace function public.protect_profile_identity()
 returns trigger
@@ -31,7 +32,7 @@ begin
     new.age_range := old.age_range;
   end if;
 
-  if new.screen_name is distinct from old.screen_name then
+  if old.screen_name is not null and new.screen_name is distinct from old.screen_name then
     new.screen_name_changed_at := now();
   else
     new.screen_name_changed_at := old.screen_name_changed_at;

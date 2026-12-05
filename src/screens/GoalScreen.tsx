@@ -70,7 +70,13 @@ import {
   updateGoal,
   type UpsertedEntry,
 } from '../lib/goalTreeApi';
-import { canSetNotStarted, STEP_STATUS_LABEL, stepStatusOf, type StepStatus } from '../lib/stepStatus';
+import {
+  canSetNotStarted,
+  newStepStatus,
+  STEP_STATUS_LABEL,
+  stepStatusOf,
+  type StepStatus,
+} from '../lib/stepStatus';
 import { StepStatusSheet } from './goal/StatusSheets';
 import { colors, fonts, radius, space, tap, text } from '../theme';
 import {
@@ -780,7 +786,15 @@ export default function GoalScreen({ navigation, route, section }: Props) {
       return;
     }
     setAdding(true);
-    void createGoal({ title: trimmed, parentId: node.id })
+    // Same start rule as the Steps tab: Active unless the step already has an Active one-time
+    // sub-step.
+    const status = newStepStatus(node.id, nodes, false);
+    void createGoal({
+      title: trimmed,
+      parentId: node.id,
+      status,
+      actualStartDate: status === 'active' ? today : undefined,
+    })
       .then((created) => {
         setNewTitle('');
         setNodes((current) => [...current, created]);

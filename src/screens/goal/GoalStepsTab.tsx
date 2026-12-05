@@ -27,6 +27,7 @@ import { colors, fonts, radius, space, tap } from '../../theme';
 import { PendingStatusCircle } from '../../components/PendingStatusCircle';
 import {
   canSetNotStarted,
+  newStepStatus,
   STEP_STATUS_LABEL,
   stepStatusOf,
   type StepStatus,
@@ -282,7 +283,24 @@ export function GoalStepsTab({
       setAddParent(null);
       return;
     }
-    void onRun(() => createGoal({ title, parentId }), 'Could not add the step').then((saved) => {
+    // Active when the goal (or parent step) has no open Active one-time step, else Not started.
+    const live = nodes.map((node): Goal => {
+      const status = statusOf(node);
+      return status === 'skipped'
+        ? { ...node, skippedOn: node.skippedOn ?? today }
+        : { ...node, status, skippedOn: null };
+    });
+    const status = newStepStatus(parentId, live, false);
+    void onRun(
+      () =>
+        createGoal({
+          title,
+          parentId,
+          status,
+          actualStartDate: status === 'active' ? today : undefined,
+        }),
+      'Could not add the step',
+    ).then((saved) => {
       if (saved) {
         // Stay open for the next one, as version 1 does.
         setDraft('');

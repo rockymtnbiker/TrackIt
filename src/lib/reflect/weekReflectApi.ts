@@ -1,5 +1,5 @@
 import { getAllGoals, getEntries } from '../goalTreeApi';
-import { todayLocal } from '../localDate';
+import { todayLocal, toLocalDateString } from '../localDate';
 import { listReflectionHistory } from '../reviewApi';
 import { getActiveSettings } from '../settingsApi';
 import { getWeekReflection, type WeekReflection } from './weekReflect';
@@ -18,6 +18,12 @@ export async function loadWeekReflection(
     reflections: reviews.map((review) => ({
       weekStart: review.weekStart,
       goalIds: review.goalCheckins.map((checkin) => checkin.goal_id),
+      savedOn: review.completedAt ? toLocalDateString(new Date(review.completedAt)) : null,
+      changes: Object.fromEntries(
+        review.goalCheckins
+          .filter((checkin) => checkin.changes != null)
+          .map((checkin) => [checkin.goal_id, checkin.changes ?? []]),
+      ),
     })),
     weekStart,
     today: todayLocal(),

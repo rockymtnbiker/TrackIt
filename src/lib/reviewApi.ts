@@ -1,6 +1,7 @@
 import { normalizeDateOnly } from './localDate';
 import { getActiveSettings, type WeekStart } from './settingsApi';
 import { awardBadges } from './badgeCelebration';
+import { asSavedChanges, type SavedChange } from './reflect/wrapChanges';
 import { supabase } from './supabase';
 import { lastFullWeek, startOfWeek } from './week';
 
@@ -19,6 +20,8 @@ export type GoalCheckin = {
   week_pct?: number | null;
   /** The target amount changed while this goal was open in the reflection. */
   target_changed?: boolean;
+  /** What was decided in the reflection (slice 11d). Missing on older reflections. */
+  changes?: SavedChange[];
   /** What's next choice. Null when that step did not run. */
   r3c?: string | null;
   /** Older rows. New reflections do not write these. */
@@ -93,6 +96,7 @@ function asCheckins(value: unknown): GoalCheckin[] {
       answer?: unknown;
       week_pct?: unknown;
       target_changed?: unknown;
+      changes?: unknown;
       r3b?: unknown;
       r3c?: unknown;
       r3d?: unknown;
@@ -111,6 +115,10 @@ function asCheckins(value: unknown): GoalCheckin[] {
     }
     if (typeof row.target_changed === 'boolean') {
       checkin.target_changed = row.target_changed;
+    }
+    const changes = asSavedChanges(row.changes);
+    if (changes) {
+      checkin.changes = changes;
     }
     if (typeof row.r3b === 'string' || row.r3b === null) {
       checkin.r3b = row.r3b;

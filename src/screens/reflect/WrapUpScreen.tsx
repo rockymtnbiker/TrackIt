@@ -10,7 +10,13 @@ import { checkBadges } from '../../lib/badges';
 import { todayLocal } from '../../lib/localDate';
 import { clearReflectSession } from '../../lib/reflect/reflectSession';
 import { changedTargetGoals, flushTargets, targetChangesFor } from '../../lib/reflect/targetSession';
-import { wrapChangesFor, wrapUpRows, type WrapRow } from '../../lib/reflect/wrapChanges';
+import {
+  newGoalsOf,
+  savedChangesFor,
+  wrapChangesFor,
+  wrapUpRows,
+  type WrapRow,
+} from '../../lib/reflect/wrapChanges';
 import { cancelThisWeeksReflectionReminder } from '../../lib/reminders';
 import { saveReflection } from '../../lib/reviewApi';
 import { startOfWeek } from '../../lib/week';
@@ -62,14 +68,30 @@ export default function WrapUpScreen({ navigation, route }: Props) {
       // target is marked target_changed.
       await flushTargets(weekStart);
       const changed = changedTargetGoals(weekStart);
+      // Each goal also keeps what was decided (the lines above), for the past week's screens.
+      const decided = wrapChangesFor(weekStart);
+      const targets = targetChangesFor(weekStart);
+      const newGoals = newGoalsOf(
+        goals.map((goal) => goal.id),
+        decided,
+      );
       await saveReflection({
         weekStart,
         donePct,
-        goalCheckins: goals.map((goal) => ({
-          goal_id: goal.id,
-          week_pct: goal.weekPct,
-          target_changed: changed.has(goal.id),
-        })),
+        goalCheckins: [
+          ...goals.map((goal) => ({
+            goal_id: goal.id,
+            week_pct: goal.weekPct,
+            target_changed: changed.has(goal.id),
+            changes: savedChangesFor(goal.id, decided, targets),
+          })),
+          ...newGoals.map((goal) => ({
+            goal_id: goal.id,
+            week_pct: null,
+            target_changed: false,
+            changes: savedChangesFor(goal.id, decided, targets),
+          })),
+        ],
         partnerCheckin: null,
         coachCheckin: null,
         maya: false,

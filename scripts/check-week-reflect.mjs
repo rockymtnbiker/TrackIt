@@ -28,6 +28,7 @@ execFileSync(
     'src/lib/reflect/targetPlan.ts',
     'src/lib/reflect/targetSession.ts',
     'src/lib/reflect/wrapChanges.ts',
+    'src/lib/reflect/pastReflect.ts',
     'src/lib/stepStatus.ts',
     'src/lib/weeklyReview.ts',
     'src/lib/goalTree.ts',
@@ -703,6 +704,69 @@ checks.push(
   ['wrap: new goal gets its own last row', wrapRows[wrapRows.length - 1].title === 'Learn guitar' && linesOf('new-goal') === 'New goal'],
   ['wrap: other weeks are kept apart', !wrapRows.some((r) => r.lines.some((l) => l.text.includes('Other week')))],
   ['wrap: cleared on Finish or hub close', afterClear.every((r) => r.lines.length === 1 && r.lines[0].text === 'No change') && afterClear.length === hubGoals.length],
+);
+
+// Past weeks (slice 11d): the changes array saved at Finish, read back, and "What you decided".
+const past = require(join(out, 'lib/reflect/pastReflect.js'));
+const NOV15 = '2026-11-15';
+const SAVED = '2026-11-22';
+const findJob = goal('Find a job', { actualStartDate: '2026-11-01', createdDate: '2026-11-01' });
+const jobSteps = [
+  goal('Apply', { parentId: 'Find a job', ...timesPerWeek(5), actualStartDate: '2026-11-01' }),
+  goal('Network', { parentId: 'Find a job', ...timesPerWeek(3), actualStartDate: '2026-11-01' }),
+  goal('Send cover letter', { parentId: 'Find a job', actualStartDate: '2026-11-01' }),
+  goal('Call recruiter', { parentId: 'Find a job', status: 'achieved', actualStartDate: '2026-11-01', actualEndDate: '2026-11-18' }),
+];
+const jobNodes = [findJob, ...jobSteps];
+const jobEntries = [...logs('Apply', NOV15, [1, 3]), ...logs('Network', NOV15, [0, 2, 4])];
+// What Wrap up held at Finish, as Wrap up records it.
+wrap.clearWrapChanges();
+wrap.recordWrapChange(NOV15, { kind: 'started', goalId: 'Find a job', stepId: 'Portfolio', title: 'Portfolio' });
+wrap.recordWrapChange(NOV15, { kind: 'added', goalId: 'Find a job', stepId: 'Practice interview', title: 'Practice interview' });
+const finishTargets = [{ goalId: 'Find a job', stepId: 'Apply', title: 'Apply', value: 6, perDay: false, unit: null, effectiveFrom: SAVED }];
+const checkin = {
+  goal_id: 'Find a job',
+  week_pct: 50,
+  target_changed: true,
+  changes: wrap.savedChangesFor('Find a job', wrap.wrapChangesFor(NOV15), finishTargets),
+};
+const stored2 = JSON.parse(JSON.stringify([checkin, { maya: true }]));
+const readBack = wrap.asSavedChanges(stored2[0].changes);
+console.log('');
+console.log('Saved goal_checkins entry (as stored):');
+console.log('  ' + JSON.stringify(stored2[0]));
+const roundTrip = JSON.stringify(readBack) === JSON.stringify(checkin.changes);
+console.log(`  read back equal: ${roundTrip}; an older entry without changes reads as ${wrap.asSavedChanges(undefined)}`);
+const jobPast = getGoalReflection({ goal: findJob, goals: jobNodes, entries: jobEntries, weekStart: NOV15, today: DEC4, weekStartsOn, savedOn: SAVED, past: true });
+const decided = past.decidedRows({ goalId: findJob.id, goalTitle: findJob.title, planned: jobPast.planned, changes: readBack });
+console.log('');
+console.log('Past goal screen, Find a job, Nov 15 to 21 (saved Nov 22)');
+console.log(`  That week: "${jobPast.comment}"`);
+for (const item of jobPast.planned) {
+  const shown = item.kind === 'repeating' ? item.result : item.kind === 'oneTime' ? (item.state === 'done' ? 'Done' : 'Not done') : '';
+  console.log(`  THAT WEEK  ${item.title}: ${shown}`);
+}
+for (const row of decided) {
+  console.log(`  DECIDED    ${row.title}: ${row.lines.join(' / ')}`);
+}
+const decidedOf = (id) => decided.find((r) => r.id === id)?.lines.join(' / ') ?? null;
+const v1Rows = past.decidedRows({ goalId: findJob.id, goalTitle: findJob.title, planned: jobPast.planned, changes: null });
+console.log(`  a reflection saved before 11d: What you decided ${v1Rows === null ? 'left out' : 'SHOWN'}`);
+const spanish = goal('Learn Spanish', { progressPct: 35, actualStartDate: '2026-11-01' });
+const spanishPast = getGoalReflection({ goal: spanish, goals: [spanish], entries: [], weekStart: NOV15, today: DEC4, weekStartsOn, savedOn: SAVED, past: true });
+const spanishRows = past.decidedRows({ goalId: spanish.id, goalTitle: spanish.title, planned: spanishPast.planned, changes: [{ kind: 'estimate', pct: 35 }] });
+console.log(`  Learn Spanish: ${spanishRows.map((r) => `${r.title}: ${r.lines.join(' / ')}`).join(' | ')}`);
+console.log(`  footer: "${past.savedLine('Nov 22')}"`);
+checks.push(
+  ['past: changes array round trip', roundTrip && stored2[0].week_pct === 50 && stored2[0].target_changed === true],
+  ['past: older reflection has no changes, section left out', wrap.asSavedChanges(undefined) === null && v1Rows === null],
+  ['past: changed target shows the final value', decidedOf('Apply') === "Next week's target: 6"],
+  ['past: unchanged target says no change', decidedOf('Network') === "Next week's target: 3, no change"],
+  ['past: open one-time step not done is Carried over', decidedOf('Send cover letter') === past.CARRIED_OVER],
+  ['past: one-time step done that week is not carried over', decidedOf('Call recruiter') === null],
+  ['past: Started and Added', decidedOf('Portfolio') === 'Started' && decidedOf('Practice interview') === 'Added'],
+  ['past: estimate', spanishRows.length === 1 && spanishRows[0].lines[0] === 'Estimate: now 35%'],
+  ['past: comment points to nothing below', !/below/.test(jobPast.comment) && !/below/.test(spanishPast.comment)],
 );
 
 console.log('');

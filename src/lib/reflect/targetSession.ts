@@ -172,6 +172,8 @@ export function targetChangesFor(weekStart: string): TargetChangeLine[] {
       title: session.baseline.title,
       value: session.value,
       perDay: stepperFor(session.baseline, session.effectiveFrom, session.weekStartsOn).perDay,
+      unit: session.baseline.unit ?? null,
+      effectiveFrom: session.effectiveFrom,
     });
   }
   return lines;

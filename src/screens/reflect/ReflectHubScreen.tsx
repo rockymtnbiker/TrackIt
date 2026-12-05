@@ -13,6 +13,7 @@ import type { TodayStackParamList } from '../../navigation/GoalsStackNavigator';
 import { addDays } from '../../utils/date';
 import { colors, fonts, radius, space, tap } from '../../theme';
 import { ReflectComment } from './ReflectComment';
+import { savedLine } from '../../lib/reflect/pastReflect';
 
 type Props = NativeStackScreenProps<TodayStackParamList, 'ReflectHub'>;
 
@@ -100,14 +101,10 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
   const header = result ?? shown;
   const doneGoals = useReflectedGoals(result?.weekStart ?? null);
 
-  // Finish reflection opens Wrap up; the save happens on Wrap up's Finish. A reflected week
-  // shows Done and just goes back.
+  // Finish reflection opens Wrap up; the save happens on Wrap up's Finish. A reflected week is
+  // read-only and has no button.
   const finish = () => {
-    if (!result) {
-      return;
-    }
-    if (result.isReflected) {
-      leave();
+    if (!result || result.isReflected) {
       return;
     }
     navigation.navigate('WrapUp', {
@@ -132,9 +129,15 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
         <CircleButton icon="chevron-back" label="Back" onPress={leave} />
         <View style={styles.titleBlock}>
           <Text style={styles.title} numberOfLines={2} accessibilityRole="header">
-            {header?.title ?? ' '}
+            {(header?.isReflected ? header.rangeLabel : header?.title) ?? ' '}
           </Text>
-          <Text style={styles.range}>{header?.rangeLabel ?? ' '}</Text>
+          <Text style={styles.range}>
+            {header?.isReflected
+              ? header.savedOnLabel
+                ? `Reflected ${header.savedOnLabel}`
+                : 'Reflected'
+              : (header?.rangeLabel ?? ' ')}
+          </Text>
         </View>
         <View style={styles.arrows}>
           <CircleButton
@@ -169,7 +172,10 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
         </View>
       ) : (
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: buttonSpace }]}>
-          <ReflectComment label={result.cardLabel} text={result.systemLine} />
+          <ReflectComment
+            label={result.isReflected ? 'That week' : result.cardLabel}
+            text={result.systemLine}
+          />
           <Numbers result={result} />
           <Text style={styles.section}>YOUR GOALS</Text>
           {result.goals.length === 0 ? (
@@ -182,9 +188,14 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
                   goal={goal}
                   checked={result.isReflected || goal.reflectedThisWeek || doneGoals.has(goal.id)}
                   onPress={() =>
-                    // A reflected week opens the normal goal screen until past weeks (11d).
+                    // A reflected week opens the goal's past week (read-only Summary).
                     result.isReflected
-                      ? navigation.push('Goal', { goalId: goal.id })
+                      ? navigation.push('Goal', {
+                          goalId: goal.id,
+                          pastWeek: result.weekStart,
+                          pastSavedOn: result.savedOn,
+                          pastChanges: result.savedChanges[goal.id] ?? null,
+                        })
                       : navigation.push('Goal', { goalId: goal.id, reflectWeek: result.weekStart })
                   }
                 />
@@ -194,7 +205,14 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
         </ScrollView>
       )}
 
-      {result ? (
+      {result?.isReflected ? (
+        <View
+          style={[styles.savedFooter, { paddingBottom: insets.bottom + space.lg }]}
+          pointerEvents="none"
+        >
+          <Text style={styles.savedText}>{savedLine(result.savedOnLabel)}</Text>
+        </View>
+      ) : result ? (
         <View style={styles.footer} pointerEvents="box-none">
           <Svg width="100%" height={FADE_HEIGHT} pointerEvents="none">
             <Defs>
@@ -211,9 +229,7 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
             accessibilityRole="button"
             style={({ pressed }) => [styles.finish, pressed && styles.pressed]}
           >
-            <Text style={styles.finishText}>
-              {result.isReflected ? 'Done' : 'Finish reflection'}
-            </Text>
+            <Text style={styles.finishText}>Finish reflection</Text>
           </Pressable>
           </View>
         </View>
@@ -535,6 +551,21 @@ const styles = StyleSheet.create({
   pillText: {
     fontSize: 12,
     fontWeight: fonts.semibold,
+  },
+  savedFooter: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingTop: space.md,
+    paddingHorizontal: space.lg,
+    alignItems: 'center',
+    backgroundColor: colors.bg,
+  },
+  savedText: {
+    fontSize: 13,
+    color: colors.muted,
+    textAlign: 'center',
   },
   footer: {
     position: 'absolute',

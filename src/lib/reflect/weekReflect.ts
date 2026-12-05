@@ -17,6 +17,7 @@ import type { WeekStart } from '../settingsApi';
 import { endOfWeek, startOfWeek } from '../week';
 import { getWeekStreak, type WeeklyReview } from '../weeklyReview';
 import { weekSteps } from './weekSteps';
+import type { SavedChange } from './wrapChanges';
 
 /**
  * Reflect hub numbers for one week (slice 11a, Maya off). Pure: the caller loads goals, entries and
@@ -56,6 +57,12 @@ export type WeekReflection = {
   goals: ReflectGoal[];
   systemLine: string;
   isReflected: boolean;
+  /** A reflected week: the day it was saved ("Nov 16"), else null. */
+  savedOnLabel: string | null;
+  /** The local day it was saved, YYYY-MM-DD. */
+  savedOn: string | null;
+  /** A reflected week's saved decisions by goal; empty for older reflections. */
+  savedChanges: Record<string, SavedChange[]>;
   isCurrentWeek: boolean;
   canGoLater: boolean;
   /** False once the week before would end before his first goal was created. */
@@ -66,6 +73,10 @@ export type WeekReflection = {
 export type SavedReflection = {
   weekStart: string;
   goalIds: string[];
+  /** The local day it was saved (completed_at). */
+  savedOn?: string | null;
+  /** Each goal's saved decisions (slice 11d); goals from older reflections are missing. */
+  changes?: Record<string, SavedChange[]>;
 };
 
 export type WeekReflectionInput = {
@@ -93,6 +104,12 @@ export type SystemLineInput = {
 };
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "Nov 16". */
+export function shortDayLabel(day: string): string {
+  const date = parseLocalDate(day);
+  return `${MONTHS[date.getMonth()]} ${date.getDate()}`;
+}
 
 /** "Nov 16 to 22"; the month repeats only when the week crosses into another month. */
 export function weekRangeLabel(weekStart: string, weekStartsOn: WeekStart): string {
@@ -578,6 +595,9 @@ export function getWeekReflection(
       behindTitles: byPill(['behind']),
     }),
     isReflected: saved != null,
+    savedOn: saved?.savedOn ?? null,
+    savedOnLabel: saved?.savedOn ? shortDayLabel(saved.savedOn) : null,
+    savedChanges: saved?.changes ?? {},
     isCurrentWeek,
     // Last week's later arrow opens the current week only once last week is reflected.
     canGoLater: weekStart < last || (weekStart === last && lastReflected),

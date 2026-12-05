@@ -20,7 +20,29 @@ export type TargetChangeLine = {
   /** The stepper's final value: per day for a daily amount, else per week. */
   value: number;
   perDay: boolean;
+  unit: string | null;
+  /** The first day the new target applies. */
+  effectiveFrom: string;
 };
+
+/**
+ * One decision saved with the reflection: goal_checkins[].changes (slice 11d). The same changes
+ * Wrap up lists, so a past week can show "What you decided". Older reflections have none.
+ */
+export type SavedChange =
+  | {
+      kind: 'target';
+      step_id: string;
+      title: string;
+      value: number;
+      per: 'day' | 'week';
+      unit: string | null;
+      effective_from: string;
+    }
+  | { kind: 'started'; step_id: string; title: string }
+  | { kind: 'added'; step_id: string; title: string }
+  | { kind: 'estimate'; pct: number }
+  | { kind: 'new_goal'; title: string };
 
 export type WrapLine = { text: string; muted: boolean };
 export type WrapRow = { id: string; title: string; lines: WrapLine[] };
@@ -101,4 +123,81 @@ export function wrapUpRows(
     }
   }
   return rows;
+}
+
+/** A goal's changes as saved in its goal_checkins entry at Wrap up's Finish. */
+export function savedChangesFor(
+  goalId: string,
+  changes: WrapChange[],
+  targets: TargetChangeLine[],
+): SavedChange[] {
+  const saved: SavedChange[] = [];
+  for (const target of targets) {
+    if (target.goalId === goalId) {
+      saved.push({
+        kind: 'target',
+        step_id: target.stepId,
+        title: target.title,
+        value: target.value,
+        per: target.perDay ? 'day' : 'week',
+        unit: target.unit,
+        effective_from: target.effectiveFrom,
+      });
+    }
+  }
+  for (const change of changes) {
+    if (change.goalId !== goalId) {
+      continue;
+    }
+    if (change.kind === 'started' || change.kind === 'added') {
+      saved.push({ kind: change.kind, step_id: change.stepId, title: change.title });
+    } else if (change.kind === 'estimate') {
+      saved.push({ kind: 'estimate', pct: Math.round(change.pct) });
+    } else {
+      saved.push({ kind: 'new_goal', title: change.title });
+    }
+  }
+  return saved;
+}
+
+/** Goals created from Wrap up that are not among the hub's goals (each gets its own entry). */
+export function newGoalsOf(goalIds: string[], changes: WrapChange[]): { id: string; title: string }[] {
+  return changes
+    .filter((change) => change.kind === 'newGoal' && !goalIds.includes(change.goalId))
+    .map((change) => ({ id: change.goalId, title: (change as { title: string }).title }));
+}
+
+const str = (value: unknown): value is string => typeof value === 'string';
+const num = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+
+/** Reads a saved changes array; null when there is none (a reflection from before slice 11d). */
+export function asSavedChanges(value: unknown): SavedChange[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const saved: SavedChange[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object') {
+      continue;
+    }
+    const row = item as Record<string, unknown>;
+    if (row.kind === 'target' && str(row.step_id) && num(row.value)) {
+      saved.push({
+        kind: 'target',
+        step_id: row.step_id,
+        title: str(row.title) ? row.title : '',
+        value: row.value,
+        per: row.per === 'day' ? 'day' : 'week',
+        unit: str(row.unit) ? row.unit : null,
+        effective_from: str(row.effective_from) ? row.effective_from : '',
+      });
+    } else if ((row.kind === 'started' || row.kind === 'added') && str(row.step_id)) {
+      saved.push({ kind: row.kind, step_id: row.step_id, title: str(row.title) ? row.title : '' });
+    } else if (row.kind === 'estimate' && num(row.pct)) {
+      saved.push({ kind: 'estimate', pct: row.pct });
+    } else if (row.kind === 'new_goal') {
+      saved.push({ kind: 'new_goal', title: str(row.title) ? row.title : '' });
+    }
+  }
+  return saved;
 }

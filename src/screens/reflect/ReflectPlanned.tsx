@@ -16,14 +16,18 @@ import { colors, fonts, radius, space, tap } from '../../theme';
  * "Planned this week" in reflect mode (board ReflectGoalOff): a card per weekly step with its
  * result, bar and next week's target; a row per one-time step; the estimate and amount cards.
  * Next week's target has a stepper (slice 11b-2); changes save through targetSession.
+ * readOnly is a reflected week (board ReflectPastGoal): "THAT WEEK", results only, no stepper,
+ * no chevrons, and one-time steps read Done or Not done.
  */
 export function ReflectPlanned({
   items,
   weekStart,
   onOpenStep,
   onUpdateEstimate,
+  readOnly = false,
 }: {
   items: PlannedItem[];
+  readOnly?: boolean;
   /** The reflected week: the key for this session's target changes. */
   weekStart: string;
   onOpenStep: (id: string) => void;
@@ -31,7 +35,7 @@ export function ReflectPlanned({
 }) {
   return (
     <View style={styles.list}>
-      <Text style={styles.label}>PLANNED THIS WEEK</Text>
+      <Text style={styles.label}>{readOnly ? 'THAT WEEK' : 'PLANNED THIS WEEK'}</Text>
       {items.length === 0 ? (
         <Text style={styles.empty}>Nothing was planned for this week.</Text>
       ) : null}
@@ -43,13 +47,25 @@ export function ReflectPlanned({
                 key={item.id}
                 item={item}
                 weekStart={weekStart}
-                onOpen={() => onOpenStep(item.id)}
+                onOpen={readOnly ? undefined : () => onOpenStep(item.id)}
               />
             );
           case 'oneTime':
-            return <OneTimeRow key={item.id} item={item} onOpen={() => onOpenStep(item.id)} />;
+            return (
+              <OneTimeRow
+                key={item.id}
+                item={item}
+                onOpen={readOnly ? undefined : () => onOpenStep(item.id)}
+              />
+            );
           case 'estimate':
-            return <EstimateCard key={item.id} item={item} onUpdate={onUpdateEstimate} />;
+            return (
+              <EstimateCard
+                key={item.id}
+                item={item}
+                onUpdate={readOnly ? undefined : onUpdateEstimate}
+              />
+            );
           case 'amount':
             return <AmountCard key={item.id} item={item} />;
         }
@@ -74,7 +90,8 @@ function RepeatingCard({
 }: {
   item: PlannedRepeating;
   weekStart: string;
-  onOpen: () => void;
+  /** Missing on a reflected week: results only, no stepper. */
+  onOpen?: () => void;
 }) {
   const { stepper } = item;
   const value = useTargetValue(weekStart, item.id) ?? stepper.value;
@@ -85,7 +102,8 @@ function RepeatingCard({
     <View style={styles.card}>
       <Pressable
         onPress={onOpen}
-        accessibilityRole="button"
+        disabled={!onOpen}
+        accessibilityRole={onOpen ? 'button' : undefined}
         accessibilityLabel={`${item.title}, ${item.result}`}
         style={({ pressed }) => [styles.cardTop, pressed && styles.pressed]}
       >
@@ -95,33 +113,37 @@ function RepeatingCard({
         <Text style={[styles.result, { color: item.met ? colors.greenText : colors.amberText }]}>
           {item.result}
         </Text>
-        <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+        {onOpen ? <Ionicons name="chevron-forward" size={18} color={colors.muted} /> : null}
       </Pressable>
       <Bar fraction={item.fraction} color={item.met ? colors.green : colors.amberFill} />
-      <View style={styles.targetRow}>
-        <Text style={styles.targetLabel}>{label}</Text>
-        {stepper.editable ? (
-          <View style={styles.stepper}>
-            <StepButton
-              icon="remove"
-              label="Lower next week's target"
-              disabled={atMin}
-              onPress={() => setTargetValue(weekStart, item.id, stepDown(value, stepper.min))}
-            />
-            <Text style={[styles.targetValue, styles.stepValue]} accessibilityLiveRegion="polite">
-              {qty(value)}
-            </Text>
-            <StepButton
-              icon="add"
-              label="Raise next week's target"
-              disabled={atMax}
-              onPress={() => setTargetValue(weekStart, item.id, stepUp(value, stepper.max))}
-            />
-          </View>
-        ) : (
-          <Text style={styles.targetValue}>Every day</Text>
-        )}
-      </View>
+      {onOpen ? (
+        <View style={styles.targetRow}>
+          <Text style={styles.targetLabel}>{label}</Text>
+          {stepper.editable ? (
+            <View style={styles.stepper}>
+              <StepButton
+                icon="remove"
+                label="Lower next week's target"
+                disabled={atMin}
+                onPress={() => setTargetValue(weekStart, item.id, stepDown(value, stepper.min))}
+              />
+              <Text style={[styles.targetValue, styles.stepValue]} accessibilityLiveRegion="polite">
+                {qty(value)}
+              </Text>
+              <StepButton
+                icon="add"
+                label="Raise next week's target"
+                disabled={atMax}
+                onPress={() => setTargetValue(weekStart, item.id, stepUp(value, stepper.max))}
+              />
+            </View>
+          ) : (
+            <Text style={styles.targetValue}>Every day</Text>
+          )}
+        </View>
+      ) : (
+        <View style={styles.readOnlyEnd} />
+      )}
     </View>
   );
 }
@@ -161,13 +183,16 @@ const ONE_TIME_STATE: Record<PlannedOneTime['state'], string> = {
   in_progress: 'In progress',
 };
 
-function OneTimeRow({ item, onOpen }: { item: PlannedOneTime; onOpen: () => void }) {
+function OneTimeRow({ item, onOpen }: { item: PlannedOneTime; onOpen?: () => void }) {
   const done = item.state === 'done';
+  // A reflected week reads Done or Not done.
+  const stateText = onOpen ? ONE_TIME_STATE[item.state] : done ? 'Done' : 'Not done';
   return (
     <Pressable
       onPress={onOpen}
-      accessibilityRole="button"
-      accessibilityLabel={`${item.title}, ${ONE_TIME_STATE[item.state]}`}
+      disabled={!onOpen}
+      accessibilityRole={onOpen ? 'button' : undefined}
+      accessibilityLabel={`${item.title}, ${stateText}`}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
       <View style={[styles.check, done && styles.checkOn]}>
@@ -176,13 +201,13 @@ function OneTimeRow({ item, onOpen }: { item: PlannedOneTime; onOpen: () => void
       <Text style={styles.title} numberOfLines={1}>
         {item.title || 'Untitled'}
       </Text>
-      <Text style={done ? styles.stateDone : styles.stateMuted}>{ONE_TIME_STATE[item.state]}</Text>
-      <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+      <Text style={done ? styles.stateDone : styles.stateMuted}>{stateText}</Text>
+      {onOpen ? <Ionicons name="chevron-forward" size={18} color={colors.muted} /> : null}
     </Pressable>
   );
 }
 
-function EstimateCard({ item, onUpdate }: { item: PlannedEstimate; onUpdate: () => void }) {
+function EstimateCard({ item, onUpdate }: { item: PlannedEstimate; onUpdate?: () => void }) {
   return (
     <View style={styles.card}>
       <View style={styles.cardTop}>
@@ -192,13 +217,17 @@ function EstimateCard({ item, onUpdate }: { item: PlannedEstimate; onUpdate: () 
         <Text style={[styles.result, { color: colors.text }]}>{item.pct}%</Text>
       </View>
       <Bar fraction={item.pct / 100} color={colors.green} />
-      <Pressable
-        onPress={onUpdate}
-        accessibilityRole="button"
-        style={({ pressed }) => [styles.linkRow, pressed && styles.pressed]}
-      >
-        <Text style={styles.link}>Update estimate</Text>
-      </Pressable>
+      {onUpdate ? (
+        <Pressable
+          onPress={onUpdate}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.linkRow, pressed && styles.pressed]}
+        >
+          <Text style={styles.link}>Update estimate</Text>
+        </Pressable>
+      ) : (
+        <View style={styles.readOnlyEnd} />
+      )}
     </View>
   );
 }
@@ -338,6 +367,10 @@ const styles = StyleSheet.create({
   stateMuted: {
     fontSize: 15,
     color: colors.muted,
+  },
+  /** Bottom padding of a results-only card (no stepper or link below the bar). */
+  readOnlyEnd: {
+    height: space.sm,
   },
   linkRow: {
     minHeight: tap,

@@ -191,6 +191,10 @@ export function getGoalReflection(
     weekStart: string;
     today: string;
     weekStartsOn: WeekStart;
+    /** A reflected week: the day it was saved, so "next week" is the week after as it was then. */
+    savedOn?: string | null;
+    /** A reflected week is read-only: the comment points to nothing below. */
+    past?: boolean;
   },
   comment: (line: GoalCommentInput) => string = buildGoalComment,
 ): GoalReflection {
@@ -201,7 +205,8 @@ export function getGoalReflection(
   const isCurrentWeek = weekStart === current;
   const asOf = isCurrentWeek ? today : weekEnd;
   // A new target starts the week after the reflected week, and never before this week.
-  const nextWeek = addDays(weekStart, 7) > current ? addDays(weekStart, 7) : current;
+  const asOfSave = input.savedOn ? startOfWeek(input.savedOn, weekStartsOn) : current;
+  const nextWeek = addDays(weekStart, 7) > asOfSave ? addDays(weekStart, 7) : asOfSave;
 
   // Steps in play that week, from the same counter as the hub and the Steps tab caption.
   const week = {
@@ -323,7 +328,7 @@ export function getGoalReflection(
       lead,
       // The lead already counts them when it is a steps total.
       doneTitles: lead.kind === 'steps' && lead.done === lead.total ? [] : doneTitles,
-      pointer: repeating.length > 0 ? 'target' : estimate ? 'estimate' : null,
+      pointer: input.past ? null : repeating.length > 0 ? 'target' : estimate ? 'estimate' : null,
     }),
     planned,
     plannedIds: week.items.map((item) => item.goalId).filter((id) => id !== goal.id),

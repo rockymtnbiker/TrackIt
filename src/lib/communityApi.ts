@@ -309,13 +309,6 @@ export async function removePartner(id: string): Promise<void> {
   }
 }
 
-export async function blockPartner(id: string): Promise<void> {
-  const { error } = await supabase.rpc('block_partner', { p_id: id });
-  if (error) {
-    throw error;
-  }
-}
-
 export async function getMyConnections(): Promise<Connection[]> {
   const { data, error } = await supabase.rpc('my_connections');
   if (error) {

@@ -1,6 +1,5 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import BlockedMembersScreen from '../screens/BlockedMembersScreen';
-import BlockedScreen from '../screens/BlockedScreen';
 import ChatScreen from '../screens/ChatScreen';
 import CommunityGuidelinesScreen from '../screens/CommunityGuidelinesScreen';
 import PeopleScreen from '../screens/PeopleScreen';
@@ -32,7 +31,6 @@ export type CommunityStackParamList = {
   Maya: undefined;
   Partner: { connectionId: string; name: string; partnerId: string | null };
   Chat: ChatParams;
-  Blocked: undefined;
   Goal: GoalRouteParams;
   GoalAchieved: FinishParams['GoalAchieved'];
   GoalClosed: FinishParams['GoalClosed'];
@@ -144,11 +142,6 @@ export default function CommunityStackNavigator() {
         name="Partner"
         component={PartnerScreen}
         options={{ headerShown: false }}
-      />
-      <Stack.Screen
-        name="Blocked"
-        component={BlockedScreen}
-        options={{ title: 'Blocked', headerTitleAlign: 'center' }}
       />
       <Stack.Screen
         name="Goal"

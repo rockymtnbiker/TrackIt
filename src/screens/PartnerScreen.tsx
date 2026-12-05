@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -18,7 +18,9 @@ import {
   SheetPrimaryButton,
   SheetSecondaryButton,
 } from '../components/BottomSheet';
-import { useCommunity } from '../context/CommunityContext';
+import { BlockedPill, BlockPersonSheet, ReportPersonSheet } from '../components/PersonSheets';
+import { blockStateOf, useCommunity } from '../context/CommunityContext';
+import { blockMember, unblockMember } from '../lib/blocksApi';
 import { useSettings } from '../context/SettingsContext';
 import {
   endPartnership,
@@ -47,15 +49,17 @@ const byOrder = (a: Goal, b: Goal) => a.sortOrder - b.sortOrder;
 
 /**
  * Partner (board 19): who he is, Message, what each of you shares (read-only), a link to change
- * what I share, and End partnership. Send kudos (slice 13) has a slot; Report and Block come in
- * 12e. Browse screen: the bar stays, with a back arrow.
+ * what I share, End partnership, and Report and Block. Send kudos (slice 13) has a slot.
+ * While a block exists either way (boards PartnerBlocked, PartnerUnavailable) Message, kudos and
+ * the share lists are hidden behind a "paused" card. Browse screen: the bar stays, with a back
+ * arrow.
  */
 export default function PartnerScreen({ navigation, route }: Props) {
   const { connectionId, name, partnerId } = route.params;
   const insets = useSafeAreaInsets();
   const tabBarHeight = useFloatingTabBarHeight();
   const { settings } = useSettings();
-  const { refreshConnections } = useCommunity();
+  const { refreshConnections, blockStates } = useCommunity();
   const [connection, setConnection] = useState<Connection | null>(null);
   const [theirGoals, setTheirGoals] = useState<Goal[]>([]);
   const [theirEntries, setTheirEntries] = useState<GoalEntry[]>([]);
@@ -67,6 +71,31 @@ export default function PartnerScreen({ navigation, route }: Props) {
   const [endOpen, setEndOpen] = useState(false);
   const [ending, setEnding] = useState(false);
   const [savingIds, setSavingIds] = useState<Set<string>>(new Set());
+  const [blockOpen, setBlockOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [blockBusy, setBlockBusy] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (toastTimer.current) {
+        clearTimeout(toastTimer.current);
+      }
+    },
+    [],
+  );
+
+  const showToast = (text: string) => {
+    if (toastTimer.current) {
+      clearTimeout(toastTimer.current);
+    }
+    setToast(text);
+    toastTimer.current = setTimeout(() => {
+      setToast(null);
+      toastTimer.current = null;
+    }, 2200);
+  };
 
   useLayoutEffect(() => {
     navigation.setOptions({ headerShown: false });
@@ -186,6 +215,41 @@ export default function PartnerScreen({ navigation, route }: Props) {
     }
   };
 
+  const block = async () => {
+    if (!partnerId || blockBusy) {
+      return;
+    }
+    setBlockBusy(true);
+    try {
+      await blockMember(partnerId);
+      setBlockOpen(false);
+      await load();
+    } catch (error) {
+      Alert.alert('Could not block', errorMessage(error, 'Please try again.'));
+    } finally {
+      setBlockBusy(false);
+    }
+  };
+
+  const unblock = async () => {
+    if (!partnerId || blockBusy) {
+      return;
+    }
+    setBlockBusy(true);
+    try {
+      await unblockMember(partnerId);
+      await load();
+    } catch (error) {
+      Alert.alert('Could not unblock', errorMessage(error, 'Please try again.'));
+    } finally {
+      setBlockBusy(false);
+    }
+  };
+
+  const blockState = connection
+    ? blockStateOf(connection, blockStates)
+    : (partnerId && blockStates.get(partnerId)) || 'none';
+  const paused = blockState !== 'none';
   const since = connection ? partnersSince(connection, new Date()) : null;
   const upper = name.toUpperCase();
 
@@ -206,88 +270,131 @@ export default function PartnerScreen({ navigation, route }: Props) {
           <View style={styles.avatar}>
             <Text style={styles.avatarText}>{avatarLetters(connection?.iconLetters, name)}</Text>
           </View>
-          <Text style={styles.name} accessibilityRole="header">
-            {name}
-          </Text>
+          <View style={styles.nameRow}>
+            <Text style={styles.name} accessibilityRole="header">
+              {name}
+            </Text>
+            {blockState === 'by_me' ? <BlockedPill /> : null}
+          </View>
           {since ? <Text style={styles.since}>{since}</Text> : null}
         </View>
 
-        <View style={styles.buttons}>
-          <Pressable
-            onPress={() =>
-              navigation.navigate('Chat', {
-                connectionId,
-                otherId: partnerId,
-                otherName: connection ? partnerName(connection) : name,
-                otherLetters: connection?.iconLetters ?? null,
-                role: 'partner',
-              })
-            }
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.message, pressed && styles.pressed]}
-          >
-            <Text style={styles.messageText}>Message</Text>
-          </Pressable>
-          <PartnerSendKudosSlot />
-        </View>
+        {paused ? (
+          <>
+            <View style={styles.pausedCard}>
+              <Text style={styles.pausedTitle}>
+                {blockState === 'by_me' ? `You blocked ${name}` : `${name} isn't available`}
+              </Text>
+              <Text style={styles.pausedBody}>
+                Messages, kudos and shared goals are paused. You are still partners.
+              </Text>
+            </View>
+            {blockState === 'by_me' ? (
+              <Pressable
+                onPress={() => void unblock()}
+                disabled={blockBusy}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: blockBusy }}
+                style={({ pressed }) => [styles.unblock, (pressed || blockBusy) && styles.pressed]}
+              >
+                <Text style={styles.unblockText}>Unblock {name}</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              onPress={() => setEndOpen(true)}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.endLink, pressed && styles.pressed]}
+            >
+              <Text style={styles.endText}>End partnership</Text>
+            </Pressable>
+            <View style={styles.safetyRow}>
+              <QuietButton label="Report" onPress={() => setReportOpen(true)} />
+            </View>
+          </>
+        ) : (
+          <>
+            <View style={styles.buttons}>
+              <Pressable
+                onPress={() =>
+                  navigation.navigate('Chat', {
+                    connectionId,
+                    otherId: partnerId,
+                    otherName: connection ? partnerName(connection) : name,
+                    otherLetters: connection?.iconLetters ?? null,
+                    role: 'partner',
+                  })
+                }
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.message, pressed && styles.pressed]}
+              >
+                <Text style={styles.messageText}>Message</Text>
+              </Pressable>
+              <PartnerSendKudosSlot />
+            </View>
 
-        {loading ? <ActivityIndicator color={colors.muted} style={styles.spinner} /> : null}
-        {loadError ? <Text style={styles.empty}>{loadError}</Text> : null}
+            {loading ? <ActivityIndicator color={colors.muted} style={styles.spinner} /> : null}
+            {loadError ? <Text style={styles.empty}>{loadError}</Text> : null}
 
-        <Text style={styles.section}>WHAT {upper} SHARES</Text>
-        {!loading && theirRows.length === 0 ? (
-          <Text style={styles.empty}>{name} hasn't shared any goals yet.</Text>
-        ) : null}
-        {theirRows.map(({ goal, result }) => (
-          <Pressable
-            key={goal.id}
-            onPress={() =>
-              navigation.navigate('Goal', {
-                goalId: goal.id,
-                readOnly: true,
-                ownerId: partnerId ?? undefined,
-                sharedByName: name,
-              })
-            }
-            accessibilityRole="button"
-            accessibilityLabel={`${goal.title}, ${result.text}`}
-            style={({ pressed }) => [styles.goalRow, pressed && styles.pressed]}
-          >
-            <Text style={styles.goalTitle} numberOfLines={2}>
-              {goal.title || 'Untitled'}
-            </Text>
-            <Text style={[styles.result, result.met && styles.resultMet]}>{result.text}</Text>
-            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-          </Pressable>
-        ))}
+            <Text style={styles.section}>WHAT {upper} SHARES</Text>
+            {!loading && theirRows.length === 0 ? (
+              <Text style={styles.empty}>{name} hasn't shared any goals yet.</Text>
+            ) : null}
+            {theirRows.map(({ goal, result }) => (
+              <Pressable
+                key={goal.id}
+                onPress={() =>
+                  navigation.navigate('Goal', {
+                    goalId: goal.id,
+                    readOnly: true,
+                    ownerId: partnerId ?? undefined,
+                    sharedByName: name,
+                  })
+                }
+                accessibilityRole="button"
+                accessibilityLabel={`${goal.title}, ${result.text}`}
+                style={({ pressed }) => [styles.goalRow, pressed && styles.pressed]}
+              >
+                <Text style={styles.goalTitle} numberOfLines={2}>
+                  {goal.title || 'Untitled'}
+                </Text>
+                <Text style={[styles.result, result.met && styles.resultMet]}>{result.text}</Text>
+                <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+              </Pressable>
+            ))}
 
-        <Text style={styles.section}>WHAT YOU SHARE WITH {upper}</Text>
-        {!loading && mySharedRows.length === 0 ? (
-          <Text style={styles.empty}>You aren't sharing any goals with {name} yet.</Text>
-        ) : null}
-        {mySharedRows.map((goal) => (
-          <View key={goal.id} style={styles.goalRow} accessible accessibilityLabel={`${goal.title}, shared`}>
-            <Text style={styles.goalTitle} numberOfLines={2}>
-              {goal.title || 'Untitled'}
-            </Text>
-            <Text style={styles.shared}>Shared</Text>
-          </View>
-        ))}
-        <Pressable
-          onPress={() => setShareOpen(true)}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.link, pressed && styles.pressed]}
-        >
-          <Text style={styles.linkText}>Change what you share</Text>
-        </Pressable>
+            <Text style={styles.section}>WHAT YOU SHARE WITH {upper}</Text>
+            {!loading && mySharedRows.length === 0 ? (
+              <Text style={styles.empty}>You aren't sharing any goals with {name} yet.</Text>
+            ) : null}
+            {mySharedRows.map((goal) => (
+              <View key={goal.id} style={styles.goalRow} accessible accessibilityLabel={`${goal.title}, shared`}>
+                <Text style={styles.goalTitle} numberOfLines={2}>
+                  {goal.title || 'Untitled'}
+                </Text>
+                <Text style={styles.shared}>Shared</Text>
+              </View>
+            ))}
+            <Pressable
+              onPress={() => setShareOpen(true)}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+            >
+              <Text style={styles.linkText}>Change what you share</Text>
+            </Pressable>
 
-        <Pressable
-          onPress={() => setEndOpen(true)}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.endLink, pressed && styles.pressed]}
-        >
-          <Text style={styles.endText}>End partnership</Text>
-        </Pressable>
+            <Pressable
+              onPress={() => setEndOpen(true)}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.endLink, pressed && styles.pressed]}
+            >
+              <Text style={styles.endText}>End partnership</Text>
+            </Pressable>
+            <View style={styles.safetyRow}>
+              <QuietButton label="Report" onPress={() => setReportOpen(true)} />
+              <QuietButton label="Block" onPress={() => setBlockOpen(true)} />
+            </View>
+          </>
+        )}
       </ScrollView>
 
       <BottomSheet
@@ -330,7 +437,51 @@ export default function PartnerScreen({ navigation, route }: Props) {
           <SheetSecondaryButton label="End partnership" onPress={() => void end()} />
         </View>
       </BottomSheet>
+
+      <BlockPersonSheet
+        visible={blockOpen}
+        name={name}
+        busy={blockBusy}
+        onBlock={() => void block()}
+        onClose={() => setBlockOpen(false)}
+      />
+      {partnerId ? (
+        <ReportPersonSheet
+          visible={reportOpen}
+          name={name}
+          reportedId={partnerId}
+          onSent={(result) => {
+            setReportOpen(false);
+            showToast("Thanks. We'll take a look.");
+            if (result.blocked) {
+              void load();
+            }
+          }}
+          onClose={() => setReportOpen(false)}
+        />
+      ) : null}
+
+      {toast ? (
+        <View pointerEvents="none" style={[styles.toastWrap, { bottom: tabBarHeight + space.lg }]}>
+          <View style={styles.toast}>
+            <Text style={styles.toastText}>{toast}</Text>
+          </View>
+        </View>
+      ) : null}
     </View>
+  );
+}
+
+/** Report and Block under End partnership: 14/600 muted, at least 88 wide and 44 high. */
+function QuietButton({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.quietButton, pressed && styles.pressed]}
+    >
+      <Text style={styles.quietText}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -375,12 +526,85 @@ const styles = StyleSheet.create({
     fontWeight: fonts.bold,
     color: colors.text,
   },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.sm,
+    marginTop: space.sm,
+  },
   name: {
     fontSize: 24,
     fontWeight: fonts.bold,
     color: colors.text,
-    marginTop: space.sm,
     textAlign: 'center',
+  },
+  pausedCard: {
+    marginTop: 20,
+    borderRadius: 20,
+    backgroundColor: colors.card,
+    paddingVertical: 18,
+    paddingHorizontal: space.lg,
+    alignItems: 'center',
+  },
+  pausedTitle: {
+    fontSize: 16,
+    fontWeight: fonts.semibold,
+    color: colors.text,
+    textAlign: 'center',
+  },
+  pausedBody: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.muted,
+    textAlign: 'center',
+    marginTop: space.xs,
+  },
+  unblock: {
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.blue,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: space.lg,
+  },
+  unblockText: {
+    fontSize: 16,
+    fontWeight: fonts.semibold,
+    color: colors.card,
+  },
+  safetyRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: space.sm,
+  },
+  quietButton: {
+    minWidth: 88,
+    height: tap,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.sm,
+  },
+  quietText: {
+    fontSize: 14,
+    fontWeight: fonts.semibold,
+    color: colors.muted,
+  },
+  toastWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  toast: {
+    borderRadius: radius.pill,
+    backgroundColor: colors.text,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.lg,
+  },
+  toastText: {
+    fontSize: 14,
+    color: colors.card,
   },
   since: {
     fontSize: 14,

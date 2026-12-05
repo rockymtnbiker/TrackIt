@@ -15,7 +15,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CreateGroupSheet, GroupAgeSheet, JoinGroupSheet } from '../components/GroupSheets';
 import { InviteCodeSheet, RedeemInviteSheet } from '../components/InviteCodeSheet';
-import { useCommunity } from '../context/CommunityContext';
+import { BlockedPill } from '../components/PersonSheets';
+import { blockStateOf, isV1BlockedByMe, useCommunity } from '../context/CommunityContext';
 import { getMyShares, respondToInvite } from '../lib/communityApi';
 import { getGoal } from '../lib/goalTreeApi';
 import { groupErrorMessage, listMyGroups, type MyGroup } from '../lib/groupsApi';
@@ -48,11 +49,12 @@ function errorMessage(error: unknown, fallback: string): string {
 }
 
 const statusOf = (connection: Connection) => connection.status.toLowerCase();
-/** Version 1 blocks: hidden from the person who was blocked until slice 12e. */
+/**
+ * Version 1 blocks (status 'blocked'), until the 12e migration converts them to user_blocks:
+ * the blocked person never gets the row; the blocker sees it as a blocked partner.
+ */
 const hiddenFromMe = (connection: Connection) =>
   statusOf(connection) === 'blocked' && connection.blockedByMe === false;
-const blockedByMe = (connection: Connection) =>
-  statusOf(connection) === 'blocked' && connection.blockedByMe !== false;
 /** Coach connections are not partners in version 2. */
 const isPartner = (connection: Connection) => connection.role !== 'coach';
 
@@ -64,7 +66,7 @@ const isPartner = (connection: Connection) => connection.role !== 'coach';
 export default function PeopleScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const tabBarHeight = useFloatingTabBarHeight();
-  const { refreshConnections } = useCommunity();
+  const { refreshConnections, blockStates } = useCommunity();
   const [connections, setConnections] = useState<Connection[]>([]);
   const [shareCounts, setShareCounts] = useState<Map<string, number>>(new Map());
   const [codeInvites, setCodeInvites] = useState<PendingCode[]>([]);
@@ -203,9 +205,8 @@ export default function PeopleScreen({ navigation, route }: Props) {
     (connection) => statusOf(connection) === 'pending' && connection.incoming === true,
   );
   const partners = visible
-    .filter((connection) => statusOf(connection) === 'accepted')
+    .filter((connection) => statusOf(connection) === 'accepted' || isV1BlockedByMe(connection))
     .sort((a, b) => partnerName(a).localeCompare(partnerName(b)));
-  const blocked = visible.filter(blockedByMe);
   const today = new Date();
   const noPartners = partners.length === 0 && codeInvites.length === 0 && incoming.length === 0;
 
@@ -277,7 +278,12 @@ export default function PeopleScreen({ navigation, route }: Props) {
 
         {partners.map((connection) => {
           const name = partnerName(connection);
-          const sub = sharingLabel(shareCounts.get(connection.partnerId ?? '') ?? 0);
+          // Board PeopleBlocked: a block either way shows "Paused"; only my block shows the pill.
+          const blockState = blockStateOf(connection, blockStates);
+          const sub =
+            blockState === 'none'
+              ? sharingLabel(shareCounts.get(connection.partnerId ?? '') ?? 0)
+              : 'Paused';
           return (
             <Pressable
               key={connection.id}
@@ -289,10 +295,15 @@ export default function PeopleScreen({ navigation, route }: Props) {
                 })
               }
               accessibilityRole="button"
-              accessibilityLabel={`${name}, ${sub}`}
+              accessibilityLabel={
+                blockState === 'by_me' ? `${name}, ${sub}, blocked` : `${name}, ${sub}`
+              }
               style={({ pressed }) => [styles.row, pressed && styles.pressed]}
             >
-              <Avatar letters={avatarLetters(connection.iconLetters, name)} />
+              <Avatar
+                letters={avatarLetters(connection.iconLetters, name)}
+                pending={blockState === 'by_me'}
+              />
               <View style={styles.rowText}>
                 <Text style={styles.rowTitle} numberOfLines={1}>
                   {name}
@@ -301,7 +312,11 @@ export default function PeopleScreen({ navigation, route }: Props) {
                   {sub}
                 </Text>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+              {blockState === 'by_me' ? (
+                <BlockedPill />
+              ) : (
+                <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+              )}
             </Pressable>
           );
         })}
@@ -345,9 +360,6 @@ export default function PeopleScreen({ navigation, route }: Props) {
         ) : null}
 
         <TextLink label="Have an invite code?" onPress={() => setRedeemOpen(true)} />
-        {blocked.length > 0 ? (
-          <TextLink label="Blocked" onPress={() => navigation.navigate('Blocked')} />
-        ) : null}
 
         <View style={styles.sectionGap} />
         <SectionHeader

@@ -26,8 +26,10 @@ export function BottomSheet({
   scroll = false,
   scrimOpacity = 0.4,
   avoidKeyboard = false,
+  people = false,
 }: {
   visible: boolean;
+  /** Empty for a sheet that starts with its own content (ChatMessageSheet). */
   title: string;
   subtitle?: string;
   /** Scrim tap and the hardware back. */
@@ -39,14 +41,18 @@ export function BottomSheet({
   scrimOpacity?: number;
   /** For a sheet with a text field (Your icon): the sheet rises above the keyboard. */
   avoidKeyboard?: boolean;
+  /** The People boards' sheets (PartnerBlock, ReportPerson): a 22/700 title, a 36x5 grab bar and a 14/22 line. */
+  people?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const body = (
     <>
-      <Text style={styles.title} accessibilityRole="header">
-        {title}
-      </Text>
-      {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+      {title ? (
+        <Text style={[styles.title, people && styles.titlePeople]} accessibilityRole="header">
+          {title}
+        </Text>
+      ) : null}
+      {subtitle ? <Text style={[styles.subtitle, people && styles.subtitlePeople]}>{subtitle}</Text> : null}
       {children}
     </>
   );
@@ -59,7 +65,7 @@ export function BottomSheet({
       >
         <Pressable style={[styles.scrim, { opacity: scrimOpacity }]} onPress={onClose} accessibilityLabel="Close" />
         <View style={[styles.sheet, { paddingBottom: insets.bottom + space.lg }]}>
-          <View style={styles.grabBar} />
+          <View style={[styles.grabBar, people && styles.grabBarPeople]} />
           {scroll ? (
             <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
               {body}
@@ -218,6 +224,15 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: fonts.bold,
     color: colors.text,
+  },
+  titlePeople: {
+    fontSize: 22,
+  },
+  subtitlePeople: {
+    lineHeight: 22,
+  },
+  grabBarPeople: {
+    width: 36,
   },
   subtitle: {
     fontSize: 14,

@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { getBlockStates, type BlockState } from '../lib/blocksApi';
 import { getMyConnections } from '../lib/communityApi';
 import { getConnectionSummaries, type ConnectionSummary } from '../lib/messagesApi';
 import type { Connection } from '../types/community';
@@ -15,6 +16,8 @@ import type { Connection } from '../types/community';
 type CommunityContextValue = {
   hasAttention: boolean;
   summaries: Map<string, ConnectionSummary>;
+  /** Block state with each partner, by partner id (slice 12e). Missing means none. */
+  blockStates: Map<string, BlockState>;
   refreshConnections: () => Promise<Connection[]>;
   /** Drop this connection's unread dot after it has been marked read. */
   clearUnread: (connectionId: string) => void;
@@ -29,9 +32,37 @@ function incomingInviteCount(connections: Connection[]): number {
   ).length;
 }
 
-function acceptedIds(connections: Connection[]): string[] {
+/**
+ * Version 1 blocks (status 'blocked') until the 12e migration converts them: the blocker sees
+ * the row; the blocked person never gets it.
+ */
+export function isV1BlockedByMe(connection: Connection): boolean {
+  return connection.status.toLowerCase() === 'blocked' && connection.blockedByMe !== false;
+}
+
+/** A connection's block state: user_blocks first, then a version 1 block. */
+export function blockStateOf(
+  connection: Connection,
+  states: Map<string, BlockState>,
+): BlockState {
+  const state = connection.partnerId ? states.get(connection.partnerId) : undefined;
+  if (state && state !== 'none') {
+    return state;
+  }
+  return isV1BlockedByMe(connection) ? 'by_me' : 'none';
+}
+
+/** Accepted partnerships that aren't paused by a block: only these get unread dots. */
+function unblockedAcceptedIds(
+  connections: Connection[],
+  states: Map<string, BlockState>,
+): string[] {
   return connections
-    .filter((connection) => connection.status.toLowerCase() === 'accepted')
+    .filter(
+      (connection) =>
+        connection.status.toLowerCase() === 'accepted' &&
+        blockStateOf(connection, states) === 'none',
+    )
     .map((connection) => connection.id);
 }
 
@@ -49,6 +80,7 @@ function seenLocally(summary: ConnectionSummary, markedAt: number | undefined): 
 export function CommunityProvider({ children }: { children: ReactNode }) {
   const [hasAttention, setHasAttention] = useState(false);
   const [summaries, setSummaries] = useState<Map<string, ConnectionSummary>>(() => new Map());
+  const [blockStates, setBlockStates] = useState<Map<string, BlockState>>(() => new Map());
   const summariesRef = useRef(summaries);
   const incomingRef = useRef(0);
   const localReads = useRef(new Map<string, number>());
@@ -66,8 +98,14 @@ export function CommunityProvider({ children }: { children: ReactNode }) {
     const connections = await getMyConnections();
     const incoming = incomingInviteCount(connections);
     incomingRef.current = incoming;
+    const partnerIds = connections
+      .filter((connection) => connection.status.toLowerCase() === 'accepted')
+      .map((connection) => connection.partnerId)
+      .filter((id): id is string => id != null);
+    const states = await getBlockStates(partnerIds).catch(() => new Map<string, BlockState>());
+    setBlockStates(states);
     try {
-      const loaded = await getConnectionSummaries(acceptedIds(connections));
+      const loaded = await getConnectionSummaries(unblockedAcceptedIds(connections, states));
       const next = new Map<string, ConnectionSummary>();
       for (const [id, summary] of loaded) {
         next.set(id, seenLocally(summary, localReads.current.get(id)));
@@ -102,8 +140,8 @@ export function CommunityProvider({ children }: { children: ReactNode }) {
   }, [refreshConnections]);
 
   const value = useMemo(
-    () => ({ hasAttention, summaries, refreshConnections, clearUnread }),
-    [hasAttention, summaries, refreshConnections, clearUnread],
+    () => ({ hasAttention, summaries, blockStates, refreshConnections, clearUnread }),
+    [hasAttention, summaries, blockStates, refreshConnections, clearUnread],
   );
 
   return (

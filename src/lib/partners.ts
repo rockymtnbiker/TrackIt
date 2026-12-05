@@ -80,6 +80,22 @@ export function inviteSentLabel(createdAt: string | null, today: Date): string {
     : `Invite sent ${day}, ${date.getFullYear()}`;
 }
 
+/**
+ * A Blocked people row's sub-line: "Partner · blocked Nov 30" for a partner, "Blocked Nov 30" for
+ * anyone else (a group member). The year shows when it isn't this year.
+ */
+export function blockedSubLine(isPartner: boolean, blockedAt: string | null, today: Date): string {
+  const date = asDate(blockedAt);
+  let day = '';
+  if (date) {
+    day = ` ${MONTHS_SHORT[date.getMonth()]} ${date.getDate()}`;
+    if (date.getFullYear() !== today.getFullYear()) {
+      day += `, ${date.getFullYear()}`;
+    }
+  }
+  return isPartner ? `Partner · blocked${day}` : `Blocked${day}`;
+}
+
 /** "6 members · 3 new messages" for a group row. */
 export function groupSubLine(memberCount: number, unreadCount: number): string {
   const members = `${memberCount} ${memberCount === 1 ? 'member' : 'members'}`;

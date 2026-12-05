@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { CommonActions, useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -16,16 +16,20 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  BlockPersonSheet,
+  ChatMessageSheet,
+  ReportPersonSheet,
+} from '../components/PersonSheets';
 import { showActionSheet } from '../components/showActionSheet';
 import { useAuth } from '../context/AuthContext';
 import { useCommunity } from '../context/CommunityContext';
-import { blockPartner } from '../lib/communityApi';
+import { blockMember, getBlockState, type BlockState } from '../lib/blocksApi';
 import {
   deleteMessage,
   getMessages,
   markRead,
   mergeMessages,
-  reportMessage,
   PartnerSendError,
   sendMessage,
   type ChatMessage,
@@ -46,17 +50,17 @@ const COMPOSER_BOTTOM = 24;
  * Partner chat (board PartnerChat): a task screen with no bar. Header with the partner's icon and
  * screen name, "Only you and Sam can see this chat.", bubbles (newest at the bottom), and the
  * composer pinned at the bottom. Long-press your own message to delete it; long-press theirs for
- * version 1's Report and Block until slice 12e replaces them. Messages are not tagged to goals.
+ * ChatMessageSheet (Report message, Block). While a block exists either way the composer is
+ * replaced by "Messages are paused." Messages are not tagged to goals.
  */
 export default function ChatScreen({ navigation, route }: Props) {
   const { connectionId, otherId, otherName, otherLetters, fromReflection } = route.params;
   const { user } = useAuth();
-  const { clearUnread } = useCommunity();
+  const { clearUnread, blockStates, refreshConnections } = useCommunity();
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const leaving = useRef(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -65,6 +69,15 @@ export default function ChatScreen({ navigation, route }: Props) {
   const [sendError, setSendError] = useState<string | null>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [blockState, setBlockState] = useState<BlockState>(
+    () => (otherId ? blockStates.get(otherId) : undefined) ?? 'none',
+  );
+  const [menuMessage, setMenuMessage] = useState<ChatMessage | null>(null);
+  const [reportMessageId, setReportMessageId] = useState<string | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [blockOpen, setBlockOpen] = useState(false);
+  const [blockBusy, setBlockBusy] = useState(false);
+  const paused = blockState !== 'none';
 
   messagesRef.current = messages;
   // Newest first: the list is inverted, so the newest sits at the bottom.
@@ -121,6 +134,26 @@ export default function ChatScreen({ navigation, route }: Props) {
     messagesRef.current = next;
     setMessages(next);
   }, []);
+
+  // The block state, read again each time the chat opens.
+  useFocusEffect(
+    useCallback(() => {
+      if (!otherId) {
+        return;
+      }
+      let cancelled = false;
+      void getBlockState(otherId)
+        .then((state) => {
+          if (!cancelled) {
+            setBlockState(state);
+          }
+        })
+        .catch(() => undefined);
+      return () => {
+        cancelled = true;
+      };
+    }, [otherId]),
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -234,6 +267,11 @@ export default function ChatScreen({ navigation, route }: Props) {
       rememberMessages(messagesRef.current.filter((message) => message.id !== tempId));
       setDraft((current) => (current.trim() ? current : text));
       setSendError(error instanceof PartnerSendError ? error.line : "Couldn't send that.");
+      if (error instanceof PartnerSendError && error.code === 'blocked') {
+        // Blocked since the chat opened: the composer gives way to the paused line.
+        setBlockState((current) => (current === 'none' ? 'by_them' : current));
+        void refreshConnections().catch(() => undefined);
+      }
     }
   };
 
@@ -259,59 +297,25 @@ export default function ChatScreen({ navigation, route }: Props) {
     ]);
   };
 
-  // Version 1's Report and Block, unchanged until slice 12e.
-  const confirmReport = (message: ChatMessage) => {
-    Alert.alert("Report this message? We'll review it.", undefined, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Report',
-        onPress: () => {
-          void (async () => {
-            try {
-              await reportMessage(message.id);
-              showNotice("Thanks. We'll take a look.");
-            } catch {
-              Alert.alert('Could not report', 'Could not report that message.');
-            }
-          })();
-        },
-      },
-    ]);
-  };
-
-  const confirmBlock = () => {
-    Alert.alert(
-      `Block ${otherName}?`,
-      "You'll stop seeing each other's goals and they can't invite you again.",
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Block',
-          style: 'destructive',
-          onPress: () => {
-            if (leaving.current) {
-              return;
-            }
-            leaving.current = true;
-            void (async () => {
-              try {
-                await blockPartner(connectionId);
-                navigation.popToTop();
-                navigation.getParent()?.dispatch(
-                  CommonActions.navigate({ name: 'Community', params: { screen: 'CommunityMain' } }),
-                );
-              } catch (error) {
-                leaving.current = false;
-                Alert.alert(
-                  'Could not block partner',
-                  error instanceof Error && error.message ? error.message : 'Please try again.',
-                );
-              }
-            })();
-          },
-        },
-      ],
-    );
+  const block = async () => {
+    if (!otherId || blockBusy) {
+      return;
+    }
+    setBlockBusy(true);
+    try {
+      await blockMember(otherId);
+      setBlockOpen(false);
+      setBlockState('by_me');
+      setSendError(null);
+      void refreshConnections().catch(() => undefined);
+    } catch (error) {
+      Alert.alert(
+        'Could not block',
+        error instanceof Error && error.message ? error.message : 'Please try again.',
+      );
+    } finally {
+      setBlockBusy(false);
+    }
   };
 
   const onLongPress = (message: ChatMessage) => {
@@ -319,13 +323,7 @@ export default function ChatScreen({ navigation, route }: Props) {
       showActionSheet('Message', ['Delete'], () => confirmDelete(message), ['Delete']);
       return;
     }
-    const blockLabel = `Block ${otherName}`;
-    showActionSheet(
-      'Message',
-      ['Report', blockLabel],
-      (index) => (index === 0 ? confirmReport(message) : confirmBlock()),
-      [blockLabel],
-    );
+    setMenuMessage(message);
   };
 
   const composerBottom = keyboardOpen ? space.md : Math.max(insets.bottom, COMPOSER_BOTTOM);
@@ -395,7 +393,7 @@ export default function ChatScreen({ navigation, route }: Props) {
                 onLongPress={() => onLongPress(item)}
                 delayLongPress={350}
                 style={[styles.bubbleWrap, mine ? styles.wrapMine : styles.wrapTheirs]}
-                accessibilityHint={mine ? 'Long-press to delete' : 'Long-press to report'}
+                accessibilityHint={mine ? 'Long-press to delete' : 'Long-press to report or block'}
               >
                 <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
                   <Text style={[styles.body, mine && styles.bodyMine]}>{item.body}</Text>
@@ -414,41 +412,90 @@ export default function ChatScreen({ navigation, route }: Props) {
         ) : null}
       </View>
 
-      <ChatBlockStateSlot />
-      <View style={[styles.composer, { marginBottom: sendError ? space.sm : composerBottom }]}>
-        <TextInput
-          style={styles.input}
-          value={draft}
-          onChangeText={(value) => {
-            setDraft(value);
-            if (sendError) {
-              setSendError(null);
+      {paused ? (
+        <Text style={[styles.paused, { marginBottom: composerBottom }]}>Messages are paused.</Text>
+      ) : (
+        <>
+          <View style={[styles.composer, { marginBottom: sendError ? space.sm : composerBottom }]}>
+            <TextInput
+              style={styles.input}
+              value={draft}
+              onChangeText={(value) => {
+                setDraft(value);
+                if (sendError) {
+                  setSendError(null);
+                }
+              }}
+              placeholder={`Message ${otherName}`}
+              placeholderTextColor={colors.muted}
+              maxLength={1000}
+              returnKeyType="send"
+              onSubmitEditing={() => void send()}
+              blurOnSubmit={false}
+            />
+            <Pressable
+              onPress={() => void send()}
+              disabled={!canSend}
+              accessibilityRole="button"
+              accessibilityLabel="Send"
+              accessibilityState={{ disabled: !canSend }}
+              style={({ pressed }) => [
+                styles.send,
+                !canSend && styles.sendDisabled,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons name="send" size={18} color={canSend ? colors.card : colors.muted} />
+            </Pressable>
+          </View>
+          {sendError ? (
+            <Text style={[styles.sendError, { marginBottom: composerBottom }]}>{sendError}</Text>
+          ) : null}
+        </>
+      )}
+
+      <ChatMessageSheet
+        visible={menuMessage != null}
+        name={otherName}
+        body={menuMessage?.body ?? ''}
+        onReport={() => {
+          setReportMessageId(menuMessage?.id ?? null);
+          setMenuMessage(null);
+          setReportOpen(true);
+        }}
+        onBlock={() => {
+          setMenuMessage(null);
+          setBlockOpen(true);
+        }}
+        onClose={() => setMenuMessage(null)}
+      />
+      <BlockPersonSheet
+        visible={blockOpen}
+        name={otherName}
+        busy={blockBusy}
+        onBlock={() => void block()}
+        onClose={() => setBlockOpen(false)}
+      />
+      {otherId ? (
+        <ReportPersonSheet
+          visible={reportOpen}
+          name={otherName}
+          reportedId={otherId}
+          messageId={reportMessageId}
+          onSent={(result) => {
+            setReportOpen(false);
+            setReportMessageId(null);
+            showNotice("Thanks. We'll take a look.");
+            if (result.blocked) {
+              setBlockState('by_me');
+              void refreshConnections().catch(() => undefined);
             }
           }}
-          placeholder={`Message ${otherName}`}
-          placeholderTextColor={colors.muted}
-          maxLength={1000}
-          returnKeyType="send"
-          onSubmitEditing={() => void send()}
-          blurOnSubmit={false}
+          onClose={() => {
+            setReportOpen(false);
+            setReportMessageId(null);
+          }}
         />
-        <Pressable
-          onPress={() => void send()}
-          disabled={!canSend}
-          accessibilityRole="button"
-          accessibilityLabel="Send"
-          accessibilityState={{ disabled: !canSend }}
-          style={({ pressed }) => [
-            styles.send,
-            !canSend && styles.sendDisabled,
-            pressed && styles.pressed,
-          ]}
-        >
-          <Ionicons name="send" size={18} color={canSend ? colors.card : colors.muted} />
-        </Pressable>
-      </View>
-      {sendError ? (
-        <Text style={[styles.sendError, { marginBottom: composerBottom }]}>{sendError}</Text>
       ) : null}
     </KeyboardAvoidingView>
   );
@@ -456,11 +503,6 @@ export default function ChatScreen({ navigation, route }: Props) {
 
 /** Hidden slot: a kudos sent or received shows as a small centered line (slice 13). */
 function ChatKudosLineSlot() {
-  return null;
-}
-
-/** Hidden slot: the blocked state in place of the composer (slice 12e). */
-function ChatBlockStateSlot() {
   return null;
 }
 
@@ -592,6 +634,13 @@ const styles = StyleSheet.create({
   toastText: {
     fontSize: 14,
     color: colors.card,
+  },
+  paused: {
+    fontSize: 13,
+    color: colors.muted,
+    textAlign: 'center',
+    paddingHorizontal: space.lg,
+    marginTop: space.md,
   },
   sendError: {
     fontSize: 13,

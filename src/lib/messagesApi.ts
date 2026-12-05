@@ -118,6 +118,7 @@ export const PARTNER_SEND_LINES: Record<string, string> = {
   rate_limited: 'Slow down a little.',
   too_long: "That's too long. Try splitting it.",
   not_connected: "You can't message this person right now.",
+  blocked: 'Messages are paused.',
 };
 
 /** A refused or failed send; `line` is what the chat shows. */
@@ -183,19 +184,6 @@ export async function deleteMessage(id: string): Promise<void> {
   }
   if (!data || data.length === 0) {
     throw new Error('You can only delete your own messages.');
-  }
-}
-
-/** Same insert as a comment report, with message_id set and no comment id. */
-export async function reportMessage(id: string): Promise<void> {
-  const userId = await requireUserId();
-  const { error } = await supabase.from('comment_reports').insert({
-    message_id: id,
-    reporter_id: userId,
-    reason: null,
-  });
-  if (error) {
-    throw error;
   }
 }
 

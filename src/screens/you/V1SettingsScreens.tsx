@@ -1,19 +1,10 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import BlockedScreen from '../BlockedScreen';
 import ProfileScreen from '../ProfileScreen';
 import type { YouStackParamList } from '../../navigation/YouStackNavigator';
 import { BackCircleFrame } from './BackCircleFrame';
 
 // TEMP: version 1 screens opened from Settings, shown as they are inside the You stack so back
-// returns to Settings. Blocked people is replaced in the People slice, Notifications in slice 17.
-
-export function BlockedPeopleScreen() {
-  return (
-    <BackCircleFrame title="Blocked people">
-      <BlockedScreen />
-    </BackCircleFrame>
-  );
-}
+// returns to Settings. Notifications is replaced in slice 17.
 
 type NotificationsProps = NativeStackScreenProps<YouStackParamList, 'Notifications'>;
 

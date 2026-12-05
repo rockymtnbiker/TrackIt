@@ -9,7 +9,8 @@ import HelpFeedbackScreen from '../screens/you/HelpFeedbackScreen';
 import MayaLevelScreen from '../screens/you/MayaLevelScreen';
 import ScreenNameEditScreen from '../screens/you/ScreenNameEditScreen';
 import SettingsScreen from '../screens/you/SettingsScreen';
-import { BlockedPeopleScreen, NotificationsScreen } from '../screens/you/V1SettingsScreens';
+import BlockedPeopleScreen from '../screens/you/BlockedPeopleScreen';
+import { NotificationsScreen } from '../screens/you/V1SettingsScreens';
 import YouScreen from '../screens/you/YouScreen';
 
 /** You (the J circle): a small stack so its screens go back to You. */
@@ -21,8 +22,8 @@ export type YouStackParamList = {
   HelpFeedback: undefined;
   Badges: undefined;
   LearnVideos: undefined;
-  // Version 1 screens, reused as they are.
   Blocked: undefined;
+  // Version 1 screens, reused as they are.
   DeleteAccount: undefined;
   // TEMP: version 1's settings screen until the Notifications slice (17).
   Notifications: undefined;

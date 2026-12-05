@@ -6,6 +6,13 @@ import {
   SheetPrimaryButton,
   SheetQuietButton,
 } from '../../components/BottomSheet';
+import {
+  STEP_STATUS_LABEL,
+  STEP_STATUS_ORDER,
+  STEP_STATUS_SUB,
+  stepStatusOf,
+  type StepStatus,
+} from '../../lib/stepStatus';
 import type { CloseReason, Goal, GoalStatus } from '../../types/goal';
 
 const STATUS_ROWS: { status: Exclude<GoalStatus, 'pending'>; label: string; sub: string }[] = [
@@ -30,19 +37,81 @@ export function StatusSheet({
   onClose: () => void;
 }) {
   return (
-    <BottomSheet
-      visible={visible}
+    <StatusChoiceSheet
       title="Goal status"
       subtitle={goal.title || 'Untitled'}
+      visible={visible}
+      rows={STATUS_ROWS.map((row) => ({ key: row.status, label: row.label, sub: row.sub }))}
+      selected={goal.status}
+      onPick={onPick}
       onClose={onClose}
-    >
-      {STATUS_ROWS.map((row) => (
+    />
+  );
+}
+
+/**
+ * Step status sheet: the goal status sheet with the step choices (Not started, Active, Achieved,
+ * No longer needed). Not started is shown dimmed once something has been logged on the step.
+ */
+export function StepStatusSheet({
+  step,
+  visible,
+  notStartedAllowed,
+  onPick,
+  onClose,
+}: {
+  step: Goal;
+  visible: boolean;
+  notStartedAllowed: boolean;
+  onPick: (status: StepStatus) => void;
+  onClose: () => void;
+}) {
+  return (
+    <StatusChoiceSheet
+      title="Step status"
+      subtitle={step.title || 'Untitled'}
+      visible={visible}
+      rows={STEP_STATUS_ORDER.map((status) => ({
+        key: status,
+        label: STEP_STATUS_LABEL[status],
+        sub: STEP_STATUS_SUB[status],
+        disabled: status === 'pending' && !notStartedAllowed && stepStatusOf(step) !== 'pending',
+      }))}
+      selected={stepStatusOf(step)}
+      onPick={onPick}
+      onClose={onClose}
+    />
+  );
+}
+
+/** The status sheet layout (62): one radio row per choice, the current one marked, then Cancel. */
+function StatusChoiceSheet<K extends string>({
+  title,
+  subtitle,
+  visible,
+  rows,
+  selected,
+  onPick,
+  onClose,
+}: {
+  title: string;
+  subtitle: string;
+  visible: boolean;
+  rows: { key: K; label: string; sub: string; disabled?: boolean }[];
+  selected: string;
+  onPick: (key: K) => void;
+  onClose: () => void;
+}) {
+  return (
+    <BottomSheet visible={visible} title={title} subtitle={subtitle} onClose={onClose}>
+      {rows.map((row) => (
         <RadioRow
-          key={row.status}
+          key={row.key}
           label={row.label}
           sub={row.sub}
-          selected={goal.status === row.status}
-          onPress={() => onPick(row.status)}
+          selected={selected === row.key}
+          disabled={row.disabled}
+          onPress={() => onPick(row.key)}
         />
       ))}
       <SheetQuietButton label="Cancel" onPress={onClose} />

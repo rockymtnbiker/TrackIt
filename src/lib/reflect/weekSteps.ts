@@ -11,6 +11,7 @@ import {
 } from '../goalTree';
 import { normalizeDateOnly, todayLocal } from '../localDate';
 import type { WeekStart } from '../settingsApi';
+import type { StepStatus } from '../stepStatus';
 import { endOfWeek } from '../week';
 
 /**
@@ -190,16 +191,23 @@ export function stepsCaption(input: {
   weekStartsOn: WeekStart;
   today: string;
   nested: boolean;
-  pending?: ReadonlyMap<string, Goal['status']>;
+  /** Statuses still saving: Not started, Active, Achieved or No longer needed ('skipped'). */
+  pending?: ReadonlyMap<string, StepStatus>;
 }): StepCount & { text: string } {
-  const counted = input.nodes.map((node) => {
+  const counted = input.nodes.map((node): Goal => {
     const pending = input.pending?.get(node.id);
-    if (pending == null || pending === node.status) {
+    if (pending == null) {
+      return node;
+    }
+    if (pending === 'skipped') {
+      return { ...node, skippedOn: input.today };
+    }
+    if (pending === node.status && node.skippedOn == null) {
       return node;
     }
     return pending === 'achieved'
-      ? { ...node, status: pending, actualEndDate: input.today }
-      : { ...node, status: pending, actualEndDate: null };
+      ? { ...node, status: pending, skippedOn: null, actualEndDate: input.today }
+      : { ...node, status: pending, skippedOn: null, actualEndDate: null };
   });
   const count = goalStepCount(input.goal, counted, input.entries, input.weekStart, null, input.weekStartsOn);
   const word = input.nested ? 'DONE' : count.total === 1 ? 'STEP DONE' : 'STEPS DONE';

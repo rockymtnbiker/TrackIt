@@ -18,6 +18,7 @@ import { ENTRIES_TABLE, GOALS_TABLE, amountToNumber } from './goalTables';
 import { normalizeClock } from './clock';
 import { goalStartDate, isRepeating, isTracked, storedTimesPerDay } from './goalTree';
 import type { TargetWrites } from './reflect/targetPlan';
+import type { StepStatus } from './stepStatus';
 import { getActiveSettings } from './settingsApi';
 import { statusForDb, statusFromDb } from './goalStatus';
 import { captureStatusDates } from './statusDates';
@@ -826,6 +827,34 @@ export async function setGoalStatus(
     awardBadges();
   }
   return mapRowToNode(data as GoalRow);
+}
+
+/**
+ * Set a step's status from the step status sheet. No longer needed sets skipped_on and leaves
+ * the stored status alone; any other choice clears skipped_on. Active fills the start date when
+ * it is empty and clears the end date (Achieved can be reopened); Achieved sets the end date.
+ */
+export async function setStepStatus(step: Goal, next: StepStatus, today: string): Promise<Goal> {
+  const userId = step.userId || (await requireUserId());
+  const skipped = step.skippedOn != null;
+  if (next === 'skipped' || skipped) {
+    const { error } = await supabase
+      .from(GOALS_TABLE)
+      .update({ skipped_on: next === 'skipped' ? today : null })
+      .eq('id', step.id)
+      .eq('user_id', userId);
+    if (error) {
+      throw error;
+    }
+    if (next === 'skipped') {
+      refreshReminders(step.id);
+      return { ...step, skippedOn: today };
+    }
+  }
+  if (next === step.status) {
+    return { ...step, skippedOn: null };
+  }
+  return setGoalStatus(step.id, next, next === 'achieved' ? today : undefined);
 }
 
 export async function deleteGoal(id: string): Promise<void> {

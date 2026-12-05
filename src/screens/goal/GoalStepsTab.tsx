@@ -19,12 +19,20 @@ import {
   convertRepeatingToParent,
   createGoal,
   reorderGoals,
-  setGoalStatus,
+  setStepStatus,
 } from '../../lib/goalTreeApi';
 import { stepsCaption } from '../../lib/reflect/weekSteps';
 import type { WeekStart } from '../../lib/settingsApi';
 import { colors, fonts, radius, space, tap } from '../../theme';
-import type { Goal, GoalEntry, GoalStatus } from '../../types/goal';
+import { PendingStatusCircle } from '../../components/PendingStatusCircle';
+import {
+  canSetNotStarted,
+  STEP_STATUS_LABEL,
+  stepStatusOf,
+  type StepStatus,
+} from '../../lib/stepStatus';
+import type { Goal, GoalEntry } from '../../types/goal';
+import { StepStatusSheet } from './StatusSheets';
 
 /** Runs a save through the goal screen (busy state, error alert, reload); true when it worked. */
 export type RunWork = (work: () => Promise<unknown>, failTitle: string) => Promise<boolean>;
@@ -119,15 +127,10 @@ export function GoalStepsTab({
   /** Reflect mode: color for the add links (purple). */
   accent?: string;
 }) {
-  const tag = (id: string) =>
-    plannedIds?.has(id) ? (
-      <View style={styles.weekTag}>
-        <Text style={styles.weekTagText}>This week</Text>
-      </View>
-    ) : null;
   const accentText = accent ? { color: accent } : null;
   // Shown at once while the save runs; dropped when fresh data arrives.
-  const [pendingStatus, setPendingStatus] = useState<Map<string, GoalStatus>>(new Map());
+  const [pendingStatus, setPendingStatus] = useState<Map<string, StepStatus>>(new Map());
+  const [statusStepId, setStatusStepId] = useState<string | null>(null);
   const [order, setOrder] = useState<string[] | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [addParent, setAddParent] = useState<string | null>(null);
@@ -149,11 +152,12 @@ export function GoalStepsTab({
     : loaded;
   const subStepsOf = (id: string) => childrenMap.get(id) ?? [];
   const nested = steps.some((step) => subStepsOf(step.id).length > 0);
-  const statusOf = (item: Goal) => pendingStatus.get(item.id) ?? item.status;
+  const statusOf = (item: Goal): StepStatus => pendingStatus.get(item.id) ?? stepStatusOf(item);
   const isDone = (item: Goal) => statusOf(item) === 'achieved';
 
   // What the all-checked sheet waits for: each one-time sub-step, or the one-time step itself when
-  // it has none. Repeating steps keep going, so they are never checked off.
+  // it has none. Repeating steps keep going, so they are never checked off; No longer needed
+  // steps don't block it.
   const items: Goal[] = [];
   for (const step of steps) {
     const subSteps = subStepsOf(step.id);
@@ -163,6 +167,7 @@ export function GoalStepsTab({
       items.push(step);
     }
   }
+  const waitingFor = (list: Goal[]) => list.filter((item) => statusOf(item) !== 'skipped');
   // The caption ("1 OF 4 DONE"): every lowest-level step for the week, from the shared counter
   // (reflect/weekSteps.ts), in reflect mode and out of it.
   const caption = stepsCaption({
@@ -179,19 +184,21 @@ export function GoalStepsTab({
   const canAdd = !isRepeating(goal) && goal.groupGoalId == null;
   const canBreak = isRepeating(goal) && steps.length === 0 && goal.groupGoalId == null;
 
-  const toggle = (item: Goal) => {
-    if (isRepeating(item)) {
+  // The circle (tap = Achieved, tap again = Active) and the status sheet both save here. Setting
+  // the last open step to Achieved offers sheet 63.
+  const applyStatus = (item: Goal, next: StepStatus) => {
+    if (next === statusOf(item)) {
       return;
     }
-    const next: GoalStatus = isDone(item) ? 'active' : 'achieved';
     setPendingStatus((current) => new Map(current).set(item.id, next));
+    const open = waitingFor(items);
     const allDone =
-      next === 'achieved' && items.every((other) => (other.id === item.id ? true : isDone(other)));
-    const key = `${goal.id}:${items.length}`;
-    void onRun(
-      () => setGoalStatus(item.id, next, next === 'achieved' ? today : undefined),
-      'Could not save the step',
-    ).then((saved) => {
+      next === 'achieved' &&
+      !isRepeating(item) &&
+      open.length > 0 &&
+      open.every((other) => (other.id === item.id ? true : isDone(other)));
+    const key = `${goal.id}:${open.length}`;
+    void onRun(() => setStepStatus(item, next, today), 'Could not save the step').then((saved) => {
       if (!saved) {
         setPendingStatus((current) => {
           const without = new Map(current);
@@ -205,6 +212,44 @@ export function GoalStepsTab({
       }
     });
   };
+
+  const toggle = (item: Goal) => {
+    if (isRepeating(item)) {
+      return;
+    }
+    applyStatus(item, isDone(item) ? 'active' : 'achieved');
+  };
+
+  // The tag slot on the right: "This week" for steps planned in the reflected week, else a
+  // tappable status tag for Not started, Achieved and No longer needed (Active has none).
+  const tag = (item: Goal) => {
+    if (plannedIds?.has(item.id)) {
+      return (
+        <View style={styles.weekTag}>
+          <Text style={styles.weekTagText}>This week</Text>
+        </View>
+      );
+    }
+    const status = statusOf(item);
+    if (status === 'active') {
+      return null;
+    }
+    const label = STEP_STATUS_LABEL[status];
+    return (
+      <BlockRowPress
+        onPress={() => setStatusStepId(item.id)}
+        style={styles.tagHit}
+        accessibilityLabel={`Status ${label}. Tap to change.`}
+      >
+        <View style={[styles.statusTag, status === 'achieved' && styles.statusTagAchieved]}>
+          <Text style={[styles.statusTagText, status === 'achieved' && styles.statusTagTextAchieved]}>
+            {label}
+          </Text>
+        </View>
+      </BlockRowPress>
+    );
+  };
+  const statusStep = statusStepId ? (nodes.find((node) => node.id === statusStepId) ?? null) : null;
 
   const reorder = (from: number, dy: number) => {
     const to = siblingDropIndex(from, dy, heightsRef.current, steps.length);
@@ -306,6 +351,9 @@ export function GoalStepsTab({
         style={styles.circleHit}
         accessibilityLabel={done ? `Mark ${title} not done` : `Mark ${title} done`}
       >
+        {statusOf(item) === 'pending' ? (
+          <PendingStatusCircle size={size} color={colors.outline} />
+        ) : (
         <View
           style={[
             { width: size, height: size },
@@ -315,6 +363,7 @@ export function GoalStepsTab({
         >
           {done ? <Ionicons name="checkmark" size={size - 8} color={colors.card} /> : null}
         </View>
+        )}
       </BlockRowPress>
     );
   };
@@ -348,7 +397,7 @@ export function GoalStepsTab({
                 <Text style={[styles.flatTitle, done && styles.titleDone]} numberOfLines={2}>
                   {step.title || 'Untitled'}
                 </Text>
-                {tag(step.id)}
+                {tag(step)}
               </View>
             </View>
           </DraggableItem>
@@ -451,7 +500,7 @@ export function GoalStepsTab({
                       {step.title || 'Untitled'}
                     </Text>
                   </BlockRowPress>
-                  {tag(step.id)}
+                  {tag(step)}
                   {subSteps.length > 0 ? (
                     <Text style={styles.stepCount}>
                       {open.filter(isDone).length} of {open.length}
@@ -480,7 +529,7 @@ export function GoalStepsTab({
                               <Text style={styles.moreInside}>{inside} more inside</Text>
                             ) : null}
                           </BlockRowPress>
-                          {tag(subStep.id)}
+                          {tag(subStep)}
                         </View>
                       );
                     })
@@ -538,6 +587,19 @@ export function GoalStepsTab({
             <Rect x="0" y="0" width="100%" height={FADE_HEIGHT} fill="url(#stepsFade)" />
           </Svg>
         </View>
+      ) : null}
+
+      {statusStep ? (
+        <StepStatusSheet
+          step={statusStep}
+          visible
+          notStartedAllowed={canSetNotStarted(statusStep, entries)}
+          onPick={(next) => {
+            setStatusStepId(null);
+            applyStatus(statusStep, next);
+          }}
+          onClose={() => setStatusStepId(null)}
+        />
       ) : null}
 
       <BottomSheet
@@ -665,6 +727,29 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: fonts.semibold,
     color: colors.purpleText,
+  },
+  tagHit: {
+    minHeight: tap,
+    justifyContent: 'center',
+  },
+  statusTag: {
+    borderRadius: 10,
+    backgroundColor: colors.fill,
+    paddingVertical: 3,
+    paddingHorizontal: space.sm,
+    marginLeft: space.sm,
+    marginRight: space.sm,
+  },
+  statusTagAchieved: {
+    backgroundColor: colors.onTargetTint,
+  },
+  statusTagText: {
+    fontSize: 11,
+    fontWeight: fonts.semibold,
+    color: colors.muted,
+  },
+  statusTagTextAchieved: {
+    color: colors.greenText,
   },
   addLink: {
     fontSize: 13,

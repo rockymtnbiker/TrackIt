@@ -66,9 +66,13 @@ import {
   reorderGoals,
   saveGoalProgress,
   setGoalStatus,
+  setStepStatus,
   updateGoal,
   type UpsertedEntry,
 } from '../lib/goalTreeApi';
+import { canSetNotStarted, STEP_STATUS_LABEL, stepStatusOf, type StepStatus } from '../lib/stepStatus';
+import { StepStatusSheet } from './goal/StatusSheets';
+import { colors, fonts, radius, space, tap, text } from '../theme';
 import {
   buildChildrenMap,
   canSetProgress,
@@ -117,7 +121,7 @@ type Props = NativeStackScreenProps<GoalsStackParamList, 'Goal'> & {
 
 const STATUS_LABEL: Record<GoalStatus, string> = {
   active: 'Active',
-  pending: 'Pending',
+  pending: 'Not started',
   achieved: 'Achieved',
   closed: 'Closed',
 };
@@ -498,6 +502,8 @@ export default function GoalScreen({ navigation, route, section }: Props) {
   const [connectOpen, setConnectOpen] = useState(false);
   const [nodes, setNodes] = useState<Goal[]>([]);
   const [entries, setEntries] = useState<GoalEntry[]>([]);
+  const [stepSheetOpen, setStepSheetOpen] = useState(false);
+  const [stepStatusBusy, setStepStatusBusy] = useState(false);
   const [children, setChildren] = useState<Goal[]>([]);
   const [newTitle, setNewTitle] = useState('');
   const [adding, setAdding] = useState(false);
@@ -1188,6 +1194,25 @@ export default function GoalScreen({ navigation, route, section }: Props) {
     );
   };
 
+  // Steps get a Status row at the top (Not started, Active, Achieved, No longer needed).
+  const isStepNode = !readOnly && node.parentId != null;
+  const pickStepStatus = (next: StepStatus) => {
+    setStepSheetOpen(false);
+    if (next === stepStatusOf(node) || stepStatusBusy) {
+      return;
+    }
+    setStepStatusBusy(true);
+    void setStepStatus(node, next, today)
+      .then((updated) => applySavedGoal(updated))
+      .catch((error: unknown) =>
+        Alert.alert(
+          'Could not save the step',
+          error instanceof Error ? error.message : 'Please try again.',
+        ),
+      )
+      .finally(() => setStepStatusBusy(false));
+  };
+
   const weekLabel = reflectWeek
     ? REFLECT_FLOW.weekOf.replace(
         '[Mon D–Mon D]',
@@ -1496,11 +1521,43 @@ export default function GoalScreen({ navigation, route, section }: Props) {
                 </Text>
               </Pressable>
             ) : null}
+            {isStepNode ? (
+              <View style={styles.stepStatusRow}>
+                <Text style={styles.stepStatusLabel}>Status</Text>
+                <Pressable
+                  onPress={() => setStepSheetOpen(true)}
+                  disabled={stepStatusBusy}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Status ${STEP_STATUS_LABEL[stepStatusOf(node)]}. Tap to change.`}
+                  style={({ pressed }) => [
+                    styles.stepStatusPill,
+                    stepStatusOf(node) === 'achieved' && styles.stepStatusPillAchieved,
+                    (stepStatusOf(node) === 'pending' || stepStatusOf(node) === 'skipped') &&
+                      styles.stepStatusPillMuted,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.stepStatusText,
+                      stepStatusOf(node) === 'achieved' && styles.stepStatusTextAchieved,
+                      (stepStatusOf(node) === 'pending' || stepStatusOf(node) === 'skipped') &&
+                        styles.stepStatusTextMuted,
+                    ]}
+                  >
+                    {STEP_STATUS_LABEL[stepStatusOf(node)]}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
           <GoalEditForm
-            key={node.id}
+            // A step's form starts over when its status changes from the Status row, so it never
+            // saves the old status back.
+            key={isStepNode ? `${node.id}:${node.status}:${node.skippedOn ?? ''}` : node.id}
             ref={editRef}
             goal={node}
             nodes={nodes}
+            hideStatus={isStepNode}
             metrics={goalMetrics}
             steps={goalSteps}
             beforeDelete={<MessageAboutGoal goalId={topGoal(node, nodes).id} />}
@@ -1565,6 +1622,15 @@ export default function GoalScreen({ navigation, route, section }: Props) {
           navigation.setParams({ goalId: personalGoalId });
         }}
       />
+      {isStepNode ? (
+        <StepStatusSheet
+          step={node}
+          visible={stepSheetOpen}
+          notStartedAllowed={canSetNotStarted(node, entries)}
+          onPick={pickStepStatus}
+          onClose={() => setStepSheetOpen(false)}
+        />
+      ) : null}
       <ProgressSheet
         visible={progressOpen && !readOnly}
         title={node.title}
@@ -2034,6 +2100,42 @@ function StreakTile({
 }
 
 const styles = StyleSheet.create({
+  // Step Status row (the goal Details tab's Status row and pill).
+  stepStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: tap,
+    marginBottom: space.sm,
+  },
+  stepStatusLabel: {
+    ...text.body,
+    fontWeight: fonts.semibold,
+    color: colors.text,
+  },
+  stepStatusPill: {
+    minHeight: 32,
+    paddingHorizontal: space.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.blueTint,
+    justifyContent: 'center',
+  },
+  stepStatusPillAchieved: {
+    backgroundColor: colors.green,
+  },
+  stepStatusPillMuted: {
+    backgroundColor: colors.fill,
+  },
+  stepStatusText: {
+    ...text.pill,
+    color: colors.blueText,
+  },
+  stepStatusTextAchieved: {
+    color: colors.card,
+  },
+  stepStatusTextMuted: {
+    color: colors.muted,
+  },
   container: {
     flex: 1,
     backgroundColor: '#f2f2f7',

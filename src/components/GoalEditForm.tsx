@@ -106,6 +106,8 @@ type Props = {
   metrics?: ReactNode;
   steps?: ReactNode;
   beforeDelete?: ReactNode;
+  /** Steps: the Status row at the top of the screen replaces the status circle here. */
+  hideStatus?: boolean;
   anchor?: (id: string, child: ReactNode) => ReactNode;
   groupCopy?: {
     groupName: string;
@@ -396,7 +398,19 @@ function sameDays(a: number[] | null, b: number[] | null): boolean {
 }
 
 const GoalEditForm = forwardRef<GoalEditFormHandle, Props>(function GoalEditForm(
-  { goal, nodes, onSaved, onDeleted, onReminderLayout, metrics, steps, beforeDelete, anchor, groupCopy },
+  {
+    goal,
+    nodes,
+    onSaved,
+    onDeleted,
+    onReminderLayout,
+    metrics,
+    steps,
+    beforeDelete,
+    hideStatus = false,
+    anchor,
+    groupCopy,
+  },
   ref,
 ) {
   const { settings } = useSettings();
@@ -1010,15 +1024,17 @@ const GoalEditForm = forwardRef<GoalEditFormHandle, Props>(function GoalEditForm
       <View style={styles.detailCards}>
         <DetailCard title={DETAIL_LABELS.timeline} guide="When does this happen?">
           <TimelineRows>
-            <FormFieldRow label={DETAIL_LABELS.status}>
-              {mark(
-                REFLECT_POINT.status,
-                <View style={styles.statusRow}>
-                  <StatusCircle status={draft.status} onPress={cycleStatus} />
-                  <Text style={styles.statusWord}>{formatStatus(draft.status)}</Text>
-                </View>,
-              )}
-            </FormFieldRow>
+            {hideStatus ? null : (
+              <FormFieldRow label={DETAIL_LABELS.status}>
+                {mark(
+                  REFLECT_POINT.status,
+                  <View style={styles.statusRow}>
+                    <StatusCircle status={draft.status} onPress={cycleStatus} />
+                    <Text style={styles.statusWord}>{formatStatus(draft.status)}</Text>
+                  </View>,
+                )}
+              </FormFieldRow>
+            )}
             <FormDateRow
               label={DETAIL_LABELS.started}
               labelWidth={118}

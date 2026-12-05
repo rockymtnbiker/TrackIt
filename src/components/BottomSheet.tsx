@@ -148,22 +148,27 @@ export function RadioRow({
   label,
   sub,
   selected,
+  disabled = false,
   onPress,
 }: {
   label: string;
   sub?: string;
   selected: boolean;
+  /** Shown dimmed and can't be picked. */
+  disabled?: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="radio"
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, disabled }}
       accessibilityLabel={sub ? `${label}, ${sub}` : label}
       style={({ pressed }) => [
         styles.radioRow,
         selected && styles.radioRowSelected,
+        disabled && styles.radioDisabled,
         pressed && styles.pressed,
       ]}
     >
@@ -298,6 +303,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.muted,
     marginTop: 2,
+  },
+  radioDisabled: {
+    opacity: 0.4,
   },
   radioCircle: {
     width: 24,

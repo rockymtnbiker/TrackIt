@@ -1,198 +1,47 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
-import { hasContactInfo, needsContactBlock, recordContactAttempt } from '../_shared/contactInfo.ts';
-import { messageHasBlockedWord } from '../_shared/wordFilter.ts';
+-- Slice 12b-2: let partner chat log contact-info attempts and flags the same way groups do.
+-- Run in the Supabase SQL editor after review, BEFORE deploying send-partner-message.
+-- No rows change: existing rows all have a group_id and keep it.
+-- contact_info_attempts was never created on the live database (migration 20261121010000 was
+-- not run), so it is created here in its final shape when missing.
+--
+-- moderation_flags and contact_info_attempts required a group. A row now names either a group
+-- (group chat) or a partner connection (partner chat), never both and never neither.
 
-/**
- * Sends one partner chat message (slice 12b-2).
- * Input: { connection_id, body }, signed in with the caller's JWT.
- * Success: 200 with the saved messages row.
- * Refusal: { error: code } with one of these stable codes (the app shows its own line for each):
- *   chat_frozen, empty, too_long, not_connected, rate_limited, filtered, contact_info
- * plus signed_out (401) and server_error (500), which the app shows as a general failure.
- */
+begin;
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+create table if not exists public.contact_info_attempts (
+  id uuid primary key default gen_random_uuid(),
+  sender_id uuid not null references auth.users (id) on delete cascade,
+  group_id uuid references public.groups (id) on delete cascade,
+  connection_id uuid references public.connections (id) on delete cascade,
+  body_snapshot text not null,
+  created_at timestamptz not null default now(),
+  constraint contact_info_attempts_body_len check (char_length(body_snapshot) between 1 and 1000)
+);
 
-const MAX_LENGTH = 1000;
-const RATE_LIMIT = 20;
-const RATE_WINDOW_MS = 60_000;
-const MESSAGE_COLUMNS = 'id, connection_id, sender_id, body, goal_id, created_at';
+create index if not exists contact_info_attempts_sender_created_idx
+  on public.contact_info_attempts (sender_id, created_at desc);
 
-type ErrorCode =
-  | 'chat_frozen'
-  | 'empty'
-  | 'too_long'
-  | 'not_connected'
-  | 'rate_limited'
-  | 'filtered'
-  | 'contact_info'
-  | 'signed_out'
-  | 'server_error';
+alter table public.contact_info_attempts enable row level security;
 
-function json(body: unknown, status: number): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-  });
-}
+revoke all on public.contact_info_attempts from public, anon, authenticated;
 
-function refuse(code: ErrorCode, status: number): Response {
-  return json({ error: code }, status);
-}
+alter table public.contact_info_attempts
+  alter column group_id drop not null,
+  add column if not exists connection_id uuid references public.connections (id) on delete cascade;
 
-Deno.serve(async (request) => {
-  if (request.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
-  }
-  if (request.method !== 'POST') {
-    return json({ error: 'method_not_allowed' }, 405);
-  }
+alter table public.contact_info_attempts
+  drop constraint if exists contact_info_attempts_one_place,
+  add constraint contact_info_attempts_one_place
+    check ((group_id is null) <> (connection_id is null));
 
-  const supabaseUrl = Deno.env.get('SUPABASE_URL');
-  const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!supabaseUrl || !anonKey || !serviceKey) {
-    return refuse('server_error', 500);
-  }
+alter table public.moderation_flags
+  alter column group_id drop not null,
+  add column if not exists connection_id uuid references public.connections (id) on delete cascade;
 
-  // Who is sending: the caller's JWT.
-  const authHeader = request.headers.get('Authorization');
-  if (!authHeader?.toLowerCase().startsWith('bearer ')) {
-    return refuse('signed_out', 401);
-  }
-  const userClient = createClient(supabaseUrl, anonKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-  const { data: userData, error: userError } = await userClient.auth.getUser(
-    authHeader.slice(7).trim(),
-  );
-  const userId = userData.user?.id;
-  if (userError || !userId) {
-    return refuse('signed_out', 401);
-  }
+alter table public.moderation_flags
+  drop constraint if exists moderation_flags_one_place,
+  add constraint moderation_flags_one_place
+    check ((group_id is null) <> (connection_id is null));
 
-  const admin = createClient(supabaseUrl, serviceKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-
-  // Frozen chat: the same rule as group chat (profiles.chat_banned_at set, by the 5-a-month
-  // contact-info freeze or by hand). Group chat also refuses when the profile can't be read.
-  const profile = await admin
-    .from('profiles')
-    .select('chat_banned_at')
-    .eq('id', userId)
-    .maybeSingle();
-  if (profile.error) {
-    return refuse('server_error', 500);
-  }
-  if (profile.data?.chat_banned_at) {
-    return refuse('chat_frozen', 403);
-  }
-
-  // The message.
-  let payload: { connection_id?: unknown; body?: unknown };
-  try {
-    payload = (await request.json()) as { connection_id?: unknown; body?: unknown };
-  } catch {
-    return refuse('empty', 400);
-  }
-  const connectionId = typeof payload.connection_id === 'string' ? payload.connection_id : '';
-  const body = typeof payload.body === 'string' ? payload.body.trim() : '';
-  if (!body) {
-    return refuse('empty', 400);
-  }
-  if (body.length > MAX_LENGTH) {
-    return refuse('too_long', 400);
-  }
-  if (!connectionId) {
-    return refuse('not_connected', 403);
-  }
-
-  // The caller must be one of the two people, and the partnership must be accepted.
-  // Blocked, pending and declined all refuse.
-  const connection = await admin
-    .from('connections')
-    .select('requester_id, addressee_id, status')
-    .eq('id', connectionId)
-    .maybeSingle();
-  if (connection.error) {
-    return refuse('server_error', 500);
-  }
-  const row = connection.data as
-    | { requester_id?: string | null; addressee_id?: string | null; status?: string | null }
-    | null;
-  const isParticipant = row != null && (row.requester_id === userId || row.addressee_id === userId);
-  if (!row || !isParticipant || row.status !== 'accepted') {
-    return refuse('not_connected', 403);
-  }
-  const partnerId = row.requester_id === userId ? row.addressee_id : row.requester_id;
-  if (!partnerId) {
-    return refuse('not_connected', 403);
-  }
-
-  // ---------------------------------------------------------------------------------------------
-  // 12e: user_blocks check goes here (NOT BUILT YET).
-  // When slice 12e lands, refuse with 'not_connected' if either person has blocked the other,
-  // e.g. via the is_blocked_between(userId, partnerId) function from the 12e migration.
-  // ---------------------------------------------------------------------------------------------
-
-  // At most 20 messages a minute per sender, counted from the messages table.
-  const since = new Date(Date.now() - RATE_WINDOW_MS).toISOString();
-  const recent = await admin
-    .from('messages')
-    .select('id', { count: 'exact', head: true })
-    .eq('sender_id', userId)
-    .gte('created_at', since);
-  if (recent.error) {
-    return refuse('server_error', 500);
-  }
-  if ((recent.count ?? 0) >= RATE_LIMIT) {
-    return refuse('rate_limited', 429);
-  }
-
-  // Word filter (the shared list in _shared/wordFilter.ts).
-  if (messageHasBlockedWord(body)) {
-    return refuse('filtered', 400);
-  }
-
-  // Teen contact-info rule, the same as groups: when either person is under 18, under 13,
-  // prefers not to say, or has no age on file (or the ages can't be read), contact info and links
-  // are refused, and the attempt is logged to contact_info_attempts with the same thresholds,
-  // moderation_flags rows and safety alerts as group chat.
-  let sensitive = true;
-  const ages = await admin.from('profiles').select('age_range').in('id', [userId, partnerId]);
-  if (!ages.error) {
-    const rows = ages.data ?? [];
-    sensitive =
-      rows.length < 2 || rows.some((profile) => needsContactBlock(profile.age_range as string | null));
-  }
-  if (sensitive && hasContactInfo(body)) {
-    await recordContactAttempt(admin, {
-      place: { connection_id: connectionId },
-      placeName: () => Promise.resolve('Partner chat'),
-      senderId: userId,
-      body,
-    });
-    return refuse('contact_info', 400);
-  }
-
-  // Save it with the service role: the sender is the caller and partner chat has no goal tags.
-  const inserted = await admin
-    .from('messages')
-    .insert({
-      connection_id: connectionId,
-      sender_id: userId,
-      body,
-      goal_id: null,
-    })
-    .select(MESSAGE_COLUMNS)
-    .single();
-  if (inserted.error || !inserted.data) {
-    return refuse('server_error', 500);
-  }
-
-  return json(inserted.data, 200);
-});
+commit;

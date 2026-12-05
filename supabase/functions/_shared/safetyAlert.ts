@@ -1,5 +1,27 @@
 export type AlertKind = 'urgent' | 'urgent (self-harm)' | 'new report' | 'auto-flag' | 'chat error';
 
+/** Emails ALERT_EMAIL through Resend. Does nothing when either secret is missing. */
+async function sendAlertEmail(subject: string, text: string): Promise<void> {
+  const apiKey = Deno.env.get('RESEND_API_KEY');
+  const to = Deno.env.get('ALERT_EMAIL');
+  if (!apiKey || !to) {
+    return;
+  }
+  await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: 'onboarding@resend.dev',
+      to: [to],
+      subject,
+      text,
+    }),
+  });
+}
+
 export async function sendSafetyAlert(input: {
   kind: AlertKind;
   groupName: string;
@@ -10,11 +32,6 @@ export async function sendSafetyAlert(input: {
   message: string;
   flagId: string | null;
 }): Promise<void> {
-  const apiKey = Deno.env.get('RESEND_API_KEY');
-  const to = Deno.env.get('ALERT_EMAIL');
-  if (!apiKey || !to) {
-    return;
-  }
   const text = [
     `Group: ${input.groupName}`,
     `Sender: ${input.senderName} (${input.senderId})`,
@@ -24,17 +41,30 @@ export async function sendSafetyAlert(input: {
     `Time: ${new Date().toISOString()}`,
     `moderation_flags id: ${input.flagId ?? ''}`,
   ].join('\n');
-  await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      from: 'onboarding@resend.dev',
-      to: [to],
-      subject: `TrackIt: ${input.kind} in ${input.groupName}`,
-      text,
-    }),
-  });
+  await sendAlertEmail(`TrackIt: ${input.kind} in ${input.groupName}`, text);
+}
+
+/** A person report (report-person): who reported whom, why, and the message if there was one. */
+export async function sendPersonReportAlert(input: {
+  reporterName: string;
+  reporterId: string;
+  reportedName: string;
+  reportedId: string;
+  reason: string;
+  note: string | null;
+  message: string | null;
+  alsoBlocked: boolean;
+  reportId: string | null;
+}): Promise<void> {
+  const text = [
+    `Reported: ${input.reportedName} (${input.reportedId})`,
+    `Reported by: ${input.reporterName} (${input.reporterId})`,
+    `Reason: ${input.reason}`,
+    `Note: ${input.note ?? ''}`,
+    `Message: ${input.message ?? ''}`,
+    `Also blocked: ${input.alsoBlocked ? 'yes' : 'no'}`,
+    `Time: ${new Date().toISOString()}`,
+    `person_reports id: ${input.reportId ?? ''}`,
+  ].join('\n');
+  await sendAlertEmail(`TrackIt: person report about ${input.reportedName}`, text);
 }

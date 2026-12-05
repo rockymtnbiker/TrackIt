@@ -7,7 +7,7 @@ import { messageHasBlockedWord } from '../_shared/wordFilter.ts';
  * Input: { connection_id, body }, signed in with the caller's JWT.
  * Success: 200 with the saved messages row.
  * Refusal: { error: code } with one of these stable codes (the app shows its own line for each):
- *   chat_frozen, empty, too_long, not_connected, rate_limited, filtered, contact_info
+ *   chat_frozen, empty, too_long, not_connected, blocked, rate_limited, filtered, contact_info
  * plus signed_out (401) and server_error (500), which the app shows as a general failure.
  */
 
@@ -26,6 +26,7 @@ type ErrorCode =
   | 'empty'
   | 'too_long'
   | 'not_connected'
+  | 'blocked'
   | 'rate_limited'
   | 'filtered'
   | 'contact_info'
@@ -133,11 +134,15 @@ Deno.serve(async (request) => {
     return refuse('not_connected', 403);
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // 12e: user_blocks check goes here (NOT BUILT YET).
-  // When slice 12e lands, refuse with 'not_connected' if either person has blocked the other,
-  // e.g. via the is_blocked_between(userId, partnerId) function from the 12e migration.
-  // ---------------------------------------------------------------------------------------------
+  // A block in either direction pauses messages (user_blocks, slice 12e). If the check can't run,
+  // the message is not sent.
+  const blockCheck = await admin.rpc('is_blocked_between', { p_a: userId, p_b: partnerId });
+  if (blockCheck.error) {
+    return refuse('server_error', 500);
+  }
+  if (blockCheck.data === true) {
+    return refuse('blocked', 403);
+  }
 
   // At most 20 messages a minute per sender, counted from the messages table.
   const since = new Date(Date.now() - RATE_WINDOW_MS).toISOString();

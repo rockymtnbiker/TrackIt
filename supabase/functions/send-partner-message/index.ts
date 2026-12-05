@@ -7,7 +7,7 @@ import { messageHasBlockedWord } from '../_shared/wordFilter.ts';
  * Input: { connection_id, body }, signed in with the caller's JWT.
  * Success: 200 with the saved messages row.
  * Refusal: { error: code } with one of these stable codes (the app shows its own line for each):
- *   empty, too_long, not_connected, rate_limited, filtered, contact_info
+ *   chat_frozen, empty, too_long, not_connected, rate_limited, filtered, contact_info
  * plus signed_out (401) and server_error (500), which the app shows as a general failure.
  */
 
@@ -22,6 +22,7 @@ const RATE_WINDOW_MS = 60_000;
 const MESSAGE_COLUMNS = 'id, connection_id, sender_id, body, goal_id, created_at';
 
 type ErrorCode =
+  | 'chat_frozen'
   | 'empty'
   | 'too_long'
   | 'not_connected'
@@ -73,6 +74,24 @@ Deno.serve(async (request) => {
     return refuse('signed_out', 401);
   }
 
+  const admin = createClient(supabaseUrl, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+
+  // Frozen chat: the same rule as group chat (profiles.chat_banned_at set, by the 5-a-month
+  // contact-info freeze or by hand). Group chat also refuses when the profile can't be read.
+  const profile = await admin
+    .from('profiles')
+    .select('chat_banned_at')
+    .eq('id', userId)
+    .maybeSingle();
+  if (profile.error) {
+    return refuse('server_error', 500);
+  }
+  if (profile.data?.chat_banned_at) {
+    return refuse('chat_frozen', 403);
+  }
+
   // The message.
   let payload: { connection_id?: unknown; body?: unknown };
   try {
@@ -91,10 +110,6 @@ Deno.serve(async (request) => {
   if (!connectionId) {
     return refuse('not_connected', 403);
   }
-
-  const admin = createClient(supabaseUrl, serviceKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
 
   // The caller must be one of the two people, and the partnership must be accepted.
   // Blocked, pending and declined all refuse.

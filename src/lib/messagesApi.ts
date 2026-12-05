@@ -111,6 +111,8 @@ export async function getMessages(
 
 /** The send-partner-message refusals and the line the chat shows under the composer for each. */
 export const PARTNER_SEND_LINES: Record<string, string> = {
+  // Same wording as group chat's frozen-chat refusal (send-group-message BANNED).
+  chat_frozen: "You can't send messages right now.",
   filtered: "That message can't be sent. Try rewording it.",
   contact_info: "Phone numbers, emails and handles can't be shared here.",
   rate_limited: 'Slow down a little.',

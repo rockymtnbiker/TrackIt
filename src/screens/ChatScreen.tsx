@@ -7,7 +7,8 @@ import {
   Alert,
   FlatList,
   Keyboard,
-  Modal,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -15,15 +16,10 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFloatingTabBarHeight } from '../navigation/FloatingTabBar';
-import { KeyboardSafe } from '../components/KeyboardSafe';
-import { PartnerGoalsView } from '../components/PartnerGoalsView';
 import { showActionSheet } from '../components/showActionSheet';
 import { useAuth } from '../context/AuthContext';
 import { useCommunity } from '../context/CommunityContext';
-import { blockPartner, getGoalsSharedWithMe, removePartner } from '../lib/communityApi';
-import { getAllGoals } from '../lib/goalTreeApi';
-import { toLocalDateString, todayLocal } from '../lib/localDate';
+import { blockPartner } from '../lib/communityApi';
 import {
   deleteMessage,
   getMessages,
@@ -33,110 +29,33 @@ import {
   sendMessage,
   type ChatMessage,
 } from '../lib/messagesApi';
+import { avatarLetters } from '../lib/partners';
 import type { CommunityStackParamList } from '../navigation/CommunityStackNavigator';
-import type { Goal } from '../types/goal';
-import { addDays } from '../utils/date';
+import { colors, fonts, radius, space, tap } from '../theme';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'Chat'>;
 
-type GoalLink = {
-  title: string;
-  mine: boolean;
-};
+/** New messages are checked this often while the chat is open. */
+const POLL_MS = 10000;
+const COMPOSER_HEIGHT = 52;
+/** The composer sits 24 from the bottom (more on phones with a larger home bar). */
+const COMPOSER_BOTTOM = 24;
 
-type ChatRow =
-  | { type: 'day'; key: string; label: string }
-  | { type: 'bubble'; key: string; message: ChatMessage; showTime: boolean };
-
-function roleTitle(role: 'partner' | 'coach'): string {
-  return role === 'coach' ? 'Achievement Coach' : 'Accountability partner';
-}
-
-function messageDay(iso: string): string | null {
-  const date = new Date(iso);
-  if (!Number.isFinite(date.getTime())) {
-    return null;
-  }
-  return toLocalDateString(date);
-}
-
-function dayLabel(iso: string): string {
-  const day = messageDay(iso);
-  if (!day) {
-    return '';
-  }
-  const today = todayLocal();
-  if (day === today) {
-    return 'Today';
-  }
-  if (day === addDays(today, -1)) {
-    return 'Yesterday';
-  }
-  return new Date(iso).toLocaleDateString(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  });
-}
-
-function clockTime(iso: string): string {
-  const date = new Date(iso);
-  if (!Number.isFinite(date.getTime())) {
-    return '';
-  }
-  return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-}
-
-/** Newest first, so an inverted list shows the oldest day at the top. */
-function buildRows(messages: ChatMessage[]): ChatRow[] {
-  const rows: ChatRow[] = [];
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    const newer = index + 1 < messages.length ? messages[index + 1] : null;
-    const older = index > 0 ? messages[index - 1] : null;
-    const day = messageDay(message.createdAt) ?? '';
-    const newerDay = newer ? (messageDay(newer.createdAt) ?? '') : '';
-    const olderDay = older ? (messageDay(older.createdAt) ?? '') : '';
-    const showTime = !newer || newer.senderId !== message.senderId || newerDay !== day;
-    rows.push({ type: 'bubble', key: message.id, message, showTime });
-    if (!older || olderDay !== day) {
-      const label = dayLabel(message.createdAt);
-      if (label) {
-        rows.push({ type: 'day', key: `day-${day || message.id}`, label });
-      }
-    }
-  }
-  return rows;
-}
-
-function ChatTitle({ name, role }: { name: string; role: string }) {
-  return (
-    <View style={styles.titleBlock}>
-      <Text style={styles.titleName} numberOfLines={1}>
-        {name}
-      </Text>
-      <Text style={styles.titleRole} numberOfLines={1}>
-        {role}
-      </Text>
-    </View>
-  );
-}
-
+/**
+ * Partner chat (board PartnerChat): a task screen with no bar. Header with the partner's icon and
+ * screen name, "Only you and Sam can see this chat.", bubbles (newest at the bottom), and the
+ * composer pinned at the bottom. Long-press your own message to delete it; long-press theirs for
+ * version 1's Report and Block until slice 12e replaces them. Messages are not tagged to goals.
+ */
 export default function ChatScreen({ navigation, route }: Props) {
-  const { connectionId, otherId, otherName, role, fromReflection } = route.params;
-  const isCoach = role === 'coach';
+  const { connectionId, otherId, otherName, otherLetters, fromReflection } = route.params;
   const { user } = useAuth();
   const { clearUnread } = useCommunity();
   const insets = useSafeAreaInsets();
-  const tabBarHeight = useFloatingTabBarHeight();
-  const listRef = useRef<FlatList<ChatRow>>(null);
+  const listRef = useRef<FlatList<ChatMessage>>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
-  const newestIdRef = useRef<string | null>(null);
-  const awayFromBottom = useRef(false);
-  const keyboardOpenRef = useRef(false);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const leaving = useRef(false);
-  const [tab, setTab] = useState<'chat' | 'goals'>('chat');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -144,16 +63,20 @@ export default function ChatScreen({ navigation, route }: Props) {
   const [draft, setDraft] = useState('');
   const [sendError, setSendError] = useState<string | null>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
-  const [shareOpen, setShareOpen] = useState(false);
-  const [goalLinks, setGoalLinks] = useState<Map<string, GoalLink>>(() => new Map());
-  const [goalsReady, setGoalsReady] = useState(false);
-  const [tagGoalId, setTagGoalId] = useState<string | null>(route.params.goalId ?? null);
-  const [hasNew, setHasNew] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   messagesRef.current = messages;
-  const rows = useMemo(() => buildRows(messages), [messages]);
+  // Newest first: the list is inverted, so the newest sits at the bottom.
+  const rows = useMemo(() => [...messages].reverse(), [messages]);
   const canSend = draft.trim().length > 0;
+
+  useLayoutEffect(() => {
+    navigation.setOptions({ headerShown: false });
+  }, [navigation]);
+
+  const toNewest = useCallback((animated: boolean) => {
+    listRef.current?.scrollToOffset({ offset: 0, animated });
+  }, []);
 
   const noteRead = useCallback(() => {
     void markRead(connectionId)
@@ -172,159 +95,26 @@ export default function ChatScreen({ navigation, route }: Props) {
     }, 2200);
   }, []);
 
-  useEffect(() => {
-    return () => {
+  useEffect(
+    () => () => {
       if (noticeTimer.current) {
         clearTimeout(noticeTimer.current);
       }
-    };
-  }, []);
-
-  const returnToConnect = useCallback(() => {
-    navigation.popToTop();
-    navigation.getParent()?.dispatch(
-      CommonActions.navigate({
-        name: 'Community',
-        params: { screen: 'CommunityMain' },
-      }),
-    );
-  }, [navigation]);
-
-  const finishPartnerAction = useCallback(
-    (action: () => Promise<void>, failureTitle: string) => {
-      if (leaving.current) {
-        return;
-      }
-      leaving.current = true;
-      void (async () => {
-        try {
-          await action();
-          returnToConnect();
-        } catch (error) {
-          leaving.current = false;
-          const message = error instanceof Error && error.message ? error.message : failureTitle;
-          Alert.alert(failureTitle, message);
-        }
-      })();
     },
-    [returnToConnect],
+    [],
   );
 
-  const confirmRemove = useCallback(() => {
-    Alert.alert(
-      `Remove ${otherName}?`,
-      "You'll both stop seeing each other's shared goals. You can invite each other again later.",
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: () => finishPartnerAction(() => removePartner(connectionId), 'Could not remove partner'),
-        },
-      ],
-    );
-  }, [connectionId, finishPartnerAction, otherName]);
-
-  const confirmBlock = useCallback(() => {
-    Alert.alert(
-      `Block ${otherName}?`,
-      "You'll stop seeing each other's goals and they can't invite you again.",
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Block',
-          style: 'destructive',
-          onPress: () => finishPartnerAction(() => blockPartner(connectionId), 'Could not block partner'),
-        },
-      ],
-    );
-  }, [connectionId, finishPartnerAction, otherName]);
-
-  const openMenu = useCallback(() => {
-    const removeLabel = `Remove ${otherName}`;
-    const blockLabel = `Block ${otherName}`;
-    const options = isCoach ? ['What I share', removeLabel, blockLabel] : [removeLabel, blockLabel];
-    showActionSheet(
-      'More',
-      options,
-      (index) => {
-        const choice = options[index];
-        if (choice === 'What I share') {
-          setShareOpen(true);
-          return;
-        }
-        if (choice === removeLabel) {
-          confirmRemove();
-          return;
-        }
-        if (choice === blockLabel) {
-          confirmBlock();
-        }
-      },
-      [blockLabel],
-    );
-  }, [confirmBlock, confirmRemove, isCoach, otherName]);
-
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      headerTitle: () => <ChatTitle name={otherName} role={roleTitle(role)} />,
-      headerRight: () => (
-        <Pressable
-          onPress={openMenu}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="More"
-          style={styles.menuButton}
-        >
-          <Ionicons name="ellipsis-horizontal" size={22} color="#007aff" />
-        </Pressable>
-      ),
-    });
-  }, [navigation, openMenu, otherName, role]);
-
-  const clearTag = useCallback(() => {
-    setTagGoalId(null);
-    navigation.setParams({ goalId: undefined });
-  }, [navigation]);
-
   useEffect(() => {
-    return navigation.addListener('blur', () => {
-      setTagGoalId(null);
-    });
-  }, [navigation]);
-
-  useEffect(() => {
-    const newest = messages.length > 0 ? messages[messages.length - 1].id : null;
-    const previous = newestIdRef.current;
-    newestIdRef.current = newest;
-    if (previous && newest && previous !== newest && awayFromBottom.current) {
-      setHasNew(true);
-    }
-  }, [messages]);
-
-  const jumpToNewest = useCallback(() => {
-    setHasNew(false);
-    awayFromBottom.current = false;
-    listRef.current?.scrollToOffset({ offset: 0, animated: true });
-  }, []);
-
-  useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', () => {
-      keyboardOpenRef.current = true;
+    const show = Keyboard.addListener('keyboardWillShow', () => {
       setKeyboardOpen(true);
-      setHasNew(false);
-      awayFromBottom.current = false;
-      listRef.current?.scrollToOffset({ offset: 0, animated: true });
+      toNewest(true);
     });
-    const hide = Keyboard.addListener('keyboardDidHide', () => {
-      keyboardOpenRef.current = false;
-      setKeyboardOpen(false);
-    });
+    const hide = Keyboard.addListener('keyboardWillHide', () => setKeyboardOpen(false));
     return () => {
       show.remove();
       hide.remove();
     };
-  }, []);
+  }, [toNewest]);
 
   const rememberMessages = useCallback((next: ChatMessage[]) => {
     messagesRef.current = next;
@@ -335,33 +125,6 @@ export default function ChatScreen({ navigation, route }: Props) {
     useCallback(() => {
       let cancelled = false;
       noteRead();
-
-      const loadTitles = async () => {
-        const [mineResult, sharedResult] = await Promise.allSettled([
-          getAllGoals(),
-          otherId
-            ? getGoalsSharedWithMe(otherId)
-            : Promise.resolve({ goals: [] as Goal[], entries: [] }),
-        ]);
-        if (cancelled) {
-          return;
-        }
-        const map = new Map<string, GoalLink>();
-        if (mineResult.status === 'fulfilled') {
-          for (const goal of mineResult.value) {
-            map.set(goal.id, { title: goal.title.trim() || 'Untitled', mine: true });
-          }
-        }
-        if (sharedResult.status === 'fulfilled') {
-          for (const goal of sharedResult.value.goals) {
-            if (!map.has(goal.id)) {
-              map.set(goal.id, { title: goal.title.trim() || 'Untitled', mine: false });
-            }
-          }
-        }
-        setGoalLinks(map);
-        setGoalsReady(true);
-      };
 
       const loadLatest = async () => {
         try {
@@ -376,6 +139,7 @@ export default function ChatScreen({ navigation, route }: Props) {
           }
           rememberMessages(next);
           setSendError((current) => (current === "Couldn't load messages." ? null : current));
+          toNewest(false);
         } catch {
           if (!cancelled && messagesRef.current.length === 0) {
             setSendError("Couldn't load messages.");
@@ -386,8 +150,6 @@ export default function ChatScreen({ navigation, route }: Props) {
           }
         }
       };
-
-      void loadTitles();
       void loadLatest();
 
       const timer = setInterval(() => {
@@ -410,14 +172,14 @@ export default function ChatScreen({ navigation, route }: Props) {
             // Keep the messages already on screen.
           }
         })();
-      }, 10000);
+      }, POLL_MS);
 
       return () => {
         cancelled = true;
         clearInterval(timer);
         noteRead();
       };
-    }, [connectionId, noteRead, otherId, rememberMessages, user?.id]),
+    }, [connectionId, noteRead, rememberMessages, toNewest, user?.id]),
   );
 
   const loadEarlier = async () => {
@@ -450,31 +212,29 @@ export default function ChatScreen({ navigation, route }: Props) {
       connectionId,
       senderId: user.id,
       body: text,
-      goalId: tagGoalId,
+      goalId: null,
       createdAt: new Date().toISOString(),
     };
     rememberMessages([...messagesRef.current, optimistic]);
+    toNewest(true);
     try {
-      const saved = await sendMessage(connectionId, text, tagGoalId);
+      // Sent directly for now; slice 12b-2 moves sending to a server function.
+      const saved = await sendMessage(connectionId, text);
       if (fromReflection) {
         navigation.goBack();
         return;
       }
-      rememberMessages(mergeMessages(
-        messagesRef.current.filter((message) => message.id !== tempId),
-        [saved],
-      ));
+      rememberMessages(
+        mergeMessages(
+          messagesRef.current.filter((message) => message.id !== tempId),
+          [saved],
+        ),
+      );
     } catch {
       rememberMessages(messagesRef.current.filter((message) => message.id !== tempId));
       setDraft((current) => (current.trim() ? current : text));
       setSendError("Couldn't send that.");
     }
-  };
-
-  const dropMessage = (id: string) => {
-    const next = messagesRef.current.filter((item) => item.id !== id);
-    newestIdRef.current = next.length > 0 ? next[next.length - 1].id : null;
-    rememberMessages(next);
   };
 
   const confirmDelete = (message: ChatMessage) => {
@@ -489,7 +249,7 @@ export default function ChatScreen({ navigation, route }: Props) {
               if (!message.id.startsWith('local-')) {
                 await deleteMessage(message.id);
               }
-              dropMessage(message.id);
+              rememberMessages(messagesRef.current.filter((item) => item.id !== message.id));
             } catch {
               Alert.alert('Could not delete', 'Could not delete that message.');
             }
@@ -499,6 +259,7 @@ export default function ChatScreen({ navigation, route }: Props) {
     ]);
   };
 
+  // Version 1's Report and Block, unchanged until slice 12e.
   const confirmReport = (message: ChatMessage) => {
     Alert.alert("Report this message? We'll review it.", undefined, [
       { text: 'Cancel', style: 'cancel' },
@@ -518,532 +279,355 @@ export default function ChatScreen({ navigation, route }: Props) {
     ]);
   };
 
-  const onMessageLongPress = (message: ChatMessage) => {
+  const confirmBlock = () => {
+    Alert.alert(
+      `Block ${otherName}?`,
+      "You'll stop seeing each other's goals and they can't invite you again.",
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Block',
+          style: 'destructive',
+          onPress: () => {
+            if (leaving.current) {
+              return;
+            }
+            leaving.current = true;
+            void (async () => {
+              try {
+                await blockPartner(connectionId);
+                navigation.popToTop();
+                navigation.getParent()?.dispatch(
+                  CommonActions.navigate({ name: 'Community', params: { screen: 'CommunityMain' } }),
+                );
+              } catch (error) {
+                leaving.current = false;
+                Alert.alert(
+                  'Could not block partner',
+                  error instanceof Error && error.message ? error.message : 'Please try again.',
+                );
+              }
+            })();
+          },
+        },
+      ],
+    );
+  };
+
+  const onLongPress = (message: ChatMessage) => {
     if (message.senderId === user?.id) {
       showActionSheet('Message', ['Delete'], () => confirmDelete(message), ['Delete']);
       return;
     }
-    showActionSheet('Message', ['Report'], () => confirmReport(message));
+    const blockLabel = `Block ${otherName}`;
+    showActionSheet(
+      'Message',
+      ['Report', blockLabel],
+      (index) => (index === 0 ? confirmReport(message) : confirmBlock()),
+      [blockLabel],
+    );
   };
 
-  const openGoal = (goalId: string) => {
-    const info = goalLinks.get(goalId);
-    if (!info) {
-      return;
-    }
-    if (info.mine) {
-      navigation.navigate('Goal', { goalId });
-      return;
-    }
-    navigation.navigate('Goal', {
-      goalId,
-      readOnly: true,
-      ownerId: otherId ?? undefined,
-      sharedByName: otherName,
-    });
-  };
-
-  const openSharedGoal = (goal: Goal) => {
-    if (!otherId) {
-      return;
-    }
-    navigation.navigate('Goal', {
-      goalId: goal.id,
-      readOnly: true,
-      ownerId: otherId,
-      sharedByName: otherName,
-    });
-  };
+  const composerBottom = keyboardOpen ? space.md : Math.max(insets.bottom, COMPOSER_BOTTOM);
 
   return (
-    <View style={styles.screen}>
-      {isCoach ? null : (
-        <View style={styles.segmentBar}>
-          <View style={styles.segments}>
-            <Pressable
-              onPress={() => {
-                setHasNew(false);
-                awayFromBottom.current = false;
-                setTab('chat');
-              }}
-              style={[styles.segment, tab === 'chat' && styles.segmentOn]}
-              accessibilityRole="button"
-              accessibilityState={{ selected: tab === 'chat' }}
-              accessibilityLabel="Chat"
-            >
-              <Text style={[styles.segmentText, tab === 'chat' && styles.segmentTextOn]}>Chat</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setTab('goals')}
-              style={[styles.segment, tab === 'goals' && styles.segmentOn]}
-              accessibilityRole="button"
-              accessibilityState={{ selected: tab === 'goals' }}
-              accessibilityLabel="Goals"
-            >
-              <Text style={[styles.segmentText, tab === 'goals' && styles.segmentTextOn]}>Goals</Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
-
-      {tab === 'goals' && !isCoach ? (
-        <PartnerGoalsView
-          partnerId={otherId}
-          name={otherName}
-          onOpenGoal={openSharedGoal}
-        />
-      ) : (
-        <KeyboardSafe style={styles.screen}>
-          <View style={styles.messages}>
-            <FlatList
-              ref={listRef}
-              style={styles.messages}
-              data={rows}
-              inverted
-              keyExtractor={(item) => item.key}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={[styles.list, rows.length === 0 && styles.listEmpty]}
-              maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 48 }}
-              onScroll={(event) => {
-                const atBottom = event.nativeEvent.contentOffset.y <= 48;
-                awayFromBottom.current = !atBottom;
-                if (atBottom) {
-                  setHasNew((current) => (current ? false : current));
-                }
-              }}
-              scrollEventThrottle={16}
-              onLayout={() => {
-                if (keyboardOpenRef.current) {
-                  listRef.current?.scrollToOffset({ offset: 0, animated: false });
-                }
-              }}
-              ListFooterComponent={
-                hasMore ? (
-                  <Pressable
-                    onPress={() => void loadEarlier()}
-                    disabled={loadingEarlier}
-                    style={({ pressed }) => [styles.earlier, pressed && styles.pressed]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Load earlier messages"
-                  >
-                    {loadingEarlier ? (
-                      <ActivityIndicator color="#007aff" />
-                    ) : (
-                      <Text style={styles.earlierText}>Load earlier messages</Text>
-                    )}
-                  </Pressable>
-                ) : undefined
-              }
-              ListEmptyComponent={
-                loading ? (
-                  <ActivityIndicator color="#007aff" style={styles.loading} />
-                ) : (
-                  <Text style={styles.empty}>Say hi to {otherName}.</Text>
-                )
-              }
-              renderItem={({ item }) => {
-                if (item.type === 'day') {
-                  return <Text style={styles.day}>{item.label}</Text>;
-                }
-                const message = item.message;
-                const mine = message.senderId === user?.id;
-                const link = message.goalId ? goalLinks.get(message.goalId) : undefined;
-                const about =
-                  message.goalId && goalsReady
-                    ? link
-                      ? `Goal: ${link.title}`
-                      : 'Goal: no longer shared'
-                    : null;
-                return (
-                  <Pressable
-                    onLongPress={() => onMessageLongPress(message)}
-                    delayLongPress={350}
-                    style={[styles.group, mine ? styles.groupMine : styles.groupTheirs]}
-                    accessibilityHint={mine ? 'Delete this message' : 'Report this message'}
-                  >
-                    <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
-                      {about ? (
-                        link && message.goalId ? (
-                          <Pressable
-                            onPress={() => openGoal(message.goalId as string)}
-                            onLongPress={() => onMessageLongPress(message)}
-                            delayLongPress={350}
-                            accessibilityRole="button"
-                            accessibilityLabel={about}
-                          >
-                            <Text style={[styles.about, mine ? styles.aboutMine : styles.aboutTheirs]}>
-                              {about}
-                            </Text>
-                          </Pressable>
-                        ) : (
-                          <Text style={[styles.about, mine ? styles.aboutMine : styles.aboutTheirs]}>
-                            {about}
-                          </Text>
-                        )
-                      ) : null}
-                      <Text style={[styles.body, mine && styles.bodyMine]}>{message.body}</Text>
-                    </View>
-                    {item.showTime ? (
-                      <Text style={styles.time}>{clockTime(message.createdAt)}</Text>
-                    ) : null}
-                  </Pressable>
-                );
-              }}
-            />
-            {hasNew ? (
-              <Pressable
-                onPress={jumpToNewest}
-                style={({ pressed }) => [styles.newPill, pressed && styles.pressed]}
-                accessibilityRole="button"
-                accessibilityLabel="New messages"
-              >
-                <Text style={styles.newPillText}>New messages ↓</Text>
-              </Pressable>
-            ) : null}
-            {notice ? (
-              <View pointerEvents="none" style={styles.toastWrap}>
-                <View style={styles.toast}>
-                  <Text style={styles.toastText}>{notice}</Text>
-                </View>
-              </View>
-            ) : null}
-          </View>
-          {sendError ? <Text style={styles.sendError}>{sendError}</Text> : null}
-          {tagGoalId ? (
-            <View style={styles.tagBar}>
-              <Text style={styles.tagText} numberOfLines={1}>
-                {goalLinks.get(tagGoalId)?.title
-                  ? `Goal: ${goalLinks.get(tagGoalId)?.title}`
-                  : 'Goal: …'}
-              </Text>
-              <Pressable
-                onPress={clearTag}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Remove goal"
-              >
-                <Text style={styles.tagRemove}>×</Text>
-              </Pressable>
-            </View>
-          ) : null}
-          <View
-            style={[
-              styles.composer,
-              { paddingBottom: keyboardOpen ? 8 : Math.max(insets.bottom, 8) + tabBarHeight },
-            ]}
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
+      <View style={{ paddingTop: insets.top + space.sm }}>
+        <View style={styles.header}>
+          <Pressable
+            onPress={() => navigation.goBack()}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            style={({ pressed }) => [styles.circle, pressed && styles.pressed]}
           >
-            <TextInput
-              style={styles.input}
-              value={draft}
-              onChangeText={(value) => {
-                setDraft(value);
-                if (sendError) {
-                  setSendError(null);
-                }
-              }}
-              placeholder={`Message ${otherName}`}
-              placeholderTextColor="#8e8e93"
-              maxLength={1000}
-              multiline
-            />
-            <Pressable
-              onPress={() => void send()}
-              disabled={!canSend}
-              style={styles.sendButton}
-              accessibilityRole="button"
-              accessibilityLabel="Send"
-              accessibilityState={{ disabled: !canSend }}
-            >
-              <Text style={[styles.sendLabel, !canSend && styles.sendDisabled]}>Send</Text>
-            </Pressable>
+            <Ionicons name="chevron-back" size={22} color={colors.text} />
+          </Pressable>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{avatarLetters(otherLetters, otherName)}</Text>
           </View>
-        </KeyboardSafe>
-      )}
-
-      <Modal
-        visible={shareOpen}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setShareOpen(false)}
-      >
-        <View style={styles.shareScreen}>
-          <View style={[styles.shareHeader, { paddingTop: Math.max(insets.top, 12) }]}>
-            <Text style={styles.shareTitle}>What I share</Text>
-            <Pressable
-              onPress={() => setShareOpen(false)}
-              accessibilityRole="button"
-              accessibilityLabel="Done"
-              hitSlop={8}
-            >
-              <Text style={styles.shareDone}>Done</Text>
-            </Pressable>
-          </View>
-          <PartnerGoalsView
-            partnerId={otherId}
-            name={otherName}
-            mode="share"
-            onOpenGoal={openSharedGoal}
-          />
+          <Text style={styles.name} numberOfLines={1} accessibilityRole="header">
+            {otherName}
+          </Text>
         </View>
-      </Modal>
-    </View>
+        <Text style={styles.privacy}>Only you and {otherName} can see this chat.</Text>
+      </View>
+
+      <View style={styles.flex}>
+        <FlatList
+          ref={listRef}
+          style={styles.flex}
+          data={rows}
+          inverted
+          keyExtractor={(item) => item.id}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[styles.list, rows.length === 0 && styles.listEmpty]}
+          maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 48 }}
+          ListFooterComponent={
+            hasMore ? (
+              <Pressable
+                onPress={() => void loadEarlier()}
+                disabled={loadingEarlier}
+                style={({ pressed }) => [styles.earlier, pressed && styles.pressed]}
+                accessibilityRole="button"
+              >
+                {loadingEarlier ? (
+                  <ActivityIndicator color={colors.muted} />
+                ) : (
+                  <Text style={styles.earlierText}>Load earlier messages</Text>
+                )}
+              </Pressable>
+            ) : undefined
+          }
+          ListEmptyComponent={
+            loading ? (
+              <ActivityIndicator color={colors.muted} style={styles.loading} />
+            ) : (
+              <Text style={styles.empty}>Say hi to {otherName}.</Text>
+            )
+          }
+          renderItem={({ item }) => {
+            const mine = item.senderId === user?.id;
+            return (
+              <Pressable
+                onLongPress={() => onLongPress(item)}
+                delayLongPress={350}
+                style={[styles.bubbleWrap, mine ? styles.wrapMine : styles.wrapTheirs]}
+                accessibilityHint={mine ? 'Long-press to delete' : 'Long-press to report'}
+              >
+                <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
+                  <Text style={[styles.body, mine && styles.bodyMine]}>{item.body}</Text>
+                </View>
+              </Pressable>
+            );
+          }}
+        />
+        <ChatKudosLineSlot />
+        {notice ? (
+          <View pointerEvents="none" style={styles.toastWrap}>
+            <View style={styles.toast}>
+              <Text style={styles.toastText}>{notice}</Text>
+            </View>
+          </View>
+        ) : null}
+      </View>
+
+      <ChatBlockStateSlot />
+      {sendError ? <Text style={styles.sendError}>{sendError}</Text> : null}
+      <View style={[styles.composer, { marginBottom: composerBottom }]}>
+        <TextInput
+          style={styles.input}
+          value={draft}
+          onChangeText={(value) => {
+            setDraft(value);
+            if (sendError) {
+              setSendError(null);
+            }
+          }}
+          placeholder={`Message ${otherName}`}
+          placeholderTextColor={colors.muted}
+          maxLength={1000}
+          returnKeyType="send"
+          onSubmitEditing={() => void send()}
+          blurOnSubmit={false}
+        />
+        <Pressable
+          onPress={() => void send()}
+          disabled={!canSend}
+          accessibilityRole="button"
+          accessibilityLabel="Send"
+          accessibilityState={{ disabled: !canSend }}
+          style={({ pressed }) => [
+            styles.send,
+            !canSend && styles.sendDisabled,
+            pressed && styles.pressed,
+          ]}
+        >
+          <Ionicons name="send" size={18} color={canSend ? colors.card : colors.muted} />
+        </Pressable>
+      </View>
+    </KeyboardAvoidingView>
   );
+}
+
+/** Hidden slot: a kudos sent or received shows as a small centered line (slice 13). */
+function ChatKudosLineSlot() {
+  return null;
+}
+
+/** Hidden slot: the blocked state in place of the composer (slice 12e). */
+function ChatBlockStateSlot() {
+  return null;
 }
 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#f2f2f7',
+    backgroundColor: colors.bg,
   },
-  titleBlock: {
-    alignItems: 'center',
-    maxWidth: 220,
+  flex: {
+    flex: 1,
   },
-  titleName: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#111',
-  },
-  titleRole: {
-    fontSize: 11,
-    color: '#6B6B70',
-  },
-  menuButton: {
-    minWidth: 44,
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  toastWrap: {
-    position: 'absolute',
-    left: 24,
-    right: 24,
-    bottom: 12,
-    alignItems: 'center',
-  },
-  toast: {
-    backgroundColor: '#1c1c1e',
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  toastText: {
-    color: '#fff',
-    fontSize: 15,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  segmentBar: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 8,
-    backgroundColor: '#f2f2f7',
-  },
-  segments: {
+  header: {
+    height: tap,
     flexDirection: 'row',
-    backgroundColor: '#e5e5ea',
-    borderRadius: 9,
-    padding: 2,
+    alignItems: 'center',
+    gap: space.md,
+    paddingHorizontal: space.lg,
   },
-  segment: {
-    flex: 1,
-    minHeight: 32,
-    borderRadius: 7,
+  circle: {
+    width: tap,
+    height: tap,
+    borderRadius: radius.pill,
+    backgroundColor: colors.card,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  segmentOn: {
-    backgroundColor: '#fff',
+  avatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.avatar,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  segmentText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#111',
+  avatarText: {
+    fontSize: 14,
+    fontWeight: fonts.bold,
+    color: colors.text,
   },
-  segmentTextOn: {
-    color: '#111',
-  },
-  messages: {
+  name: {
     flex: 1,
+    fontSize: 17,
+    fontWeight: fonts.semibold,
+    color: colors.text,
+  },
+  privacy: {
+    fontSize: 13,
+    color: colors.muted,
+    textAlign: 'center',
+    marginTop: space.md,
+    paddingHorizontal: space.lg,
   },
   list: {
-    flexGrow: 1,
-    padding: 16,
-    gap: 8,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
   },
   listEmpty: {
+    flexGrow: 1,
     justifyContent: 'center',
   },
-  newPill: {
-    position: 'absolute',
-    alignSelf: 'center',
-    bottom: 8,
-    backgroundColor: '#007aff',
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  newPillText: {
-    color: '#fff',
-    fontSize: 13,
-    fontWeight: '600',
-  },
   loading: {
-    marginTop: 24,
+    marginTop: space.lg,
   },
   empty: {
-    color: '#8e8e93',
-    fontSize: 16,
+    fontSize: 14,
+    color: colors.muted,
     textAlign: 'center',
-    marginTop: 24,
   },
   earlier: {
+    minHeight: tap,
     alignItems: 'center',
-    paddingVertical: 8,
+    justifyContent: 'center',
   },
   earlierText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#007aff',
+    fontSize: 14,
+    fontWeight: fonts.semibold,
+    color: colors.blueText,
   },
-  day: {
-    alignSelf: 'center',
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#8e8e93',
-    marginTop: 8,
+  bubbleWrap: {
+    marginTop: 10,
   },
-  group: {
-    maxWidth: '82%',
-    gap: 4,
-  },
-  groupMine: {
-    alignSelf: 'flex-end',
+  wrapMine: {
     alignItems: 'flex-end',
   },
-  groupTheirs: {
-    alignSelf: 'flex-start',
+  wrapTheirs: {
     alignItems: 'flex-start',
   },
   bubble: {
-    borderRadius: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  bubbleMine: {
-    backgroundColor: '#007aff',
+    paddingVertical: space.md,
+    paddingHorizontal: space.lg,
   },
   bubbleTheirs: {
-    backgroundColor: '#fff',
+    maxWidth: 290,
+    backgroundColor: colors.fill,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    borderBottomRightRadius: 20,
+    borderBottomLeftRadius: 6,
   },
-  about: {
-    fontSize: 13,
-    lineHeight: 18,
-    marginBottom: 4,
-  },
-  aboutMine: {
-    color: 'rgba(255,255,255,0.85)',
-  },
-  aboutTheirs: {
-    color: '#6B6B70',
+  bubbleMine: {
+    maxWidth: 270,
+    backgroundColor: colors.blue,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    borderBottomRightRadius: 6,
+    borderBottomLeftRadius: 20,
   },
   body: {
-    fontSize: 16,
-    lineHeight: 22,
-    color: '#1c1c1e',
+    fontSize: 15,
+    lineHeight: 21,
+    color: colors.text,
   },
   bodyMine: {
-    color: '#fff',
+    color: colors.card,
   },
-  time: {
-    fontSize: 11,
-    color: '#8e8e93',
+  toastWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: space.md,
+    alignItems: 'center',
+  },
+  toast: {
+    borderRadius: radius.pill,
+    backgroundColor: colors.text,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.lg,
+  },
+  toastText: {
+    fontSize: 14,
+    color: colors.card,
   },
   sendError: {
-    color: '#c62828',
     fontSize: 13,
-    paddingHorizontal: 16,
-    paddingBottom: 4,
-    backgroundColor: '#fff',
-  },
-  tagBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    backgroundColor: '#fff',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#d1d1d6',
-  },
-  tagText: {
-    flex: 1,
-    fontSize: 15,
-    color: '#111',
-  },
-  tagRemove: {
-    fontSize: 22,
-    lineHeight: 24,
-    color: '#8e8e93',
-    paddingHorizontal: 4,
+    color: colors.muted,
+    textAlign: 'center',
+    marginBottom: space.sm,
   },
   composer: {
+    marginHorizontal: 20,
+    height: COMPOSER_HEIGHT,
+    borderRadius: 26,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.line,
+    paddingLeft: 18,
+    paddingRight: space.sm,
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingTop: 8,
-    backgroundColor: '#fff',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#d1d1d6',
+    alignItems: 'center',
+    gap: space.sm,
   },
   input: {
     flex: 1,
-    minHeight: 40,
-    maxHeight: 120,
+    fontSize: 15,
+    color: colors.text,
+    paddingVertical: 0,
+  },
+  send: {
+    width: 40,
+    height: 40,
     borderRadius: 20,
-    backgroundColor: '#f2f2f7',
-    paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 10,
-    fontSize: 16,
-    color: '#1c1c1e',
-  },
-  sendButton: {
-    paddingHorizontal: 4,
-    paddingVertical: 10,
-  },
-  sendLabel: {
-    color: '#007aff',
-    fontSize: 17,
-    fontWeight: '600',
+    backgroundColor: colors.blue,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   sendDisabled: {
-    color: '#b0b0b5',
+    backgroundColor: colors.fill,
   },
   pressed: {
-    opacity: 0.55,
-  },
-  shareScreen: {
-    flex: 1,
-    backgroundColor: '#f2f2f7',
-  },
-  shareHeader: {
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#f2f2f7',
-  },
-  shareTitle: {
-    fontSize: 17,
-    fontWeight: '600',
-    color: '#111',
-  },
-  shareDone: {
-    fontSize: 17,
-    fontWeight: '600',
-    color: '#007aff',
+    opacity: 0.7,
   },
 });

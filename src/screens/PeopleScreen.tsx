@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CreateGroupSheet, GroupAgeSheet, JoinGroupSheet } from '../components/GroupSheets';
 import { InviteCodeSheet, RedeemInviteSheet } from '../components/InviteCodeSheet';
 import { useCommunity } from '../context/CommunityContext';
-import { getIconLetters, getMyShares, respondToInvite } from '../lib/communityApi';
+import { getMyShares, respondToInvite } from '../lib/communityApi';
 import { getGoal } from '../lib/goalTreeApi';
 import { groupErrorMessage, listMyGroups, type MyGroup } from '../lib/groupsApi';
 import {
@@ -67,7 +67,6 @@ export default function PeopleScreen({ navigation, route }: Props) {
   const { refreshConnections } = useCommunity();
   const [connections, setConnections] = useState<Connection[]>([]);
   const [shareCounts, setShareCounts] = useState<Map<string, number>>(new Map());
-  const [letters, setLetters] = useState<Map<string, string>>(new Map());
   const [codeInvites, setCodeInvites] = useState<PendingCode[]>([]);
   const [groups, setGroups] = useState<MyGroup[]>([]);
   const [groupsError, setGroupsError] = useState<string | null>(null);
@@ -109,18 +108,12 @@ export default function PeopleScreen({ navigation, route }: Props) {
     try {
       const next = await refreshConnections();
       setConnections(next);
-      const [shares, iconLetters] = await Promise.all([
-        getMyShares().catch(() => []),
-        getIconLetters(
-          next.map((connection) => connection.partnerId).filter((id): id is string => id != null),
-        ),
-      ]);
+      const shares = await getMyShares().catch(() => []);
       const counts = new Map<string, number>();
       for (const share of shares) {
         counts.set(share.viewerId, (counts.get(share.viewerId) ?? 0) + 1);
       }
       setShareCounts(counts);
-      setLetters(iconLetters);
     } catch (error) {
       setLoadError(errorMessage(error, 'Could not load partners.'));
     } finally {
@@ -258,7 +251,7 @@ export default function PeopleScreen({ navigation, route }: Props) {
           const name = partnerName(connection);
           return (
             <View key={connection.id} style={styles.row}>
-              <Avatar letters={avatarLetters(letters.get(connection.partnerId ?? ''), name)} />
+              <Avatar letters={avatarLetters(connection.iconLetters, name)} />
               <View style={styles.rowText}>
                 <Text style={styles.rowTitle} numberOfLines={1}>
                   {name}
@@ -299,7 +292,7 @@ export default function PeopleScreen({ navigation, route }: Props) {
               accessibilityLabel={`${name}, ${sub}`}
               style={({ pressed }) => [styles.row, pressed && styles.pressed]}
             >
-              <Avatar letters={avatarLetters(letters.get(connection.partnerId ?? ''), name)} />
+              <Avatar letters={avatarLetters(connection.iconLetters, name)} />
               <View style={styles.rowText}>
                 <Text style={styles.rowTitle} numberOfLines={1}>
                   {name}

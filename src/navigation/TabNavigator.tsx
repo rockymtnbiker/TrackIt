@@ -89,6 +89,8 @@ const FULL_SCREEN_ROUTES: readonly string[] = ['Create'];
  * Reflect hub pins its own button, and so do the goals and steps opened from it.
  */
 const BARLESS_STACK_ROUTES: readonly string[] = ['ReflectHub', 'WrapUp', 'WeekReflected'];
+/** Task screens that hide the bar while they are on top (the composer sits at the bottom). */
+const TOP_BARLESS_ROUTES: readonly string[] = ['Chat'];
 /** You is a top-level tab; which of its screens keep the bar is set in YouStackNavigator. */
 const YOU_ROUTE = 'You';
 // Every other route (Plan and Reflect) draws over the pages with the bar still showing.
@@ -146,6 +148,7 @@ function SlidingPager({ state, navigation, descriptors }: Omit<BottomTabBarProps
   const showBar =
     !FULL_SCREEN_ROUTES.includes(focused?.name ?? '') &&
     !underBarless &&
+    !TOP_BARLESS_ROUTES.includes(nestedName ?? '') &&
     (focused?.name !== YOU_ROUTE || youRouteShowsBar(nestedName));
 
   if (initialOffset.current == null && frame.width > 0) {

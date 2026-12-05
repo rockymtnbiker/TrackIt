@@ -13,6 +13,8 @@ export type Connection = {
   createdAt: string;
   /** When the partnership was accepted, if my_connections returns it; else null. */
   acceptedAt: string | null;
+  /** His icon letters (my_connections v2's other_letters); null until that migration has run. */
+  iconLetters: string | null;
 };
 
 export type GoalShare = {

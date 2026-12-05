@@ -23,7 +23,6 @@ import { useSettings } from '../context/SettingsContext';
 import {
   endPartnership,
   getGoalsSharedWithMe,
-  getIconLetters,
   getMySharesWith,
   shareGoal,
   unshareGoal,
@@ -31,7 +30,7 @@ import {
 import { isFinished } from '../lib/goalStatus';
 import { getAllGoals } from '../lib/goalTreeApi';
 import { todayLocal } from '../lib/localDate';
-import { avatarLetters, partnersSince, partnerWeekResult } from '../lib/partners';
+import { avatarLetters, partnerName, partnersSince, partnerWeekResult } from '../lib/partners';
 import type { CommunityStackParamList } from '../navigation/CommunityStackNavigator';
 import { useFloatingTabBarHeight } from '../navigation/FloatingTabBar';
 import { colors, fonts, radius, space, tap } from '../theme';
@@ -58,7 +57,6 @@ export default function PartnerScreen({ navigation, route }: Props) {
   const { settings } = useSettings();
   const { refreshConnections } = useCommunity();
   const [connection, setConnection] = useState<Connection | null>(null);
-  const [letters, setLetters] = useState<string | null>(null);
   const [theirGoals, setTheirGoals] = useState<Goal[]>([]);
   const [theirEntries, setTheirEntries] = useState<GoalEntry[]>([]);
   const [myGoals, setMyGoals] = useState<Goal[]>([]);
@@ -81,12 +79,11 @@ export default function PartnerScreen({ navigation, route }: Props) {
       return;
     }
     setLoadError(null);
-    const [connections, theirs, mine, shares, iconLetters] = await Promise.allSettled([
+    const [connections, theirs, mine, shares] = await Promise.allSettled([
       refreshConnections(),
       getGoalsSharedWithMe(partnerId),
       getAllGoals(),
       getMySharesWith(partnerId),
-      getIconLetters([partnerId]),
     ]);
     if (connections.status === 'fulfilled') {
       setConnection(connections.value.find((item) => item.id === connectionId) ?? null);
@@ -102,9 +99,6 @@ export default function PartnerScreen({ navigation, route }: Props) {
     }
     if (shares.status === 'fulfilled') {
       setSharedIds(new Set(shares.value.map((share) => share.goalId)));
-    }
-    if (iconLetters.status === 'fulfilled') {
-      setLetters(iconLetters.value.get(partnerId) ?? null);
     }
     setLoading(false);
   }, [connectionId, partnerId, refreshConnections]);
@@ -210,7 +204,7 @@ export default function PartnerScreen({ navigation, route }: Props) {
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + space.xl }]}>
         <View style={styles.identity}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{avatarLetters(letters, name)}</Text>
+            <Text style={styles.avatarText}>{avatarLetters(connection?.iconLetters, name)}</Text>
           </View>
           <Text style={styles.name} accessibilityRole="header">
             {name}
@@ -224,7 +218,8 @@ export default function PartnerScreen({ navigation, route }: Props) {
               navigation.navigate('Chat', {
                 connectionId,
                 otherId: partnerId,
-                otherName: name,
+                otherName: connection ? partnerName(connection) : name,
+                otherLetters: connection?.iconLetters ?? null,
                 role: 'partner',
               })
             }

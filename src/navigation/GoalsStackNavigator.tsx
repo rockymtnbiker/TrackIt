@@ -49,6 +49,8 @@ export type ChatParams = {
   connectionId: string;
   otherId: string | null;
   otherName: string;
+  /** His icon letters, when the caller has them (else the first letter of the name). */
+  otherLetters?: string | null;
   role: 'partner' | 'coach';
   /** Top-level goal to tag on messages until the chip is removed. */
   goalId?: string;

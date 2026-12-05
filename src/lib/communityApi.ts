@@ -18,6 +18,8 @@ type ConnectionRow = {
   other_id?: string | null;
   /** Partner display name from my_connections. */
   other_name?: string | null;
+  /** my_connections v2: profiles.icon_letters. */
+  other_letters?: string | null;
   partner_id?: string | null;
   other_user_id?: string | null;
   email?: string | null;
@@ -212,6 +214,7 @@ function mapConnection(row: ConnectionRow): Connection {
             : null,
     createdAt: row.created_at ?? '',
     acceptedAt: row.accepted_at ?? row.connected_at ?? row.responded_at ?? null,
+    iconLetters: textOrNull(row.other_letters),
   };
 }
 
@@ -460,35 +463,6 @@ export async function getMyShares(): Promise<GoalShare[]> {
     throw error;
   }
   return ((data as GoalShareRow[] | null) ?? []).map(mapShare);
-}
-
-/**
- * Other people's icon letters, by user id. A profile the app may not read is simply missing, and
- * the caller falls back to the first letter of the name.
- */
-export async function getIconLetters(userIds: string[]): Promise<Map<string, string>> {
-  const letters = new Map<string, string>();
-  if (userIds.length === 0) {
-    return letters;
-  }
-  try {
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('id, icon_letters')
-      .in('id', userIds);
-    if (error) {
-      return letters;
-    }
-    for (const row of (data as { id: string; icon_letters: string | null }[] | null) ?? []) {
-      const value = row.icon_letters?.trim();
-      if (value) {
-        letters.set(row.id, value);
-      }
-    }
-  } catch {
-    // Letters are decoration; the row still shows.
-  }
-  return letters;
 }
 
 /**

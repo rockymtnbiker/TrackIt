@@ -109,43 +109,61 @@ export async function getMessages(
   };
 }
 
-export async function sendMessage(
-  connectionId: string,
-  body: string,
-  goalId?: string | null,
-): Promise<ChatMessage> {
-  const userId = await requireUserId();
+/** The send-partner-message refusals and the line the chat shows under the composer for each. */
+export const PARTNER_SEND_LINES: Record<string, string> = {
+  filtered: "That message can't be sent. Try rewording it.",
+  contact_info: "Phone numbers, emails and handles can't be shared here.",
+  rate_limited: 'Slow down a little.',
+  too_long: "That's too long. Try splitting it.",
+  not_connected: "You can't message this person right now.",
+};
+
+/** A refused or failed send; `line` is what the chat shows. */
+export class PartnerSendError extends Error {
+  readonly code: string | null;
+  readonly line: string;
+
+  constructor(code: string | null) {
+    const line = (code && PARTNER_SEND_LINES[code]) || "Couldn't send that.";
+    super(line);
+    this.code = code;
+    this.line = line;
+  }
+}
+
+async function refusalCode(error: unknown): Promise<string | null> {
+  if (error && typeof error === 'object' && 'context' in error) {
+    const context = (error as { context?: Response }).context;
+    if (context && typeof context.json === 'function') {
+      try {
+        const body = (await context.json()) as { error?: unknown };
+        return typeof body?.error === 'string' ? body.error : null;
+      } catch {
+        // The response body was empty or not JSON.
+      }
+    }
+  }
+  return null;
+}
+
+/** Sends through the send-partner-message Edge Function (word filter, teen rule, limits). */
+export async function sendMessage(connectionId: string, body: string): Promise<ChatMessage> {
   const trimmed = body.trim();
   if (!trimmed) {
-    throw new Error('Write a message first.');
+    throw new PartnerSendError('empty');
   }
   if (trimmed.length > 1000) {
-    throw new Error('Keep it under 1000 characters.');
+    throw new PartnerSendError('too_long');
   }
-  const insert: {
-    connection_id: string;
-    sender_id: string;
-    body: string;
-    goal_id?: string;
-  } = {
-    connection_id: connectionId,
-    sender_id: userId,
-    body: trimmed,
-  };
-  if (goalId) {
-    insert.goal_id = goalId;
-  }
-  const { data, error } = await supabase
-    .from('messages')
-    .insert(insert)
-    .select(MESSAGE_COLUMNS)
-    .single();
+  const { data, error } = await supabase.functions.invoke('send-partner-message', {
+    body: { connection_id: connectionId, body: trimmed },
+  });
   if (error) {
-    throw error;
+    throw new PartnerSendError(await refusalCode(error));
   }
-  const message = mapMessage(data as ChatMessageRow);
+  const message = mapMessage((data ?? {}) as ChatMessageRow);
   if (!message) {
-    throw new Error('The message was not saved.');
+    throw new PartnerSendError(null);
   }
   return message;
 }

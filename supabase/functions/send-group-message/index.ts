@@ -1,4 +1,12 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import {
+  hasContactInfo,
+  hasLink,
+  insertFlag,
+  needsContactBlock,
+  recordContactAttempt,
+  senderLabel,
+} from '../_shared/contactInfo.ts';
 import { sendSafetyAlert } from '../_shared/safetyAlert.ts';
 
 const corsHeaders = {
@@ -33,183 +41,10 @@ function json(body: unknown, status: number): Response {
   });
 }
 
-function hasPhone(text: string): boolean {
-  if (/(?:\+?\d{1,3}[\s.-]?)?\(\d{3}\)[\s.-]?\d{3}[\s.-]?\d{4}/.test(text)) {
-    return true;
-  }
-  if (/\b\d{3}[\s.-]\d{3}[\s.-]\d{4}\b/.test(text)) {
-    return true;
-  }
-  return /\b\d{10,11}\b/.test(text);
-}
-
-function hasEmail(text: string): boolean {
-  return /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(text);
-}
-
-function hasLink(text: string): boolean {
-  if (/\bhttps?:\/\/\S+/i.test(text) || /\bwww\.\S+/i.test(text)) {
-    return true;
-  }
-  return /\b[a-z0-9][a-z0-9-]{1,62}\.(?:com|net|org|io|co|app|dev|me|gg|tv|info|biz|us|uk|ca|edu|gov)\b/i.test(
-    text,
-  );
-}
-
-function hasHandle(text: string): boolean {
-  const withoutEmail = text.replace(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi, ' ');
-  return /(^|[^\w@])@[a-z0-9_]{2,30}\b/i.test(withoutEmail);
-}
-
-function hasStreet(text: string): boolean {
-  return /\b\d{1,6}\s+(?:[a-z0-9.'-]+\s+){1,5}(?:street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|court|ct|place|pl|terrace|ter|way)\b/i.test(
-    text,
-  );
-}
-
-function hasContactInfo(text: string): boolean {
-  return hasPhone(text) || hasEmail(text) || hasLink(text) || hasHandle(text) || hasStreet(text);
-}
-
-function needsContactBlock(age: string | null | undefined): boolean {
-  const value = (age ?? '').trim().toLowerCase().replace(/[_-]+/g, ' ');
-  if (!value) {
-    return true;
-  }
-  if (value === 'under 18' || value === 'under 13') {
-    return true;
-  }
-  return value === 'prefer not' || value === 'prefer not to say';
-}
-
-const CONTACT_THRESHOLDS = [
-  {
-    reason: 'repeated contact-info attempts: 2 in a day',
-    count: 2,
-    windowMs: 24 * 60 * 60 * 1000,
-    freeze: false,
-  },
-  {
-    reason: 'repeated contact-info attempts: 3 in a week',
-    count: 3,
-    windowMs: 7 * 24 * 60 * 60 * 1000,
-    freeze: false,
-  },
-  {
-    reason: 'repeated contact-info attempts: 5 in a month — chat frozen',
-    count: 5,
-    windowMs: 30 * 24 * 60 * 60 * 1000,
-    freeze: true,
-  },
-] as const;
-
-async function recordContactAttempt(
-  admin: SupabaseClient,
-  input: { groupId: string; senderId: string; body: string },
-): Promise<void> {
-  const saved = await admin.from('contact_info_attempts').insert({
-    sender_id: input.senderId,
-    group_id: input.groupId,
-    body_snapshot: input.body,
-  });
-  if (saved.error) {
-    return;
-  }
-
-  const monthAgo = new Date(Date.now() - CONTACT_THRESHOLDS[2].windowMs).toISOString();
-  const attempts = await admin
-    .from('contact_info_attempts')
-    .select('body_snapshot, created_at')
-    .eq('sender_id', input.senderId)
-    .gte('created_at', monthAgo)
-    .order('created_at', { ascending: true });
-  if (attempts.error || !attempts.data) {
-    return;
-  }
-
-  const rows = attempts.data as { body_snapshot?: string; created_at?: string }[];
-  const now = Date.now();
-  for (const threshold of CONTACT_THRESHOLDS) {
-    const windowStart = now - threshold.windowMs;
-    const texts = rows
-      .filter((row) => {
-        const at = Date.parse(row.created_at ?? '');
-        return Number.isFinite(at) && at >= windowStart && (row.body_snapshot ?? '').length > 0;
-      })
-      .map((row) => row.body_snapshot as string);
-    if (texts.length < threshold.count) {
-      continue;
-    }
-    if (threshold.freeze) {
-      await admin
-        .from('profiles')
-        .update({ chat_banned_at: new Date().toISOString() })
-        .eq('id', input.senderId)
-        .is('chat_banned_at', null);
-    }
-    const already = await admin
-      .from('moderation_flags')
-      .select('id')
-      .eq('sender_id', input.senderId)
-      .eq('reason', threshold.reason)
-      .gte('created_at', new Date(windowStart).toISOString())
-      .limit(1);
-    if (already.error || (already.data?.length ?? 0) > 0) {
-      continue;
-    }
-    const flagId = await insertFlag(admin, {
-      group_id: input.groupId,
-      sender_id: input.senderId,
-      body_snapshot: input.body,
-      source: 'auto',
-      reason: threshold.reason,
-      categories: texts,
-      urgent: true,
-    });
-    const [groupName, senderName] = await Promise.all([
-      groupLabel(admin, input.groupId),
-      senderLabel(admin, input.senderId),
-    ]);
-    await sendSafetyAlert({
-      kind: 'urgent',
-      groupName,
-      senderName,
-      senderId: input.senderId,
-      reason: threshold.reason,
-      categories: texts,
-      message: texts.join('\n'),
-      flagId,
-    });
-  }
-}
-
 async function groupLabel(admin: SupabaseClient, groupId: string): Promise<string> {
   const group = await admin.from('groups').select('name').eq('id', groupId).maybeSingle();
   const name = (group.data?.name as string | undefined)?.trim();
   return name || 'Group';
-}
-
-async function senderLabel(admin: SupabaseClient, userId: string): Promise<string> {
-  const profile = await admin.from('profiles').select('display_name').eq('id', userId).maybeSingle();
-  const name = (profile.data?.display_name as string | undefined)?.trim();
-  return name || 'Member';
-}
-
-async function insertFlag(
-  admin: SupabaseClient,
-  row: {
-    group_id: string;
-    sender_id: string;
-    body_snapshot: string;
-    source: 'auto' | 'report';
-    reason: string;
-    categories: unknown;
-    urgent: boolean;
-  },
-): Promise<string | null> {
-  const inserted = await admin.from('moderation_flags').insert(row).select('id').maybeSingle();
-  const id = inserted.data?.id;
-  return typeof id === 'string' ? id : null;
 }
 
 async function alertModerationFailure(
@@ -311,7 +146,12 @@ async function moderateBeforeInsert(
     }
   }
   if (sensitive && hasContactInfo(body)) {
-    await recordContactAttempt(admin, { groupId, senderId, body });
+    await recordContactAttempt(admin, {
+      place: { group_id: groupId },
+      placeName: () => groupLabel(admin, groupId),
+      senderId,
+      body,
+    });
     return { allow: false, error: CONTACT_BLOCKED, status: 400 };
   }
 

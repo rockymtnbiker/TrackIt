@@ -26,6 +26,7 @@ import {
   markRead,
   mergeMessages,
   reportMessage,
+  PartnerSendError,
   sendMessage,
   type ChatMessage,
 } from '../lib/messagesApi';
@@ -218,7 +219,6 @@ export default function ChatScreen({ navigation, route }: Props) {
     rememberMessages([...messagesRef.current, optimistic]);
     toNewest(true);
     try {
-      // Sent directly for now; slice 12b-2 moves sending to a server function.
       const saved = await sendMessage(connectionId, text);
       if (fromReflection) {
         navigation.goBack();
@@ -230,10 +230,10 @@ export default function ChatScreen({ navigation, route }: Props) {
           [saved],
         ),
       );
-    } catch {
+    } catch (error) {
       rememberMessages(messagesRef.current.filter((message) => message.id !== tempId));
       setDraft((current) => (current.trim() ? current : text));
-      setSendError("Couldn't send that.");
+      setSendError(error instanceof PartnerSendError ? error.line : "Couldn't send that.");
     }
   };
 
@@ -415,8 +415,7 @@ export default function ChatScreen({ navigation, route }: Props) {
       </View>
 
       <ChatBlockStateSlot />
-      {sendError ? <Text style={styles.sendError}>{sendError}</Text> : null}
-      <View style={[styles.composer, { marginBottom: composerBottom }]}>
+      <View style={[styles.composer, { marginBottom: sendError ? space.sm : composerBottom }]}>
         <TextInput
           style={styles.input}
           value={draft}
@@ -448,6 +447,9 @@ export default function ChatScreen({ navigation, route }: Props) {
           <Ionicons name="send" size={18} color={canSend ? colors.card : colors.muted} />
         </Pressable>
       </View>
+      {sendError ? (
+        <Text style={[styles.sendError, { marginBottom: composerBottom }]}>{sendError}</Text>
+      ) : null}
     </KeyboardAvoidingView>
   );
 }
@@ -595,7 +597,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.muted,
     textAlign: 'center',
-    marginBottom: space.sm,
+    paddingHorizontal: space.lg,
   },
   composer: {
     marginHorizontal: 20,

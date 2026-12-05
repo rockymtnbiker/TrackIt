@@ -10,7 +10,8 @@
 -- 2. block_state_with(other): 'none', 'by_me' or 'by_them', for the caller.
 -- 3. can_view_goal: a goal shared through goal_shares is hidden while the pair is blocked.
 -- 4. list_blocked_members: screen names (falling back to display names) and icon letters.
--- 5. person_reports: Report a person.
+-- 5. person_reports: Report a person. The old draft's person_reports table (no connection_id) is
+--    dropped and made again, but only when it is empty; if it has rows the migration stops.
 -- 6. Version 1 blocks (connections.status = 'blocked') become user_blocks rows, and the
 --    partnership goes back to 'accepted'. Shares that version 1 deleted stay deleted.
 --
@@ -152,6 +153,16 @@ revoke all on function public.list_blocked_members() from public, anon;
 grant execute on function public.list_blocked_members() to authenticated;
 
 -- 5 ---------------------------------------------------------------------------------------------
+-- The old draft's table has different columns; replace it only when it has no reports in it.
+do $$ begin
+  if to_regclass('public.person_reports') is not null then
+    if exists (select 1 from public.person_reports) then
+      raise exception 'person_reports has rows; stop and ask';
+    end if;
+    drop table public.person_reports;
+  end if;
+end $$;
+
 create table if not exists public.person_reports (
   id uuid primary key default gen_random_uuid(),
   reporter_id uuid not null references auth.users (id) on delete cascade,

@@ -27,6 +27,7 @@ execFileSync(
     'src/lib/reflect/weekSteps.ts',
     'src/lib/reflect/targetPlan.ts',
     'src/lib/reflect/targetSession.ts',
+    'src/lib/stepStatus.ts',
     'src/lib/weeklyReview.ts',
     'src/lib/goalTree.ts',
     'src/lib/asOfDate.ts',
@@ -578,6 +579,53 @@ checks.push(
   ['status: hub and sub-line leave Not started and skipped out (0 of 3)', statusHub.stepsTotal === 3 && statusRow?.subLine === '0 of 3 steps this week'],
   ['status: Not started and skipped not in Planned this week', !plannedTitles.includes('Waiting') && !plannedTitles.includes('Dropped') && plannedTitles.length === 3],
   ['status: one step reads "0 OF 1 STEP DONE"', oneCaption.text === '0 OF 1 STEP DONE'],
+);
+
+// New step status (Add a step) and Not started once progress is logged.
+const stepStatus = require(join(out, 'lib/stepStatus.js'));
+console.log('');
+console.log('Add-step sequence');
+const seqTop = goal('Sequence goal', {});
+let seqNodes = [seqTop];
+const addStep = (title, parentId = seqTop.id) => {
+  const status = stepStatus.newStepStatus(parentId, seqNodes, false);
+  seqNodes = [...seqNodes, goal(title, { parentId, status })];
+  return status;
+};
+const seq = [];
+seq.push(['first step added', addStep('First'), 'active']);
+seq.push(['second step added', addStep('Second'), 'pending']);
+seq.push(['third step added', addStep('Third'), 'pending']);
+seqNodes = seqNodes.map((n) => (n.id === 'First' ? { ...n, status: 'achieved', actualEndDate: today } : n));
+seq.push(['First achieved, fourth added', addStep('Fourth'), 'active']);
+seq.push(['fifth added (Fourth is Active)', addStep('Fifth'), 'pending']);
+seqNodes = seqNodes.map((n) => (n.id === 'Fourth' ? { ...n, skippedOn: today } : n));
+seq.push(['Fourth skipped, sixth added', addStep('Sixth'), 'active']);
+seq.push(['first sub-step under Second (per parent)', addStep('Second A', 'Second'), 'active']);
+seq.push(['repeating step', stepStatus.newStepStatus(seqTop.id, seqNodes, true), 'active']);
+for (const [what, got, want] of seq) {
+  console.log(`  ${what}: ${stepStatus.STEP_STATUS_LABEL[got]}${got === want ? '' : ` (expected ${stepStatus.STEP_STATUS_LABEL[want]})`}`);
+}
+const seqCaption = stepsCaption({ goal: seqTop, nodes: seqNodes, entries: [], weekStart: C, weekStartsOn, today, nested: true });
+console.log(`  Steps tab caption: "${seqCaption.text}" (Fourth is No longer needed and left out; Second counts through its sub-step)`);
+
+console.log('');
+console.log('Not started after progress');
+const fresh = goal('Fresh step', { parentId: seqTop.id, status: 'pending' });
+const logged = [{ id: 'x1', goalId: 'Fresh step', entryDate: today, value: null, createdAt: `${today}T09:00:00Z` }];
+const estimated = { ...fresh, progressPct: 20 };
+const np = [
+  ['nothing logged', stepStatus.canSetNotStarted(fresh, []), true],
+  ['an entry logged', stepStatus.canSetNotStarted(fresh, logged), false],
+  ['a 20% estimate', stepStatus.canSetNotStarted(estimated, []), false],
+];
+for (const [what, got] of np) {
+  console.log(`  ${what}: Not started ${got ? 'can be picked' : 'is shown disabled'}`);
+}
+checks.push(
+  ['new steps: Active, Not started, Not started, then Active after the first is achieved', seq.every(([, got, want]) => got === want)],
+  ['new steps: caption leaves the skipped step out', seqCaption.text === '1 OF 5 DONE'],
+  ['Not started is disabled once progress is logged', np.every(([, got, want]) => got === want)],
 );
 
 console.log('');

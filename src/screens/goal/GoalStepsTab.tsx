@@ -34,6 +34,7 @@ import {
 } from '../../lib/stepStatus';
 import type { Goal, GoalEntry } from '../../types/goal';
 import { StepStatusSheet } from './StatusSheets';
+import { takeNotStartedTip } from '../../lib/notStartedTip';
 
 /** Runs a save through the goal screen (busy state, error alert, reload); true when it worked. */
 export type RunWork = (work: () => Promise<unknown>, failTitle: string) => Promise<boolean>;
@@ -41,6 +42,8 @@ export type RunWork = (work: () => Promise<unknown>, failTitle: string) => Promi
 const FLAT_ROW_HEIGHT = 64;
 const ROW_GAP = space.sm;
 const FADE_HEIGHT = 48;
+/** How long the Added as Not started toast stays. */
+const TIP_MS = 6000;
 
 /**
  * "Not yet" on the all-steps-checked sheet, remembered for this app session only. The key holds
@@ -132,6 +135,24 @@ export function GoalStepsTab({
   // Shown at once while the save runs; dropped when fresh data arrives.
   const [pendingStatus, setPendingStatus] = useState<Map<string, StepStatus>>(new Map());
   const [statusStepId, setStatusStepId] = useState<string | null>(null);
+  // The first step ever added as Not started gets a one-time toast with Start now.
+  const [tipStepId, setTipStepId] = useState<string | null>(null);
+  const tipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showTip = (id: string) => {
+    if (tipTimer.current) {
+      clearTimeout(tipTimer.current);
+    }
+    setTipStepId(id);
+    tipTimer.current = setTimeout(() => setTipStepId(null), TIP_MS);
+  };
+  useEffect(
+    () => () => {
+      if (tipTimer.current) {
+        clearTimeout(tipTimer.current);
+      }
+    },
+    [],
+  );
   const [order, setOrder] = useState<string[] | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [addParent, setAddParent] = useState<string | null>(null);
@@ -291,6 +312,7 @@ export function GoalStepsTab({
         : { ...node, status, skippedOn: null };
     });
     const status = newStepStatus(parentId, live, false);
+    let createdId: string | null = null;
     void onRun(
       () =>
         createGoal({
@@ -298,12 +320,23 @@ export function GoalStepsTab({
           parentId,
           status,
           actualStartDate: status === 'active' ? today : undefined,
+        }).then((created) => {
+          createdId = created.id;
+          return created;
         }),
       'Could not add the step',
     ).then((saved) => {
       if (saved) {
         // Stay open for the next one, as version 1 does.
         setDraft('');
+        const id = createdId;
+        if (status === 'pending' && id) {
+          void takeNotStartedTip(goal.userId).then((first) => {
+            if (first) {
+              showTip(id);
+            }
+          });
+        }
       }
     });
   };
@@ -607,6 +640,30 @@ export function GoalStepsTab({
         </View>
       ) : null}
 
+      {tipStepId ? (
+        <View
+          pointerEvents="box-none"
+          style={[styles.tipWrap, { bottom: fadeBottom + space.sm }]}
+          accessibilityLiveRegion="polite"
+        >
+          <View style={styles.tip}>
+            <Text style={styles.tipText}>
+              {"Added as Not started. Tap its status to start it when you're ready."}
+            </Text>
+            <Pressable
+              onPress={() => {
+                setStatusStepId(tipStepId);
+                setTipStepId(null);
+              }}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.tipAction, pressed && styles.pressed]}
+            >
+              <Text style={styles.tipActionText}>Start now</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
       {statusStep ? (
         <StepStatusSheet
           step={statusStep}
@@ -838,6 +895,43 @@ const styles = StyleSheet.create({
     fontWeight: fonts.semibold,
     color: colors.text,
     marginBottom: ROW_GAP,
+  },
+  tipWrap: {
+    position: 'absolute',
+    left: space.lg,
+    right: space.lg,
+  },
+  tip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    backgroundColor: colors.card,
+    borderRadius: radius.lg,
+    paddingLeft: space.lg,
+    paddingRight: space.xs,
+    paddingVertical: space.xs,
+    shadowColor: colors.text,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  tipText: {
+    flex: 1,
+    fontSize: 14,
+    color: colors.text,
+  },
+  tipAction: {
+    minWidth: tap,
+    minHeight: tap,
+    paddingHorizontal: space.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tipActionText: {
+    fontSize: 14,
+    fontWeight: fonts.semibold,
+    color: colors.blueText,
   },
   fade: {
     position: 'absolute',

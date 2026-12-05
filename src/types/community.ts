@@ -11,6 +11,8 @@ export type Connection = {
   /** True when this user blocked the partner. False when the partner blocked this user. Null when the row does not say. */
   blockedByMe: boolean | null;
   createdAt: string;
+  /** When the partnership was accepted, if my_connections returns it; else null. */
+  acceptedAt: string | null;
 };
 
 export type GoalShare = {

@@ -15,6 +15,7 @@ export type PartnerInvite = {
   inviteeName: string | null;
   goalId: string | null;
   expiresAt: string;
+  createdAt: string | null;
 };
 
 type InviteRow = {
@@ -23,6 +24,7 @@ type InviteRow = {
   invitee_name: string | null;
   goal_id: string | null;
   expires_at: string;
+  created_at?: string | null;
 };
 
 const REDEEM_STATUSES: RedeemStatus[] = ['ok', 'invalid', 'used', 'expired', 'self'];
@@ -101,7 +103,7 @@ export async function listMyPendingInvites(): Promise<PartnerInvite[]> {
   const now = new Date().toISOString();
   const { data, error } = await supabase
     .from('partner_invites')
-    .select('id, code, invitee_name, goal_id, expires_at')
+    .select('id, code, invitee_name, goal_id, expires_at, created_at')
     .eq('status', 'pending')
     .gt('expires_at', now)
     .order('created_at', { ascending: false });
@@ -114,6 +116,7 @@ export async function listMyPendingInvites(): Promise<PartnerInvite[]> {
     inviteeName: row.invitee_name?.trim() || null,
     goalId: row.goal_id,
     expiresAt: row.expires_at,
+    createdAt: row.created_at ?? null,
   }));
 }
 

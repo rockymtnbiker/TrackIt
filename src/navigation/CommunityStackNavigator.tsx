@@ -3,7 +3,7 @@ import BlockedMembersScreen from '../screens/BlockedMembersScreen';
 import BlockedScreen from '../screens/BlockedScreen';
 import ChatScreen from '../screens/ChatScreen';
 import CommunityGuidelinesScreen from '../screens/CommunityGuidelinesScreen';
-import CommunityScreen from '../screens/CommunityScreen';
+import PeopleScreen from '../screens/PeopleScreen';
 import DeleteAccountScreen from '../screens/DeleteAccountScreen';
 import LearnArticleScreen from '../screens/LearnArticleScreen';
 import LearnScreen from '../screens/LearnScreen';
@@ -51,7 +51,7 @@ export default function CommunityStackNavigator() {
     <Stack.Navigator>
       <Stack.Screen
         name="CommunityMain"
-        component={CommunityScreen}
+        component={PeopleScreen}
         options={{
           headerShown: false,
           title: 'Connect',
@@ -143,10 +143,7 @@ export default function CommunityStackNavigator() {
       <Stack.Screen
         name="Partner"
         component={PartnerScreen}
-        options={({ route }) => ({
-          title: route.params.name,
-          headerTitleAlign: 'center',
-        })}
+        options={{ headerShown: false }}
       />
       <Stack.Screen
         name="Blocked"

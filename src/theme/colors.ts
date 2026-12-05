@@ -15,6 +15,8 @@ export const colors = {
   blueText: '#1F5FD6',
   blueTint: '#E7F0FE',
   blueBorder: '#C5D8FB',
+  /** Person avatars (People and Partner boards). */
+  avatar: '#CFE0FD',
 
   green: '#1E9E5A',
   greenText: '#167A47',

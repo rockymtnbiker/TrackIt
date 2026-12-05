@@ -36,6 +36,9 @@ type ConnectionRow = {
   i_blocked?: boolean | null;
   is_blocker?: boolean | null;
   created_at?: string | null;
+  accepted_at?: string | null;
+  connected_at?: string | null;
+  responded_at?: string | null;
 };
 
 type GoalShareRow = {
@@ -208,6 +211,7 @@ function mapConnection(row: ConnectionRow): Connection {
             ? row.is_blocker
             : null,
     createdAt: row.created_at ?? '',
+    acceptedAt: row.accepted_at ?? row.connected_at ?? row.responded_at ?? null,
   };
 }
 
@@ -443,4 +447,68 @@ export async function getSharesForGoal(goalId: string): Promise<GoalShare[]> {
   }
 
   return ((data as GoalShareRow[] | null) ?? []).map(mapShare);
+}
+
+/** Every share I own (my goals and who sees them), for the People rows' "Sharing N goals". */
+export async function getMyShares(): Promise<GoalShare[]> {
+  const userId = await requireUserId();
+  const { data, error } = await supabase
+    .from('goal_shares')
+    .select(SHARE_COLUMNS)
+    .eq('owner_id', userId);
+  if (error) {
+    throw error;
+  }
+  return ((data as GoalShareRow[] | null) ?? []).map(mapShare);
+}
+
+/**
+ * Other people's icon letters, by user id. A profile the app may not read is simply missing, and
+ * the caller falls back to the first letter of the name.
+ */
+export async function getIconLetters(userIds: string[]): Promise<Map<string, string>> {
+  const letters = new Map<string, string>();
+  if (userIds.length === 0) {
+    return letters;
+  }
+  try {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, icon_letters')
+      .in('id', userIds);
+    if (error) {
+      return letters;
+    }
+    for (const row of (data as { id: string; icon_letters: string | null }[] | null) ?? []) {
+      const value = row.icon_letters?.trim();
+      if (value) {
+        letters.set(row.id, value);
+      }
+    }
+  } catch {
+    // Letters are decoration; the row still shows.
+  }
+  return letters;
+}
+
+/**
+ * End partnership (board 19c): remove_partner, then the shares between the two. Mine are deleted
+ * here; theirs to me are deleted too when the database allows it (remove_partner may already).
+ */
+export async function endPartnership(connectionId: string, partnerId: string | null): Promise<void> {
+  await removePartner(connectionId);
+  if (!partnerId) {
+    return;
+  }
+  const userId = await requireUserId();
+  const mine = await supabase
+    .from('goal_shares')
+    .delete()
+    .eq('owner_id', userId)
+    .eq('viewer_id', partnerId);
+  if (mine.error) {
+    throw mine.error;
+  }
+  // Their shares with me: the policy may not let a viewer delete; then this removes nothing.
+  await supabase.from('goal_shares').delete().eq('owner_id', partnerId).eq('viewer_id', userId);
 }

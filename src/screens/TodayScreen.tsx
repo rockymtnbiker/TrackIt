@@ -132,6 +132,8 @@ import {
   TargetDateSheet,
   targetDateReached,
 } from '../components/TargetDateNudge';
+import { ReflectionBanner } from '../components/ReflectionBanner';
+import { useReflectionWaiting } from '../lib/reflect/reflectBanner';
 
 // Left circle on Home rows: drawn at 36 inside a 44pt tap target.
 const RING_SIZE = 36;
@@ -1423,6 +1425,8 @@ export default function TodayScreen() {
   const { settings } = useSettings();
   const tabBarHeight = useFloatingTabBarHeight();
   const weekStartsOn = settings.weekStart;
+  // "Last week's reflection is waiting" (11c): last week's start while it is unreflected.
+  const reflectionWaiting = useReflectionWaiting(user?.id ?? null, weekStartsOn);
   const today = todayLocal();
   const todayWeekStart = startOfWeek(today, weekStartsOn);
 
@@ -2679,7 +2683,11 @@ export default function TodayScreen() {
 
       </View>
 
-      {targetBannerGoal ? (
+      {reflectionWaiting ? (
+        <ReflectionBanner
+          onStart={() => navigation.navigate('ReflectHub', { weekStart: reflectionWaiting })}
+        />
+      ) : targetBannerGoal ? (
         <TargetDateBanner
           goal={targetBannerGoal}
           onReview={() => setTargetSheetId(targetBannerGoal.id)}

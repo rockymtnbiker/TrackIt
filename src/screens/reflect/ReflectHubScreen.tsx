@@ -7,7 +7,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
-import { celebrateBadges } from '../../lib/badgeCelebration';
 import { checkBadges } from '../../lib/badges';
 import { todayLocal } from '../../lib/localDate';
 import type { ReflectGoal, ReflectPill, WeekReflection } from '../../lib/reflect/weekReflect';
@@ -148,8 +147,10 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
       );
       return;
     }
+    // Badges earned by this Finish show on Week reflected instead of the usual popup.
+    let badgeKeys: string[] = [];
     try {
-      celebrateBadges(await checkBadges());
+      badgeKeys = await checkBadges();
     } catch (error) {
       console.warn('Could not check badges', error);
     }
@@ -157,7 +158,7 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
     if (result.weekStart === current || result.weekStart === addDays(current, -7)) {
       await cancelThisWeeksReflectionReminder();
     }
-    leave();
+    navigation.replace('WeekReflected', { badgeKeys });
   };
 
   const step = (days: number) => {

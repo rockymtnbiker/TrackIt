@@ -584,3 +584,23 @@ export function getWeekReflection(
     canGoEarlier: earliest != null && priorEnd >= earliest,
   };
 }
+
+/**
+ * Home's "Last week's reflection is waiting" banner: from the first day of the week until last
+ * week has a completed reflection, and only when some goal of his was active last week.
+ */
+export function lastWeekWaiting(input: {
+  goals: Goal[];
+  userId: string;
+  today: string;
+  weekStartsOn: WeekStart;
+  /** completed_at of last week's saved reflection, if any. */
+  lastWeekCompletedAt: string | null;
+}): string | null {
+  if (input.lastWeekCompletedAt) {
+    return null;
+  }
+  const last = addDays(startOfWeek(input.today, input.weekStartsOn), -7);
+  const active = goalsForWeek(input.goals, input.userId, last, endOfWeek(last, input.weekStartsOn));
+  return active.length > 0 ? last : null;
+}

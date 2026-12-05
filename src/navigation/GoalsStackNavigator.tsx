@@ -81,6 +81,8 @@ export type TodayStackParamList = {
   HowItWorks: undefined;
   /** Reflect hub (11a). from 'You' sends Back to You; weekStart opens that week. */
   ReflectHub: { weekStart?: string; from?: 'You' } | undefined;
+  /** After Finish reflection: the badges this Finish earned. */
+  WeekReflected: { badgeKeys: string[] };
 };
 
 const Stack = createNativeStackNavigator<GoalsStackParamList>();

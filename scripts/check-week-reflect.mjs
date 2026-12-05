@@ -628,6 +628,21 @@ checks.push(
   ['Not started is disabled once progress is logged', np.every(([, got, want]) => got === want)],
 );
 
+// Home's "Last week's reflection is waiting" banner.
+const { lastWeekWaiting } = require(join(out, 'lib/reflect/weekReflect.js'));
+console.log('');
+console.log("Home banner (last week's reflection)");
+const bannerCases = [
+  ['goals active last week, not reflected', { goals, userId: 'me', lastWeekCompletedAt: null }, L],
+  ['last week reflected', { goals, userId: 'me', lastWeekCompletedAt: `${L}T20:00:00Z` }, null],
+  ['no goal active last week', { goals: [goal('New this week', { userId: 'fresh', actualStartDate: C, createdDate: C })], userId: 'fresh', lastWeekCompletedAt: null }, null],
+];
+for (const [what, input, want] of bannerCases) {
+  const got = lastWeekWaiting({ ...input, today, weekStartsOn });
+  console.log(`  ${what}: ${got ? `shows (week of ${got})` : 'hidden'}`);
+  checks.push([`banner: ${what}`, got === want]);
+}
+
 console.log('');
 let failed = 0;
 for (const [name, ok] of checks) {

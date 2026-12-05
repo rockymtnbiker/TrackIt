@@ -49,6 +49,7 @@ import { CloseGoalSheet, isStuckReason, StatusSheet } from './StatusSheets';
 import { closeGoal, progressAtClose } from '../../lib/finishGoal';
 import { getGoalReflection } from '../../lib/reflect/goalReflect';
 import { markGoalReflected } from '../../lib/reflect/reflectSession';
+import { recordWrapChange } from '../../lib/reflect/wrapChanges';
 import {
   beginTargetSession,
   configureTargetSaver,
@@ -643,6 +644,7 @@ function GoalShell({ navigation, route }: Props) {
           onRun={run}
           onAchieve={() => navigation.navigate('GoalAchieved', { goalId: node.id })}
           plannedIds={reflection ? plannedIds : undefined}
+          reflectWeek={reflection?.weekStart}
           accent={reflection ? colors.purpleText : undefined}
         />
       ) : null}
@@ -770,7 +772,12 @@ function GoalShell({ navigation, route }: Props) {
         showClearEstimate={false}
         onSave={(pct) => {
           setEstimateOpen(false);
-          void run(() => saveGoalProgress(node.id, pct), 'Could not save');
+          void run(() => saveGoalProgress(node.id, pct), 'Could not save').then((saved) => {
+            // Reflect mode: Wrap up shows "Estimate: now N%".
+            if (saved && reflection) {
+              recordWrapChange(reflection.weekStart, { kind: 'estimate', goalId: node.id, pct });
+            }
+          });
         }}
         onMarkDone={() => {
           setEstimateOpen(false);

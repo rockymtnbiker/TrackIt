@@ -53,6 +53,7 @@ import { GoalAddedToast } from '../components/GoalAddedToast';
 import TodayScreen from '../screens/TodayScreen';
 import ReflectHubScreen from '../screens/reflect/ReflectHubScreen';
 import WeekReflectedScreen from '../screens/reflect/WeekReflectedScreen';
+import WrapUpScreen from '../screens/reflect/WrapUpScreen';
 import { CreatePlaceholderScreen } from '../screens/PlaceholderScreens';
 import YouStackNavigator, { youRouteShowsBar, type YouStackParamList } from './YouStackNavigator';
 import { useAuth } from '../context/AuthContext';
@@ -87,7 +88,7 @@ const FULL_SCREEN_ROUTES: readonly string[] = ['Create'];
  * The bar hides while one of these is anywhere under the current screen in a tab's stack: the
  * Reflect hub pins its own button, and so do the goals and steps opened from it.
  */
-const BARLESS_STACK_ROUTES: readonly string[] = ['ReflectHub', 'WeekReflected'];
+const BARLESS_STACK_ROUTES: readonly string[] = ['ReflectHub', 'WrapUp', 'WeekReflected'];
 /** You is a top-level tab; which of its screens keep the bar is set in YouStackNavigator. */
 const YOU_ROUTE = 'You';
 // Every other route (Plan and Reflect) draws over the pages with the bar still showing.
@@ -339,6 +340,11 @@ function TodayStackNavigator() {
       <TodayStack.Screen
         name="ReflectHub"
         component={ReflectHubScreen}
+        options={{ headerShown: false }}
+      />
+      <TodayStack.Screen
+        name="WrapUp"
+        component={WrapUpScreen}
         options={{ headerShown: false }}
       />
       <TodayStack.Screen

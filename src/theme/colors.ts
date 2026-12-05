@@ -8,6 +8,8 @@ export const colors = {
   /** Open circles and dashed add rows (boards 8, 51). */
   outline: '#C9C9CF',
   fill: '#EBEBEF',
+  /** Between rows inside one card (board ReflectWrapOff). */
+  divider: '#F0F0F3',
 
   blue: '#3478F6',
   blueText: '#1F5FD6',

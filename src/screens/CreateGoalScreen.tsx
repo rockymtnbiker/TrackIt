@@ -17,6 +17,7 @@ import { DatePickerModal } from '../components/DatePickerModal';
 import { RepeatFields } from '../components/goal/RepeatFields';
 import { showGoalAddedToast } from '../lib/goalAddedToast';
 import { createGoal, type GoalInput } from '../lib/goalTreeApi';
+import { recordWrapChange } from '../lib/reflect/wrapChanges';
 import { parseLocalDate, toLocalDateString, todayLocal } from '../lib/localDate';
 import { captureStatusDates } from '../lib/statusDates';
 import { formatTargetDate, KINDS, repeatFieldsFor, type GoalShape } from '../lib/goalShape';
@@ -85,7 +86,8 @@ function useKeyboardOverlap(ref: RefObject<ComponentRef<typeof View> | null>): n
   return overlap;
 }
 
-export default function CreateGoalScreen({ navigation }: Props) {
+export default function CreateGoalScreen({ navigation, route }: Props) {
+  const fromWrapUp = route.params?.fromWrapUp ?? null;
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState<Draft>({
     title: '',
@@ -116,10 +118,14 @@ export default function CreateGoalScreen({ navigation }: Props) {
     setError(null);
     try {
       const goal = await createGoal(fieldsFor(draft));
+      if (fromWrapUp) {
+        // Opened from Wrap up: back to Wrap up (not Home), where the goal shows as "New goal".
+        recordWrapChange(fromWrapUp, { kind: 'newGoal', goalId: goal.id, title: goal.title });
+      }
       navigation.goBack();
       if (openDetails) {
         navigation.navigate('Goal', { goalId: goal.id });
-      } else {
+      } else if (!fromWrapUp) {
         showGoalAddedToast(goal.id);
       }
     } catch (e) {

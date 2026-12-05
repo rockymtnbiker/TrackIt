@@ -10,6 +10,7 @@ import {
   type TargetState,
   type TargetWrites,
 } from './targetPlan';
+import type { TargetChangeLine } from './wrapChanges';
 
 /**
  * Next week's target changes during a reflection, in memory by week and step. Each step keeps
@@ -156,6 +157,24 @@ export function changedTargetGoals(weekStart: string): Set<string> {
     }
   }
   return changed;
+}
+
+/** Steps whose final target differs from the start of the session, for Wrap up's lines. */
+export function targetChangesFor(weekStart: string): TargetChangeLine[] {
+  const lines: TargetChangeLine[] = [];
+  for (const [, session] of weekSessions(weekStart)) {
+    if (session.value === session.startValue) {
+      continue;
+    }
+    lines.push({
+      goalId: session.goalId,
+      stepId: session.baseline.id,
+      title: session.baseline.title,
+      value: session.value,
+      perDay: stepperFor(session.baseline, session.effectiveFrom, session.weekStartsOn).perDay,
+    });
+  }
+  return lines;
 }
 
 /** Saves what is waiting, then forgets the week (or every week). */

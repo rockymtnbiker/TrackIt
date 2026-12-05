@@ -35,6 +35,7 @@ import {
 import type { Goal, GoalEntry } from '../../types/goal';
 import { StepStatusSheet } from './StatusSheets';
 import { takeNotStartedTip } from '../../lib/notStartedTip';
+import { recordWrapChange } from '../../lib/reflect/wrapChanges';
 
 /** Runs a save through the goal screen (busy state, error alert, reload); true when it worked. */
 export type RunWork = (work: () => Promise<unknown>, failTitle: string) => Promise<boolean>;
@@ -109,6 +110,7 @@ export function GoalStepsTab({
   onRun,
   onAchieve,
   plannedIds,
+  reflectWeek,
   accent,
 }: {
   goal: Goal;
@@ -128,6 +130,8 @@ export function GoalStepsTab({
   onAchieve: () => void;
   /** Reflect mode: steps planned in the viewed week get a "This week" tag. */
   plannedIds?: ReadonlySet<string>;
+  /** Reflect mode: the reflected week, so steps started or added here show on Wrap up. */
+  reflectWeek?: string;
   /** Reflect mode: color for the add links (purple). */
   accent?: string;
 }) {
@@ -220,6 +224,7 @@ export function GoalStepsTab({
       open.length > 0 &&
       open.every((other) => (other.id === item.id ? true : isDone(other)));
     const key = `${goal.id}:${open.length}`;
+    const wasNotStarted = statusOf(item) === 'pending';
     void onRun(() => setStepStatus(item, next, today), 'Could not save the step').then((saved) => {
       if (!saved) {
         setPendingStatus((current) => {
@@ -228,6 +233,14 @@ export function GoalStepsTab({
           return without;
         });
         return;
+      }
+      if (reflectWeek && wasNotStarted && next === 'active') {
+        recordWrapChange(reflectWeek, {
+          kind: 'started',
+          goalId: goal.id,
+          stepId: item.id,
+          title: item.title,
+        });
       }
       if (allDone && goal.status !== 'achieved' && !notYet.has(key)) {
         setSheetKey(key);
@@ -330,6 +343,9 @@ export function GoalStepsTab({
         // Stay open for the next one, as version 1 does.
         setDraft('');
         const id = createdId;
+        if (reflectWeek && id) {
+          recordWrapChange(reflectWeek, { kind: 'added', goalId: goal.id, stepId: id, title });
+        }
         if (status === 'pending' && id) {
           void takeNotStartedTip(goal.userId).then((first) => {
             if (first) {

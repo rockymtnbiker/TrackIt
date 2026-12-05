@@ -1,21 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useAuth } from '../../context/AuthContext';
-import { useSettings } from '../../context/SettingsContext';
-import { checkBadges } from '../../lib/badges';
-import { todayLocal } from '../../lib/localDate';
 import type { ReflectGoal, ReflectPill, WeekReflection } from '../../lib/reflect/weekReflect';
 import { loadWeekReflection } from '../../lib/reflect/weekReflectApi';
 import { clearReflectSession, useReflectedGoals } from '../../lib/reflect/reflectSession';
-import { changedTargetGoals, flushTargets } from '../../lib/reflect/targetSession';
-import { cancelThisWeeksReflectionReminder } from '../../lib/reminders';
-import { saveReflection } from '../../lib/reviewApi';
-import { startOfWeek } from '../../lib/week';
 import type { TodayStackParamList } from '../../navigation/GoalsStackNavigator';
 import { addDays } from '../../utils/date';
 import { colors, fonts, radius, space, tap } from '../../theme';
@@ -50,15 +43,12 @@ const PILLS: Record<ReflectPill, { label: string; text: string; bg: string }> = 
 export default function ReflectHubScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const { settings } = useSettings();
   const userId = user?.id ?? null;
   const [week, setWeek] = useState<string | null>(route.params?.weekStart ?? null);
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [shown, setShown] = useState<WeekReflection | null>(null);
   const [spinner, setSpinner] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const savingRef = useRef(false);
 
   // "Done with this goal" checks live only while the hub is open.
   useEffect(() => () => clearReflectSession(), []);
@@ -110,55 +100,21 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
   const header = result ?? shown;
   const doneGoals = useReflectedGoals(result?.weekStart ?? null);
 
-  const finish = async () => {
-    if (!result || savingRef.current) {
+  // Finish reflection opens Wrap up; the save happens on Wrap up's Finish. A reflected week
+  // shows Done and just goes back.
+  const finish = () => {
+    if (!result) {
       return;
     }
     if (result.isReflected) {
       leave();
       return;
     }
-    savingRef.current = true;
-    setSaving(true);
-    try {
-      // Target changes save first; a goal whose final target differs from its start-of-session
-      // target is marked target_changed.
-      await flushTargets(result.weekStart);
-      const changed = changedTargetGoals(result.weekStart);
-      await saveReflection({
-        weekStart: result.weekStart,
-        donePct: result.percent,
-        goalCheckins: result.goals.map((goal) => ({
-          goal_id: goal.id,
-          week_pct: goal.weekPct,
-          target_changed: changed.has(goal.id),
-        })),
-        partnerCheckin: null,
-        coachCheckin: null,
-        maya: false,
-      });
-      clearReflectSession(result.weekStart);
-    } catch (error) {
-      savingRef.current = false;
-      setSaving(false);
-      Alert.alert(
-        'Could not save the reflection',
-        error instanceof Error ? error.message : 'Please try again.',
-      );
-      return;
-    }
-    // Badges earned by this Finish show on Week reflected instead of the usual popup.
-    let badgeKeys: string[] = [];
-    try {
-      badgeKeys = await checkBadges();
-    } catch (error) {
-      console.warn('Could not check badges', error);
-    }
-    const current = startOfWeek(todayLocal(), settings.weekStart);
-    if (result.weekStart === current || result.weekStart === addDays(current, -7)) {
-      await cancelThisWeeksReflectionReminder();
-    }
-    navigation.replace('WeekReflected', { badgeKeys });
+    navigation.navigate('WrapUp', {
+      weekStart: result.weekStart,
+      donePct: result.percent,
+      goals: result.goals.map((goal) => ({ id: goal.id, title: goal.title, weekPct: goal.weekPct })),
+    });
   };
 
   const step = (days: number) => {
@@ -251,18 +207,13 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
           </Svg>
           <View style={[styles.footerButton, { paddingBottom: insets.bottom + space.lg }]}>
           <Pressable
-            onPress={() => void finish()}
-            disabled={saving}
+            onPress={finish}
             accessibilityRole="button"
             style={({ pressed }) => [styles.finish, pressed && styles.pressed]}
           >
-            {saving ? (
-              <ActivityIndicator color={colors.card} />
-            ) : (
-              <Text style={styles.finishText}>
-                {result.isReflected ? 'Done' : 'Finish reflection'}
-              </Text>
-            )}
+            <Text style={styles.finishText}>
+              {result.isReflected ? 'Done' : 'Finish reflection'}
+            </Text>
           </Pressable>
           </View>
         </View>

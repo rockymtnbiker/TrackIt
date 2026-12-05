@@ -70,7 +70,8 @@ export type TodayStackParamList = {
   TodayMain: { focusToday?: number; freshGoalId?: string } | undefined;
   GoalSetup: undefined;
   /** Version 2 Create sheet, opened by the bottom bar's +. */
-  CreateGoal: undefined;
+  /** fromWrapUp: the reflected week; Create goal then returns to Wrap up instead of Home. */
+  CreateGoal: { fromWrapUp?: string } | undefined;
   Maya: undefined;
   Goal: GoalRouteParams;
   GoalAchieved: FinishParams['GoalAchieved'];
@@ -83,6 +84,12 @@ export type TodayStackParamList = {
   ReflectHub: { weekStart?: string; from?: 'You' } | undefined;
   /** After Finish reflection: the badges this Finish earned. */
   WeekReflected: { badgeKeys: string[] };
+  /** Wrap up (board ReflectWrapOff): the hub's week and goals; saving happens on its Finish. */
+  WrapUp: {
+    weekStart: string;
+    donePct: number;
+    goals: { id: string; title: string; weekPct: number | null }[];
+  };
 };
 
 const Stack = createNativeStackNavigator<GoalsStackParamList>();

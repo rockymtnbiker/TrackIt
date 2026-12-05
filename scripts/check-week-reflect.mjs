@@ -27,6 +27,7 @@ execFileSync(
     'src/lib/reflect/weekSteps.ts',
     'src/lib/reflect/targetPlan.ts',
     'src/lib/reflect/targetSession.ts',
+    'src/lib/reflect/wrapChanges.ts',
     'src/lib/stepStatus.ts',
     'src/lib/weeklyReview.ts',
     'src/lib/goalTree.ts',
@@ -642,6 +643,67 @@ for (const [what, input, want] of bannerCases) {
   console.log(`  ${what}: ${got ? `shows (week of ${got})` : 'hidden'}`);
   checks.push([`banner: ${what}`, got === want]);
 }
+
+// Wrap up's NEXT WEEK lines (slice 11c-2): target up and down, a daily amount, a step started,
+// a step added, an estimate, no change, and a goal created from Wrap up.
+const wrap = require(join(out, 'lib/reflect/wrapChanges.js'));
+const W = NOV22;
+session.clearTargetSession();
+wrap.clearWrapChanges();
+const begin = (goalId, step) =>
+  session.beginTargetSession({ weekStart: W, goalId, step, effectiveFrom: NOV29, weekStartsOn });
+const upStep = goal('Apply to jobs', { parentId: 'Get hired', ...timesPerWeek(5), actualStartDate: '2026-11-01' });
+const downStep = goal('Run', { parentId: 'Get fit', ...timesPerWeek(4), actualStartDate: '2026-11-01' });
+const sameStep = goal('Stretch', { parentId: 'Get fit', ...timesPerWeek(3), actualStartDate: '2026-11-01' });
+const readStep = goal('Read', { parentId: 'Read more', ...daily, unit: 'min', targetAmount: 140, actualStartDate: '2026-11-01' });
+begin('Get hired', upStep);
+begin('Get fit', downStep);
+begin('Get fit', sameStep);
+begin('Read more', readStep);
+session.setTargetValue(W, 'Apply to jobs', 6);
+session.setTargetValue(W, 'Run', 3);
+session.setTargetValue(W, 'Stretch', 4);
+session.setTargetValue(W, 'Stretch', 3); // back to where it started: no line
+session.setTargetValue(W, 'Read', 25);
+wrap.recordWrapChange(W, { kind: 'started', goalId: 'Get hired', stepId: 'Update resume', title: 'Update resume' });
+wrap.recordWrapChange(W, { kind: 'added', goalId: 'Get fit', stepId: 'new-1', title: 'Sign up for a 5K' });
+wrap.recordWrapChange(W, { kind: 'estimate', goalId: 'Learn Spanish', pct: 30 });
+wrap.recordWrapChange(W, { kind: 'estimate', goalId: 'Learn Spanish', pct: 35.4 }); // a later estimate replaces it
+wrap.recordWrapChange(W, { kind: 'newGoal', goalId: 'new-goal', title: 'Learn guitar' });
+wrap.recordWrapChange('2026-11-15', { kind: 'started', goalId: 'Get hired', stepId: 'x', title: 'Other week' });
+const hubGoals = [
+  { id: 'Get hired', title: 'Get hired' },
+  { id: 'Get fit', title: 'Get fit' },
+  { id: 'Read more', title: 'Read more' },
+  { id: 'Learn Spanish', title: 'Learn Spanish' },
+  { id: 'Call mom', title: 'Call mom' },
+];
+const wrapRows = wrap.wrapUpRows(hubGoals, wrap.wrapChangesFor(W), session.targetChangesFor(W));
+console.log('');
+console.log('Wrap up, NEXT WEEK (week of Nov 22)');
+for (const row of wrapRows) {
+  console.log(`  ${row.title}`);
+  for (const line of row.lines) {
+    console.log(`    ${line.text}${line.muted ? '  (muted)' : ''}`);
+  }
+}
+const linesOf = (id) => (wrapRows.find((r) => r.id === id)?.lines ?? []).map((l) => l.text).join(' | ');
+session.clearTargetSession(W);
+wrap.clearWrapChanges(W);
+const afterClear = wrap.wrapUpRows(hubGoals, wrap.wrapChangesFor(W), session.targetChangesFor(W));
+checks.push(
+  ['wrap: target up', linesOf('Get hired').includes('Apply to jobs: now 6 a week')],
+  ['wrap: target down', linesOf('Get fit').includes('Run: now 3 a week')],
+  ['wrap: target moved and back shows nothing', !linesOf('Get fit').includes('Stretch')],
+  ['wrap: daily amount per day', linesOf('Read more') === 'Read: now 25 a day'],
+  ['wrap: started', linesOf('Get hired').includes('Update resume: started')],
+  ['wrap: added', linesOf('Get fit').includes('Sign up for a 5K: added')],
+  ['wrap: estimate (latest, rounded)', linesOf('Learn Spanish') === 'Estimate: now 35%'],
+  ['wrap: no change is muted', linesOf('Call mom') === 'No change' && wrapRows.find((r) => r.id === 'Call mom').lines[0].muted],
+  ['wrap: new goal gets its own last row', wrapRows[wrapRows.length - 1].title === 'Learn guitar' && linesOf('new-goal') === 'New goal'],
+  ['wrap: other weeks are kept apart', !wrapRows.some((r) => r.lines.some((l) => l.text.includes('Other week')))],
+  ['wrap: cleared on Finish or hub close', afterClear.every((r) => r.lines.length === 1 && r.lines[0].text === 'No change') && afterClear.length === hubGoals.length],
+);
 
 console.log('');
 let failed = 0;

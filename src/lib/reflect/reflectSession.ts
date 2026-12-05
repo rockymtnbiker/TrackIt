@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { clearTargetSession } from './targetSession';
+import { clearWrapChanges } from './wrapChanges';
 
 /**
  * Goals marked "Done with this goal" during a reflection, kept in memory by week. The hub shows
@@ -26,6 +27,7 @@ export function markGoalReflected(weekStart: string, goalId: string): void {
 
 export function clearReflectSession(weekStart?: string): void {
   clearTargetSession(weekStart);
+  clearWrapChanges(weekStart);
   if (weekStart) {
     doneByWeek.delete(weekStart);
   } else {

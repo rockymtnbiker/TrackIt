@@ -203,7 +203,9 @@ begin
 
   v_result := public.redeem_partner_invite_build3(p_code)::text::jsonb;
 
-  if v_result ->> 'status' = 'ok' and v_check ->> 'inviter_id' is not null then
+  -- Set responded_at only for a new connection: when the pair is already partners (check status
+  -- 'already'), keep it, so "Partners since" doesn't reset.
+  if v_result ->> 'status' = 'ok' and v_check ->> 'status' = 'ok' then
     perform public.partner_invite_mark_responded((v_check ->> 'inviter_id')::uuid);
   end if;
 

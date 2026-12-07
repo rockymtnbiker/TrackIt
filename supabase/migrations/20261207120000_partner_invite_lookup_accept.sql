@@ -1,22 +1,31 @@
 -- Slice 12d: look up an invite code, then accept it as a separate step.
--- Run in the Supabase SQL editor after review. No rows change when it runs.
+-- Run the whole file in the Supabase SQL editor after review. No rows change when it runs.
 --
--- 1. The build 3 redeem_partner_invite is renamed to redeem_partner_invite_build3, unchanged
---    inside, and only these functions can call it. The new functions reuse its logic by calling
---    it, so connecting, marking the invite used and the goal share all work as they do today.
+-- Dec 7: only section 4 was run on its own, which replaced the build 3 redeem_partner_invite with
+-- the wrapper and lost the original. This version rebuilds it as redeem_partner_invite_build3
+-- (step 1) and is safe to run on the database as it is now; every step can run again.
+--
+-- 1. redeem_partner_invite_build3(p_code), internal: the build 3 redeem, rebuilt. It finds the
+--    pending invite, connects the pair (a new accepted connections row, or an existing row that
+--    isn't accepted flipped to accepted, with responded_at = now()), marks the invite used and
+--    shares the invite's goal if it has one. Statuses: ok, invalid, used, expired, self.
 -- 2. lookup_partner_invite(p_code): no side effects. Returns status, inviter_name,
 --    inviter_letters and inviter_id.
--- 3. accept_partner_invite(p_code): the same checks, then the build 3 redeem, then
---    responded_at = now() on the pair's connection. Returns status and inviter_name.
--- 4. redeem_partner_invite(p_code), the name build 3 calls: the blocked check, then the build 3
---    redeem, then responded_at. Otherwise it behaves as before.
+-- 3. accept_partner_invite(p_code): the same checks, then step 1, then responded_at = now() on
+--    the pair's connection. Returns status and inviter_name.
+-- 4. redeem_partner_invite(p_code), the name build 3 calls: the blocked check, then step 1, then
+--    responded_at. Otherwise it behaves as before.
 --
--- A blocked pair (either way) reads as invalid, the same as a bad code, so the block isn't revealed.
--- Assumes partner_invites.inviter_id. The check at the top stops the whole file if it is missing.
+-- A blocked pair (either way, including a version 1 connection with status 'blocked') reads as
+-- invalid, the same as a bad code, so the block isn't revealed.
+-- The check at the top stops the whole file, with nothing changed, if partner_invites has no
+-- inviter_id or its status check would refuse 'used'.
 
 begin;
 
 do $$
+declare
+  v_def text;
 begin
   if not exists (
     select 1 from information_schema.columns
@@ -24,17 +33,100 @@ begin
   ) then
     raise exception 'partner_invites has no inviter_id column. Nothing was changed. Send Claude the partner_invites columns.';
   end if;
-  if not exists (
-    select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname = 'redeem_partner_invite'
-      and pg_get_function_identity_arguments(p.oid) = 'p_code text'
-  ) then
-    raise exception 'redeem_partner_invite(p_code text) was not found. Nothing was changed.';
-  end if;
+  for v_def in
+    select pg_get_constraintdef(c.oid)
+    from pg_constraint c
+    where c.conrelid = 'public.partner_invites'::regclass and c.contype = 'c'
+  loop
+    if v_def ilike '%status%' and v_def not ilike '%''used''%' then
+      raise exception 'partner_invites has a status check without ''used'': %. Nothing was changed. Send Claude this message.', v_def;
+    end if;
+  end loop;
 end $$;
 
--- 1. Keep the build 3 logic under a private name.
-alter function public.redeem_partner_invite(text) rename to redeem_partner_invite_build3;
+-- 1. The build 3 redeem, rebuilt. Internal: only the functions below call it.
+create or replace function public.redeem_partner_invite_build3(p_code text)
+returns json
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_me uuid := auth.uid();
+  v_compact text := left(regexp_replace(upper(coalesce(p_code, '')), '[^A-Z0-9]', '', 'g'), 6);
+  v_invite record;
+  v_connection record;
+  v_name text;
+begin
+  if v_me is null or length(v_compact) <> 6 then
+    return json_build_object('status', 'invalid');
+  end if;
+
+  -- Locked, so two people can't use one code at the same moment.
+  select i.id, i.inviter_id, i.status, i.expires_at, i.goal_id
+    into v_invite
+  from partner_invites i
+  where regexp_replace(upper(i.code), '[^A-Z0-9]', '', 'g') = v_compact
+  order by i.created_at desc
+  limit 1
+  for update;
+
+  if not found or v_invite.status = 'cancelled' then
+    return json_build_object('status', 'invalid');
+  end if;
+  if v_invite.inviter_id = v_me then
+    return json_build_object('status', 'self');
+  end if;
+  if v_invite.status = 'expired'
+     or (v_invite.status = 'pending' and v_invite.expires_at <= now()) then
+    return json_build_object('status', 'expired');
+  end if;
+  if v_invite.status <> 'pending' then
+    return json_build_object('status', 'used');
+  end if;
+
+  select c.id, c.status
+    into v_connection
+  from connections c
+  where (c.requester_id = v_me and c.addressee_id = v_invite.inviter_id)
+     or (c.requester_id = v_invite.inviter_id and c.addressee_id = v_me)
+  order by (c.status = 'accepted') desc, c.created_at desc
+  limit 1;
+
+  if found and v_connection.status = 'blocked' then
+    return json_build_object('status', 'invalid');
+  end if;
+
+  if not found then
+    insert into connections (requester_id, addressee_id, status, responded_at)
+    values (v_invite.inviter_id, v_me, 'accepted', now());
+  elsif v_connection.status <> 'accepted' then
+    update connections
+    set status = 'accepted', responded_at = now()
+    where id = v_connection.id;
+  end if;
+
+  update partner_invites set status = 'used' where id = v_invite.id;
+
+  -- The goal the invite was sent for, if it is still the inviter's.
+  if v_invite.goal_id is not null then
+    insert into goal_shares (owner_id, viewer_id, goal_id)
+    select v_invite.inviter_id, v_me, v_invite.goal_id
+    where exists (
+      select 1 from goals g where g.id = v_invite.goal_id and g.user_id = v_invite.inviter_id
+    )
+    on conflict do nothing;
+  end if;
+
+  select coalesce(nullif(trim(p.screen_name), ''), nullif(trim(p.display_name), ''))
+    into v_name
+  from profiles p
+  where p.id = v_invite.inviter_id;
+
+  return json_build_object('status', 'ok', 'inviter_name', v_name);
+end;
+$$;
+
 revoke all on function public.redeem_partner_invite_build3(text) from public, anon, authenticated;
 
 -- Shared checks for lookup and accept. Internal: not callable from the app.
@@ -71,8 +163,14 @@ begin
     return jsonb_build_object('status', 'self');
   end if;
 
-  -- A block either way reads the same as a bad code.
-  if public.is_blocked_between(v_me, v_invite.inviter_id) then
+  -- A block either way reads the same as a bad code (a version 1 'blocked' connection too).
+  if public.is_blocked_between(v_me, v_invite.inviter_id)
+     or exists (
+       select 1 from connections c
+       where c.status = 'blocked'
+         and ((c.requester_id = v_me and c.addressee_id = v_invite.inviter_id)
+           or (c.requester_id = v_invite.inviter_id and c.addressee_id = v_me))
+     ) then
     return jsonb_build_object('status', 'invalid');
   end if;
 

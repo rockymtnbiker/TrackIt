@@ -25,6 +25,8 @@ import { showActionSheet } from '../components/showActionSheet';
 import { useAuth } from '../context/AuthContext';
 import { useCommunity } from '../context/CommunityContext';
 import { blockMember, getBlockState, type BlockState } from '../lib/blocksApi';
+import { getGoalsSharedWithMe } from '../lib/communityApi';
+import { getAllGoals } from '../lib/goalTreeApi';
 import {
   deleteMessage,
   getMessages,
@@ -40,6 +42,9 @@ import { colors, fonts, radius, space, tap } from '../theme';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'Chat'>;
 
+/** A goal a message can point to: one of mine, or one the partner shares with me. */
+type GoalLink = { title: string; mine: boolean };
+
 /** New messages are checked this often while the chat is open. */
 const POLL_MS = 10000;
 const COMPOSER_HEIGHT = 52;
@@ -51,7 +56,9 @@ const COMPOSER_BOTTOM = 24;
  * screen name, "Only you and Sam can see this chat.", bubbles (newest at the bottom), and the
  * composer pinned at the bottom. Long-press your own message to delete it; long-press theirs for
  * ChatMessageSheet (Report message, Block). While a block exists either way the composer is
- * replaced by "Messages are paused." Messages are not tagged to goals.
+ * replaced by "Messages are paused." Opened from a goal ("Message about this goal"), an
+ * "About: <goal>" chip above the composer tags the next message; a tagged message shows its goal
+ * as a pill above the bubble, which opens the goal when this person can see it.
  */
 export default function ChatScreen({ navigation, route }: Props) {
   const { connectionId, otherId, otherName, otherLetters, fromReflection } = route.params;
@@ -78,6 +85,8 @@ export default function ChatScreen({ navigation, route }: Props) {
   const [blockOpen, setBlockOpen] = useState(false);
   const [blockBusy, setBlockBusy] = useState(false);
   const paused = blockState !== 'none';
+  const [tagGoalId, setTagGoalId] = useState<string | null>(route.params.goalId ?? null);
+  const [goalLinks, setGoalLinks] = useState<Map<string, GoalLink>>(() => new Map());
 
   messagesRef.current = messages;
   // Newest first: the list is inverted, so the newest sits at the bottom.
@@ -134,6 +143,62 @@ export default function ChatScreen({ navigation, route }: Props) {
     messagesRef.current = next;
     setMessages(next);
   }, []);
+
+  // Titles for goal pills and the chip: my goals, and the goals the partner shares with me (none
+  // while either of us blocks the other).
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      void (async () => {
+        const [mine, theirs] = await Promise.allSettled([
+          getAllGoals(),
+          otherId ? getGoalsSharedWithMe(otherId) : Promise.resolve({ goals: [], entries: [] }),
+        ]);
+        if (cancelled) {
+          return;
+        }
+        const next = new Map<string, GoalLink>();
+        if (mine.status === 'fulfilled') {
+          for (const goal of mine.value) {
+            next.set(goal.id, { title: goal.title.trim() || 'Untitled', mine: true });
+          }
+        }
+        if (theirs.status === 'fulfilled') {
+          for (const goal of theirs.value.goals) {
+            if (!next.has(goal.id)) {
+              next.set(goal.id, { title: goal.title.trim() || 'Untitled', mine: false });
+            }
+          }
+        }
+        setGoalLinks(next);
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }, [otherId]),
+  );
+
+  const openGoal = (goalId: string) => {
+    const link = goalLinks.get(goalId);
+    if (!link) {
+      return;
+    }
+    if (link.mine) {
+      navigation.navigate('Goal', { goalId });
+      return;
+    }
+    navigation.navigate('Goal', {
+      goalId,
+      readOnly: true,
+      ownerId: otherId ?? undefined,
+      sharedByName: otherName,
+    });
+  };
+
+  const clearTag = () => {
+    setTagGoalId(null);
+    navigation.setParams({ goalId: undefined });
+  };
 
   // The block state, read again each time the chat opens.
   useFocusEffect(
@@ -238,6 +303,7 @@ export default function ChatScreen({ navigation, route }: Props) {
     if (!text || !user?.id) {
       return;
     }
+    const goalId = tagGoalId;
     setDraft('');
     setSendError(null);
     const tempId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -246,13 +312,16 @@ export default function ChatScreen({ navigation, route }: Props) {
       connectionId,
       senderId: user.id,
       body: text,
-      goalId: null,
+      goalId,
       createdAt: new Date().toISOString(),
     };
     rememberMessages([...messagesRef.current, optimistic]);
     toNewest(true);
     try {
-      const saved = await sendMessage(connectionId, text);
+      const saved = await sendMessage(connectionId, text, goalId);
+      if (goalId) {
+        clearTag();
+      }
       if (fromReflection) {
         navigation.goBack();
         return;
@@ -395,6 +464,16 @@ export default function ChatScreen({ navigation, route }: Props) {
                 style={[styles.bubbleWrap, mine ? styles.wrapMine : styles.wrapTheirs]}
                 accessibilityHint={mine ? 'Long-press to delete' : 'Long-press to report or block'}
               >
+                {item.goalId ? (
+                  <GoalPill
+                    title={goalLinks.get(item.goalId)?.title ?? 'A goal'}
+                    onPress={
+                      goalLinks.has(item.goalId)
+                        ? () => openGoal(item.goalId as string)
+                        : undefined
+                    }
+                  />
+                ) : null}
                 <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
                   <Text style={[styles.body, mine && styles.bodyMine]}>{item.body}</Text>
                 </View>
@@ -416,6 +495,24 @@ export default function ChatScreen({ navigation, route }: Props) {
         <Text style={[styles.paused, { marginBottom: composerBottom }]}>Messages are paused.</Text>
       ) : (
         <>
+          {tagGoalId ? (
+            <View style={styles.chipRow}>
+              <View style={styles.chip}>
+                <Text style={styles.chipText} numberOfLines={1}>
+                  About: {goalLinks.get(tagGoalId)?.title ?? 'A goal'}
+                </Text>
+                <Pressable
+                  onPress={clearTag}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel="Remove goal"
+                  style={({ pressed }) => pressed && styles.pressed}
+                >
+                  <Ionicons name="close" size={14} color={colors.blueText} />
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
           <View style={[styles.composer, { marginBottom: sendError ? space.sm : composerBottom }]}>
             <TextInput
               style={styles.input}
@@ -498,6 +595,34 @@ export default function ChatScreen({ navigation, route }: Props) {
         />
       ) : null}
     </KeyboardAvoidingView>
+  );
+}
+
+/**
+ * A message's goal, 4 above its bubble on the same side. Tappable only when this person can open
+ * the goal; otherwise plain text.
+ */
+function GoalPill({ title, onPress }: { title: string; onPress?: () => void }) {
+  const pill = (
+    <View style={styles.goalPill}>
+      <Text style={styles.goalPillText} numberOfLines={1}>
+        {title}
+      </Text>
+    </View>
+  );
+  if (!onPress) {
+    return <View style={styles.goalPillWrap}>{pill}</View>;
+  }
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={{ top: 8, bottom: 6, left: 6, right: 6 }}
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${title}`}
+      style={({ pressed }) => [styles.goalPillWrap, pressed && styles.pressed]}
+    >
+      {pill}
+    </Pressable>
   );
 }
 
@@ -634,6 +759,43 @@ const styles = StyleSheet.create({
   toastText: {
     fontSize: 14,
     color: colors.card,
+  },
+  goalPillWrap: {
+    maxWidth: 290,
+    marginBottom: space.xs,
+  },
+  goalPill: {
+    borderRadius: 12,
+    backgroundColor: colors.blueTint,
+    paddingVertical: 3,
+    paddingHorizontal: 10,
+  },
+  goalPillText: {
+    fontSize: 12,
+    fontWeight: fonts.semibold,
+    color: colors.blueText,
+  },
+  chipRow: {
+    paddingHorizontal: space.lg,
+    marginBottom: space.sm,
+    alignItems: 'flex-start',
+  },
+  chip: {
+    maxWidth: '100%',
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.blueTint,
+    paddingLeft: space.md,
+    paddingRight: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  chipText: {
+    flexShrink: 1,
+    fontSize: 13,
+    fontWeight: fonts.semibold,
+    color: colors.blueText,
   },
   paused: {
     fontSize: 13,

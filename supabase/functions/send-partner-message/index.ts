@@ -4,7 +4,9 @@ import { messageHasBlockedWord } from '../_shared/wordFilter.ts';
 
 /**
  * Sends one partner chat message (slice 12b-2).
- * Input: { connection_id, body }, signed in with the caller's JWT.
+ * Input: { connection_id, body, goal_id? }, signed in with the caller's JWT. goal_id is attached
+ * only when it is a top-level goal shared between the two (either direction); otherwise the
+ * message is sent with no goal.
  * Success: 200 with the saved messages row.
  * Refusal: { error: code } with one of these stable codes (the app shows its own line for each):
  *   chat_frozen, empty, too_long, not_connected, blocked, rate_limited, filtered, contact_info
@@ -94,14 +96,16 @@ Deno.serve(async (request) => {
   }
 
   // The message.
-  let payload: { connection_id?: unknown; body?: unknown };
+  let payload: { connection_id?: unknown; body?: unknown; goal_id?: unknown };
   try {
-    payload = (await request.json()) as { connection_id?: unknown; body?: unknown };
+    payload = (await request.json()) as typeof payload;
   } catch {
     return refuse('empty', 400);
   }
   const connectionId = typeof payload.connection_id === 'string' ? payload.connection_id : '';
   const body = typeof payload.body === 'string' ? payload.body.trim() : '';
+  const requestedGoalId =
+    typeof payload.goal_id === 'string' && payload.goal_id ? payload.goal_id : null;
   if (!body) {
     return refuse('empty', 400);
   }
@@ -184,14 +188,43 @@ Deno.serve(async (request) => {
     return refuse('contact_info', 400);
   }
 
-  // Save it with the service role: the sender is the caller and partner chat has no goal tags.
+  // The goal tag: kept only for a top-level goal that one of the two shares with the other.
+  let goalId: string | null = null;
+  if (requestedGoalId) {
+    const share = await admin
+      .from('goal_shares')
+      .select('owner_id')
+      .eq('goal_id', requestedGoalId)
+      .or(
+        `and(owner_id.eq.${userId},viewer_id.eq.${partnerId}),` +
+          `and(owner_id.eq.${partnerId},viewer_id.eq.${userId})`,
+      )
+      .limit(1)
+      .maybeSingle();
+    const ownerId = (share.data?.owner_id as string | undefined) ?? null;
+    if (!share.error && ownerId) {
+      const goal = await admin
+        .from('goals')
+        .select('id')
+        .eq('id', requestedGoalId)
+        .eq('user_id', ownerId)
+        .is('parent_id', null)
+        .is('deleted_at', null)
+        .maybeSingle();
+      if (!goal.error && goal.data) {
+        goalId = requestedGoalId;
+      }
+    }
+  }
+
+  // Save it with the service role: the sender is the caller.
   const inserted = await admin
     .from('messages')
     .insert({
       connection_id: connectionId,
       sender_id: userId,
       body,
-      goal_id: null,
+      goal_id: goalId,
     })
     .select(MESSAGE_COLUMNS)
     .single();

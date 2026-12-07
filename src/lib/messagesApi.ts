@@ -149,8 +149,16 @@ async function refusalCode(error: unknown): Promise<string | null> {
   return null;
 }
 
-/** Sends through the send-partner-message Edge Function (word filter, teen rule, limits). */
-export async function sendMessage(connectionId: string, body: string): Promise<ChatMessage> {
+/**
+ * Sends through the send-partner-message Edge Function (word filter, teen rule, limits).
+ * `goalId` tags the message with a top-level goal; the server keeps it only when the goal is
+ * shared between the two, and otherwise sends the message with no goal.
+ */
+export async function sendMessage(
+  connectionId: string,
+  body: string,
+  goalId?: string | null,
+): Promise<ChatMessage> {
   const trimmed = body.trim();
   if (!trimmed) {
     throw new PartnerSendError('empty');
@@ -159,7 +167,7 @@ export async function sendMessage(connectionId: string, body: string): Promise<C
     throw new PartnerSendError('too_long');
   }
   const { data, error } = await supabase.functions.invoke('send-partner-message', {
-    body: { connection_id: connectionId, body: trimmed },
+    body: { connection_id: connectionId, body: trimmed, goal_id: goalId ?? undefined },
   });
   if (error) {
     throw new PartnerSendError(await refusalCode(error));

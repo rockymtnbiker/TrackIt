@@ -6,10 +6,13 @@ import { getGoalShareTargets, type GoalShareTarget } from '../lib/messagesApi';
 import type { ChatParams } from '../navigation/GoalsStackNavigator';
 
 type Props = {
+  /** The goal or step to tag: its own id (a step's id, not its top-level goal's). */
   goalId: string;
+  /** A step or sub-step: the button says "about this step". */
+  isStep?: boolean;
 };
 
-export function MessageAboutGoal({ goalId }: Props) {
+export function MessageAboutGoal({ goalId, isStep = false }: Props) {
   const navigation = useNavigation<NativeStackNavigationProp<{ Chat: ChatParams }>>();
   const [targets, setTargets] = useState<GoalShareTarget[]>([]);
   const [ready, setReady] = useState(false);
@@ -47,7 +50,8 @@ export function MessageAboutGoal({ goalId }: Props) {
   }
 
   const only = targets.length === 1 ? targets[0] : null;
-  const label = only ? `Message ${only.otherName} about this goal` : 'Message about this goal';
+  const about = isStep ? 'about this step' : 'about this goal';
+  const label = only ? `Message ${only.otherName} ${about}` : `Message ${about}`;
 
   return (
     <>
@@ -73,14 +77,14 @@ export function MessageAboutGoal({ goalId }: Props) {
       >
         <Pressable style={styles.backdrop} onPress={() => setPicking(false)}>
           <Pressable style={styles.sheet} onPress={() => undefined}>
-            <Text style={styles.sheetTitle}>Message about this goal</Text>
+            <Text style={styles.sheetTitle}>Message {about}</Text>
             {targets.map((target) => (
               <Pressable
                 key={target.otherId}
                 onPress={() => open(target)}
                 style={({ pressed }) => [styles.choice, pressed && styles.pressed]}
                 accessibilityRole="button"
-                accessibilityLabel={`Message ${target.otherName} about this goal`}
+                accessibilityLabel={`Message ${target.otherName} ${about}`}
               >
                 <Text style={styles.choiceText}>{target.otherName}</Text>
               </Pressable>

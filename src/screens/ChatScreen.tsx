@@ -42,7 +42,10 @@ import { colors, fonts, radius, space, tap } from '../theme';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'Chat'>;
 
-/** A goal a message can point to: one of mine, or one the partner shares with me. */
+/**
+ * A goal or step a message can point to: one of mine, or one inside a goal the partner shares
+ * with me.
+ */
 type GoalLink = { title: string; mine: boolean };
 
 /** New messages are checked this often while the chat is open. */

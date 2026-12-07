@@ -145,19 +145,6 @@ const RING_RADIUS = 22.75;
 const RING_STROKE = 5.25;
 const SEGMENT_GAP = 5.25;
 
-function topGoal(goal: Goal, all: Goal[]): Goal {
-  const byId = new Map(all.map((item) => [item.id, item]));
-  let current = goal;
-  while (current.parentId) {
-    const parent = byId.get(current.parentId);
-    if (!parent) {
-      break;
-    }
-    current = parent;
-  }
-  return current;
-}
-
 function subtreeIds(rootId: string, nodes: Goal[]): string[] {
   const childrenMap = buildChildrenMap(nodes);
   const ids: string[] = [];
@@ -1517,7 +1504,7 @@ export default function GoalScreen({ navigation, route, section }: Props) {
             {goalMetrics}
             {goalSteps}
             <GoalDetailCards goal={node} />
-            <MessageAboutGoal goalId={topGoal(node, nodes).id} />
+            <MessageAboutGoal goalId={node.id} isStep={node.parentId != null} />
           </>
         ) : (
           <>
@@ -1574,7 +1561,7 @@ export default function GoalScreen({ navigation, route, section }: Props) {
             hideStatus={isStepNode}
             metrics={goalMetrics}
             steps={goalSteps}
-            beforeDelete={<MessageAboutGoal goalId={topGoal(node, nodes).id} />}
+            beforeDelete={<MessageAboutGoal goalId={node.id} isStep={node.parentId != null} />}
             anchor={reflectMode ? reflectPoint.anchor : undefined}
             onReminderLayout={editReminder ? scrollReminderIntoView : undefined}
             onSaved={applySavedGoal}

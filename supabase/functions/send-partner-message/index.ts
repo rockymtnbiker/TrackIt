@@ -4,9 +4,9 @@ import { messageHasBlockedWord } from '../_shared/wordFilter.ts';
 
 /**
  * Sends one partner chat message (slice 12b-2).
- * Input: { connection_id, body, goal_id? }, signed in with the caller's JWT. goal_id is attached
- * only when it is a top-level goal shared between the two (either direction); otherwise the
- * message is sent with no goal.
+ * Input: { connection_id, body, goal_id? }, signed in with the caller's JWT. goal_id (a top-level
+ * goal, step or sub-step) is attached only when its top-level goal is shared between the two
+ * (either direction); otherwise the message is sent with no goal.
  * Success: 200 with the saved messages row.
  * Refusal: { error: code } with one of these stable codes (the app shows its own line for each):
  *   chat_frozen, empty, too_long, not_connected, blocked, rate_limited, filtered, contact_info
@@ -22,6 +22,8 @@ const MAX_LENGTH = 1000;
 const RATE_LIMIT = 20;
 const RATE_WINDOW_MS = 60_000;
 const MESSAGE_COLUMNS = 'id, connection_id, sender_id, body, goal_id, created_at';
+/** How far up a step's parents the goal tag check walks to reach the top-level goal. */
+const MAX_GOAL_DEPTH = 8;
 
 type ErrorCode =
   | 'chat_frozen'
@@ -188,30 +190,47 @@ Deno.serve(async (request) => {
     return refuse('contact_info', 400);
   }
 
-  // The goal tag: kept only for a top-level goal that one of the two shares with the other.
+  // The goal tag: a top-level goal, step or sub-step, kept only when it and every goal above it
+  // are not deleted, all belong to one of the two, and that person shares the top-level goal with
+  // the other. The id is stored as given (the step's own id).
   let goalId: string | null = null;
   if (requestedGoalId) {
-    const share = await admin
-      .from('goal_shares')
-      .select('owner_id')
-      .eq('goal_id', requestedGoalId)
-      .or(
-        `and(owner_id.eq.${userId},viewer_id.eq.${partnerId}),` +
-          `and(owner_id.eq.${partnerId},viewer_id.eq.${userId})`,
-      )
-      .limit(1)
-      .maybeSingle();
-    const ownerId = (share.data?.owner_id as string | undefined) ?? null;
-    if (!share.error && ownerId) {
-      const goal = await admin
+    let ownerId: string | null = null;
+    let rootId: string | null = null;
+    let currentId: string | null = requestedGoalId;
+    for (let depth = 0; currentId && depth <= MAX_GOAL_DEPTH; depth += 1) {
+      const node = await admin
         .from('goals')
-        .select('id')
-        .eq('id', requestedGoalId)
-        .eq('user_id', ownerId)
-        .is('parent_id', null)
-        .is('deleted_at', null)
+        .select('id, parent_id, user_id, deleted_at')
+        .eq('id', currentId)
         .maybeSingle();
-      if (!goal.error && goal.data) {
+      const row = node.data as
+        | { id: string; parent_id: string | null; user_id: string | null; deleted_at: string | null }
+        | null;
+      if (node.error || !row || row.deleted_at || !row.user_id) {
+        break;
+      }
+      if (ownerId && row.user_id !== ownerId) {
+        break;
+      }
+      ownerId = row.user_id;
+      if (row.parent_id == null) {
+        rootId = row.id;
+        break;
+      }
+      currentId = row.parent_id;
+    }
+    const viewerId = ownerId === userId ? partnerId : ownerId === partnerId ? userId : null;
+    if (rootId && ownerId && viewerId) {
+      const share = await admin
+        .from('goal_shares')
+        .select('goal_id')
+        .eq('goal_id', rootId)
+        .eq('owner_id', ownerId)
+        .eq('viewer_id', viewerId)
+        .limit(1)
+        .maybeSingle();
+      if (!share.error && share.data) {
         goalId = requestedGoalId;
       }
     }

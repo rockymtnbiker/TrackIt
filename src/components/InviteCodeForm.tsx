@@ -19,6 +19,21 @@ import {
 import { colors, fonts, space } from '../theme';
 import { inviteCodeError, PINNED_BOTTOM, PrimaryButton, TextLinkButton } from './InviteParts';
 
+/**
+ * A failed check: a network failure reads as such; a server error shows its own reason, so a
+ * problem in the database isn't mistaken for a bad connection.
+ */
+function checkFailed(cause: unknown): string {
+  const detail =
+    cause && typeof cause === 'object' && 'message' in cause && typeof cause.message === 'string'
+      ? cause.message.trim()
+      : '';
+  if (!detail || /network request failed|fetch/i.test(detail)) {
+    return 'Could not check the code. Check your connection and try again.';
+  }
+  return `Could not check the code (${detail}).`;
+}
+
 export type InviteCodeResult =
   /** The code is good: show the accept screen. */
   | { kind: 'found'; code: string; lookup: InviteLookup }
@@ -89,11 +104,11 @@ export function InviteCodeForm({
           } else {
             setMessage(inviteCodeError(redeemed.status, redeemed.inviterName ?? null));
           }
-        } catch {
-          setMessage('Could not check the code. Check your connection and try again.');
+        } catch (redeemCause) {
+          setMessage(checkFailed(redeemCause));
         }
       } else {
-        setMessage('Could not check the code. Check your connection and try again.');
+        setMessage(checkFailed(cause));
       }
     } finally {
       setBusy(false);

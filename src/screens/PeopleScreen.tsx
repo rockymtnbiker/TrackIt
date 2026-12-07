@@ -15,12 +15,16 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CreateGroupSheet, GroupAgeSheet, JoinGroupSheet } from '../components/GroupSheets';
 import { InviteCodeSheet } from '../components/InviteCodeSheet';
+import { PartnerInviteSheet } from '../components/PartnerInviteSheet';
 import { BlockedPill } from '../components/PersonSheets';
 import { blockStateOf, isV1BlockedByMe, useCommunity } from '../context/CommunityContext';
 import { getMyShares, respondToInvite } from '../lib/communityApi';
 import { getAllGoals, getGoal } from '../lib/goalTreeApi';
 import { groupErrorMessage, listMyGroups, type MyGroup } from '../lib/groupsApi';
 import {
+  canCancelPartnerInvites,
+  cancelPartnerInvite,
+  isInviteExpired,
   listMyPendingInvites,
   resendPartnerInvite,
   type PartnerInvite,
@@ -208,6 +212,61 @@ export default function PeopleScreen({ navigation, route }: Props) {
     }
   };
 
+  // Slice 12d-2: the invite sheet, and Cancel invite once cancel_partner_invite exists.
+  const [inviteSheet, setInviteSheet] = useState<PendingCode | null>(null);
+  const [canCancel, setCanCancel] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void canCancelPartnerInvites().then((ok) => {
+      if (live) {
+        setCanCancel(ok);
+      }
+    });
+    return () => {
+      live = false;
+      if (toastTimer.current) {
+        clearTimeout(toastTimer.current);
+      }
+    };
+  }, []);
+
+  const showToast = (text: string) => {
+    if (toastTimer.current) {
+      clearTimeout(toastTimer.current);
+    }
+    setToast(text);
+    toastTimer.current = setTimeout(() => {
+      setToast(null);
+      toastTimer.current = null;
+    }, 2200);
+  };
+
+  const cancelFromSheet = async (invite: PendingCode) => {
+    if (cancelling) {
+      return;
+    }
+    setCancelling(true);
+    try {
+      const result = await cancelPartnerInvite(invite.id);
+      setInviteSheet(null);
+      if (result === 'ok') {
+        setCodeInvites((current) => current.filter((item) => item.id !== invite.id));
+        showToast('Invite cancelled');
+      } else {
+        showToast('That invite was already used.');
+        void loadCodes();
+      }
+    } catch (error) {
+      Alert.alert('Could not cancel the invite', errorMessage(error, 'Try again.'));
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   const respond = async (connection: Connection, accept: boolean) => {
     if (busyId) {
       return;
@@ -349,7 +408,13 @@ export default function PeopleScreen({ navigation, route }: Props) {
           const name = invite.inviteeName ?? 'Invite';
           const sent = inviteSentLabel(invite.createdAt, today);
           return (
-            <View key={invite.id} style={styles.row} accessible accessibilityLabel={`${name}, ${sent}`}>
+            <Pressable
+              key={invite.id}
+              onPress={() => setInviteSheet(invite)}
+              accessibilityRole="button"
+              accessibilityLabel={`${name}, ${sent}`}
+              style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+            >
               <Avatar letters={avatarLetters(null, name)} pending />
               <View style={styles.rowText}>
                 <Text style={styles.rowTitle} numberOfLines={1}>
@@ -364,7 +429,7 @@ export default function PeopleScreen({ navigation, route }: Props) {
                 disabled={resendingId != null}
                 onPress={() => void resend(invite)}
               />
-            </View>
+            </Pressable>
           );
         })}
 
@@ -431,6 +496,34 @@ export default function PeopleScreen({ navigation, route }: Props) {
             void loadCodes();
           }}
         />
+      ) : null}
+      <PartnerInviteSheet
+        visible={inviteSheet != null}
+        name={inviteSheet?.inviteeName ?? null}
+        sentLine={inviteSentLabel(inviteSheet?.createdAt ?? null, today).replace(/^Invite sent/, 'Sent')}
+        expired={inviteSheet ? isInviteExpired(inviteSheet) : false}
+        canCancel={canCancel}
+        busy={cancelling || resendingId != null}
+        onResend={() => {
+          const invite = inviteSheet;
+          setInviteSheet(null);
+          if (invite) {
+            void resend(invite);
+          }
+        }}
+        onCancelInvite={() => {
+          if (inviteSheet) {
+            void cancelFromSheet(inviteSheet);
+          }
+        }}
+        onClose={() => setInviteSheet(null)}
+      />
+      {toast ? (
+        <View pointerEvents="none" style={[styles.toastWrap, { bottom: tabBarHeight + space.lg }]}>
+          <View style={styles.toast}>
+            <Text style={styles.toastText}>{toast}</Text>
+          </View>
+        </View>
       ) : null}
       <GroupAgeSheet
         visible={ageOpen}
@@ -731,5 +824,21 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.7,
+  },
+  toastWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  toast: {
+    borderRadius: radius.pill,
+    backgroundColor: colors.text,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.lg,
+  },
+  toastText: {
+    fontSize: 14,
+    color: colors.card,
   },
 });

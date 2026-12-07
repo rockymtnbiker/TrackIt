@@ -261,3 +261,32 @@ export async function resendPartnerInvite(invite: PartnerInvite): Promise<string
   await openInviteMessage(partnerInviteText(invite.inviteeName ?? '', code));
   return code;
 }
+
+// Slice 12d-2: cancel a pending invite (cancel_partner_invite).
+
+const NO_INVITE = '00000000-0000-0000-0000-000000000000';
+
+/**
+ * 'ok' when my pending invite was cancelled; 'not_found' when it is no longer pending (used or
+ * already cancelled). Throws InviteFunctionsMissing before the 12d-2 migration has run.
+ */
+export async function cancelPartnerInvite(id: string): Promise<'ok' | 'not_found'> {
+  const { data, error } = await supabase.rpc('cancel_partner_invite', { p_id: id });
+  if (error) {
+    if (isMissingFunction(error)) {
+      throw new InviteFunctionsMissing();
+    }
+    throw error;
+  }
+  return payloadOf(data).status === 'ok' ? 'ok' : 'not_found';
+}
+
+/** Whether cancel_partner_invite exists yet: a call for no invite, which changes nothing. */
+export async function canCancelPartnerInvites(): Promise<boolean> {
+  try {
+    await cancelPartnerInvite(NO_INVITE);
+    return true;
+  } catch {
+    return false;
+  }
+}

@@ -2,13 +2,10 @@
 -- Run the whole file in the Supabase SQL editor after review. No rows change when it runs.
 --
 -- Dec 7: only section 4 was run on its own, which replaced the build 3 redeem_partner_invite with
--- the wrapper and lost the original. This version rebuilds it as redeem_partner_invite_build3
--- (step 1) and is safe to run on the database as it is now; every step can run again.
+-- the wrapper. Step 1 restores the original build 3 source, verbatim, under a private name. Every
+-- step is "create or replace", so the file is safe to run on the database as it is now, and again.
 --
--- 1. redeem_partner_invite_build3(p_code), internal: the build 3 redeem, rebuilt. It finds the
---    pending invite, connects the pair (a new accepted connections row, or an existing row that
---    isn't accepted flipped to accepted, with responded_at = now()), marks the invite used and
---    shares the invite's goal if it has one. Statuses: ok, invalid, used, expired, self.
+-- 1. redeem_partner_invite_build3(p_code), internal: the build 3 redeem, unchanged inside.
 -- 2. lookup_partner_invite(p_code): no side effects. Returns status, inviter_name,
 --    inviter_letters and inviter_id.
 -- 3. accept_partner_invite(p_code): the same checks, then step 1, then responded_at = now() on
@@ -19,13 +16,11 @@
 -- A blocked pair (either way, including a version 1 connection with status 'blocked') reads as
 -- invalid, the same as a bad code, so the block isn't revealed.
 -- The check at the top stops the whole file, with nothing changed, if partner_invites has no
--- inviter_id or its status check would refuse 'used'.
+-- inviter_id.
 
 begin;
 
 do $$
-declare
-  v_def text;
 begin
   if not exists (
     select 1 from information_schema.columns
@@ -33,18 +28,10 @@ begin
   ) then
     raise exception 'partner_invites has no inviter_id column. Nothing was changed. Send Claude the partner_invites columns.';
   end if;
-  for v_def in
-    select pg_get_constraintdef(c.oid)
-    from pg_constraint c
-    where c.conrelid = 'public.partner_invites'::regclass and c.contype = 'c'
-  loop
-    if v_def ilike '%status%' and v_def not ilike '%''used''%' then
-      raise exception 'partner_invites has a status check without ''used'': %. Nothing was changed. Send Claude this message.', v_def;
-    end if;
-  end loop;
 end $$;
 
--- 1. The build 3 redeem, rebuilt. Internal: only the functions below call it.
+-- 1. The build 3 redeem, verbatim from the live database (pg_get_functiondef), under a private
+--    name. Internal: only the functions below call it.
 create or replace function public.redeem_partner_invite_build3(p_code text)
 returns json
 language plpgsql
@@ -52,80 +39,53 @@ security definer
 set search_path to 'public'
 as $$
 declare
+  v_inv partner_invites%rowtype;
   v_me uuid := auth.uid();
-  v_compact text := left(regexp_replace(upper(coalesce(p_code, '')), '[^A-Z0-9]', '', 'g'), 6);
-  v_invite record;
-  v_connection record;
+  v_code text;
+  v_status text;
   v_name text;
 begin
-  if v_me is null or length(v_compact) <> 6 then
-    return json_build_object('status', 'invalid');
-  end if;
+  if v_me is null then raise exception 'not signed in'; end if;
 
-  -- Locked, so two people can't use one code at the same moment.
-  select i.id, i.inviter_id, i.status, i.expires_at, i.goal_id
-    into v_invite
-  from partner_invites i
-  where regexp_replace(upper(i.code), '[^A-Z0-9]', '', 'g') = v_compact
-  order by i.created_at desc
-  limit 1
-  for update;
+  v_code := upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  if length(v_code) <> 6 then return json_build_object('status', 'invalid'); end if;
+  v_code := substr(v_code, 1, 3) || '-' || substr(v_code, 4, 3);
 
-  if not found or v_invite.status = 'cancelled' then
-    return json_build_object('status', 'invalid');
-  end if;
-  if v_invite.inviter_id = v_me then
-    return json_build_object('status', 'self');
-  end if;
-  if v_invite.status = 'expired'
-     or (v_invite.status = 'pending' and v_invite.expires_at <= now()) then
-    return json_build_object('status', 'expired');
-  end if;
-  if v_invite.status <> 'pending' then
-    return json_build_object('status', 'used');
-  end if;
+  select * into v_inv from partner_invites where code = v_code for update;
+  if not found or v_inv.status = 'cancelled' then return json_build_object('status', 'invalid'); end if;
+  if v_inv.status = 'used' then return json_build_object('status', 'used'); end if;
+  if v_inv.expires_at < now() then return json_build_object('status', 'expired'); end if;
+  if v_inv.inviter_id = v_me then return json_build_object('status', 'self'); end if;
 
-  select c.id, c.status
-    into v_connection
-  from connections c
-  where (c.requester_id = v_me and c.addressee_id = v_invite.inviter_id)
-     or (c.requester_id = v_invite.inviter_id and c.addressee_id = v_me)
-  order by (c.status = 'accepted') desc, c.created_at desc
+  select display_name into v_name from profiles where id = v_inv.inviter_id;
+
+  select status into v_status from connections
+  where (requester_id = v_inv.inviter_id and addressee_id = v_me)
+     or (requester_id = v_me and addressee_id = v_inv.inviter_id)
   limit 1;
 
-  if found and v_connection.status = 'blocked' then
+  if v_status = 'blocked' then
     return json_build_object('status', 'invalid');
+  elsif v_status is null then
+    insert into connections (requester_id, addressee_id, role, status)
+    values (v_inv.inviter_id, v_me, 'partner', 'accepted');
+  elsif v_status <> 'accepted' then
+    update connections set status = 'accepted'
+    where (requester_id = v_inv.inviter_id and addressee_id = v_me)
+       or (requester_id = v_me and addressee_id = v_inv.inviter_id);
   end if;
 
-  if not found then
-    insert into connections (requester_id, addressee_id, status, responded_at)
-    values (v_invite.inviter_id, v_me, 'accepted', now());
-  elsif v_connection.status <> 'accepted' then
-    update connections
-    set status = 'accepted', responded_at = now()
-    where id = v_connection.id;
-  end if;
-
-  update partner_invites set status = 'used' where id = v_invite.id;
-
-  -- The goal the invite was sent for, if it is still the inviter's.
-  if v_invite.goal_id is not null then
-    insert into goal_shares (owner_id, viewer_id, goal_id)
-    select v_invite.inviter_id, v_me, v_invite.goal_id
-    where exists (
-      select 1 from goals g where g.id = v_invite.goal_id and g.user_id = v_invite.inviter_id
-    )
+  if v_inv.goal_id is not null then
+    insert into goal_shares (goal_id, owner_id, viewer_id)
+    values (v_inv.goal_id, v_inv.inviter_id, v_me)
     on conflict do nothing;
   end if;
 
-  select coalesce(nullif(trim(p.screen_name), ''), nullif(trim(p.display_name), ''))
-    into v_name
-  from profiles p
-  where p.id = v_invite.inviter_id;
+  update partner_invites set status = 'used', used_by = v_me, used_at = now()
+  where id = v_inv.id;
 
-  return json_build_object('status', 'ok', 'inviter_name', v_name);
-end;
-$$;
+  return json_build_object('status', 'ok', 'inviter_name', coalesce(v_name, 'your partner'));
+end $$;
 
 revoke all on function public.redeem_partner_invite_build3(text) from public, anon, authenticated;
 

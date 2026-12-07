@@ -90,7 +90,13 @@ const FULL_SCREEN_ROUTES: readonly string[] = ['Create'];
  */
 const BARLESS_STACK_ROUTES: readonly string[] = ['ReflectHub', 'WrapUp', 'WeekReflected'];
 /** Task screens that hide the bar while they are on top (the composer sits at the bottom). */
-const TOP_BARLESS_ROUTES: readonly string[] = ['Chat', 'ShareGoals'];
+const TOP_BARLESS_ROUTES: readonly string[] = [
+  'Chat',
+  'ShareGoals',
+  'InvitePartner',
+  'InviteCode',
+  'InviteAccept',
+];
 /** You is a top-level tab; which of its screens keep the bar is set in YouStackNavigator. */
 const YOU_ROUTE = 'You';
 // Every other route (Plan and Reflect) draws over the pages with the bar still showing.

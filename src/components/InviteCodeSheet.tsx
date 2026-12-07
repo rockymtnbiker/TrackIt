@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   Pressable,
   StyleSheet,
@@ -11,21 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardSafe } from './KeyboardSafe';
-import {
-  createPartnerInvite,
-  normalizeInviteCode,
-  redeemPartnerInvite,
-  sharePartnerInvite,
-  type RedeemStatus,
-} from '../lib/invitesApi';
-
-const REDEEM_MESSAGE: Record<RedeemStatus, string> = {
-  ok: '',
-  invalid: "That code didn't work. Check it and try again.",
-  used: 'That code has already been used. Ask for a new one.',
-  expired: 'That code has expired. Ask for a new one.',
-  self: "That's your own invite code. Send it to a friend.",
-};
+import { createPartnerInvite, sharePartnerInvite } from '../lib/invitesApi';
 
 export function InviteCodeSheet({
   title,
@@ -153,88 +138,6 @@ export function InviteCodeSheet({
   );
 }
 
-export function RedeemInviteSheet({
-  onClose,
-  onConnected,
-}: {
-  onClose: () => void;
-  onConnected: () => void;
-}) {
-  const insets = useSafeAreaInsets();
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const ready = normalizeInviteCode(code).replace('-', '').length === 6;
-
-  const connect = async () => {
-    if (!ready || busy) {
-      return;
-    }
-    setBusy(true);
-    setMessage(null);
-    try {
-      const result = await redeemPartnerInvite(code);
-      if (result.status === 'ok') {
-        const partner = result.inviterName ?? 'your partner';
-        Alert.alert(`You're now ${partner}'s accountability partner.`);
-        onConnected();
-        onClose();
-        return;
-      }
-      setMessage(REDEEM_MESSAGE[result.status]);
-    } catch (cause) {
-      setMessage(cause instanceof Error && cause.message ? cause.message : REDEEM_MESSAGE.invalid);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardSafe style={styles.overlay} keyboardVerticalOffset={0}>
-        <Pressable style={styles.dismissArea} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
-          <Text style={styles.title}>Have an invite code?</Text>
-          <TextInput
-            value={code}
-            onChangeText={(value) => {
-              setCode(normalizeInviteCode(value));
-              if (message) {
-                setMessage(null);
-              }
-            }}
-            placeholder="K7P-4QX"
-            autoCapitalize="characters"
-            autoCorrect={false}
-            autoFocus
-            returnKeyType="done"
-            onSubmitEditing={() => void connect()}
-            style={[styles.input, styles.codeInput]}
-          />
-          {message ? <Text style={styles.error}>{message}</Text> : null}
-          <Pressable
-            onPress={() => void connect()}
-            disabled={!ready || busy}
-            style={({ pressed }) => [
-              styles.primary,
-              (!ready || busy) && styles.disabled,
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Connect"
-          >
-            {busy ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.primaryText}>Connect</Text>
-            )}
-          </Pressable>
-        </View>
-      </KeyboardSafe>
-    </Modal>
-  );
-}
-
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
@@ -269,12 +172,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 17,
     color: '#111',
-  },
-  codeInput: {
-    fontSize: 22,
-    fontWeight: '700',
-    letterSpacing: 2,
-    textAlign: 'center',
   },
   code: {
     fontSize: 36,

@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CreateGroupSheet, GroupAgeSheet, JoinGroupSheet } from '../components/GroupSheets';
-import { InviteCodeSheet, RedeemInviteSheet } from '../components/InviteCodeSheet';
+import { InviteCodeSheet } from '../components/InviteCodeSheet';
 import { BlockedPill } from '../components/PersonSheets';
 import { blockStateOf, isV1BlockedByMe, useCommunity } from '../context/CommunityContext';
 import { getMyShares, respondToInvite } from '../lib/communityApi';
@@ -22,7 +22,7 @@ import { getAllGoals, getGoal } from '../lib/goalTreeApi';
 import { groupErrorMessage, listMyGroups, type MyGroup } from '../lib/groupsApi';
 import {
   listMyPendingInvites,
-  sharePartnerInvite,
+  resendPartnerInvite,
   type PartnerInvite,
 } from '../lib/invitesApi';
 import {
@@ -82,19 +82,18 @@ export default function PeopleScreen({ navigation, route }: Props) {
     goalId?: string;
     goalTitle?: string;
   } | null>(null);
-  const [redeemOpen, setRedeemOpen] = useState(false);
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
   const [joinGroupOpen, setJoinGroupOpen] = useState(false);
   const [ageOpen, setAgeOpen] = useState(false);
   const afterAge = useRef<(() => void) | null>(null);
 
-  // Older entry points asked for the email invite; it opens the code invite now.
+  // Older entry points asked for the email invite; it opens Invite a partner now.
   useEffect(() => {
     if (route.params?.openInvite !== true) {
       return;
     }
-    setCodeSheet({ title: 'Invite with a code' });
     navigation.setParams({ openInvite: undefined });
+    navigation.navigate('InvitePartner');
   }, [navigation, route.params?.openInvite]);
 
   useEffect(() => {
@@ -192,6 +191,23 @@ export default function PeopleScreen({ navigation, route }: Props) {
     })();
   };
 
+  // Resend: the same code while it is valid, a new one (replacing it) once it has expired.
+  const [resendingId, setResendingId] = useState<string | null>(null);
+  const resend = async (invite: PendingCode) => {
+    if (resendingId) {
+      return;
+    }
+    setResendingId(invite.id);
+    try {
+      await resendPartnerInvite(invite);
+    } catch (error) {
+      Alert.alert('Could not resend the invite', errorMessage(error, 'Try again.'));
+    } finally {
+      setResendingId(null);
+      void loadCodes();
+    }
+  };
+
   const respond = async (connection: Connection, accept: boolean) => {
     if (busyId) {
       return;
@@ -249,7 +265,7 @@ export default function PeopleScreen({ navigation, route }: Props) {
           label="ACCOUNTABILITY PARTNERS"
           action="+ Invite"
           actionLabel="Invite a partner"
-          onAction={() => setCodeSheet({ title: 'Invite with a code' })}
+          onAction={() => navigation.navigate('InvitePartner')}
         />
         {loading && connections.length === 0 ? (
           <ActivityIndicator color={colors.muted} style={styles.spinner} />
@@ -345,13 +361,8 @@ export default function PeopleScreen({ navigation, route }: Props) {
               </View>
               <Pill
                 label="Resend"
-                onPress={() =>
-                  void sharePartnerInvite({
-                    name: invite.inviteeName ?? '',
-                    goalTitle: invite.goalTitle,
-                    code: invite.code,
-                  })
-                }
+                disabled={resendingId != null}
+                onPress={() => void resend(invite)}
               />
             </View>
           );
@@ -367,7 +378,7 @@ export default function PeopleScreen({ navigation, route }: Props) {
           </View>
         ) : null}
 
-        <TextLink label="Have an invite code?" onPress={() => setRedeemOpen(true)} />
+        <TextLink label="Have a code?" onPress={() => navigation.navigate('InviteCode')} />
 
         <View style={styles.sectionGap} />
         <SectionHeader
@@ -420,9 +431,6 @@ export default function PeopleScreen({ navigation, route }: Props) {
             void loadCodes();
           }}
         />
-      ) : null}
-      {redeemOpen ? (
-        <RedeemInviteSheet onClose={() => setRedeemOpen(false)} onConnected={() => void load()} />
       ) : null}
       <GroupAgeSheet
         visible={ageOpen}

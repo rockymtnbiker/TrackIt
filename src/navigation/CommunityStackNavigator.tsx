@@ -11,6 +11,9 @@ import GoalAchievedScreen from '../screens/goal/GoalAchievedScreen';
 import GoalClosedScreen from '../screens/goal/GoalClosedScreen';
 import GroupScreen from '../screens/GroupScreen';
 import PartnerScreen from '../screens/PartnerScreen';
+import InviteAcceptScreen from '../screens/InviteAcceptScreen';
+import InviteCodeScreen from '../screens/InviteCodeScreen';
+import InvitePartnerScreen from '../screens/InvitePartnerScreen';
 import ShareGoalsScreen from '../screens/ShareGoalsScreen';
 import SharingScreen from '../screens/SharingScreen';
 import MayaFlowScreen from '../screens/MayaFlowScreen';
@@ -40,6 +43,17 @@ export type CommunityStackParamList = {
    * showShareNothing are for the first connection (slice 12d).
    */
   ShareGoals: { partnerId: string; name: string; firstTime?: boolean; showShareNothing?: boolean };
+  /** "Invite a partner" (board InviteSettings, manual form). Task screen. */
+  InvitePartner: undefined;
+  /** Board InviteCode: "Got an invite code?". Task screen. */
+  InviteCode: undefined;
+  /** Boards InviteAccept and InviteAcceptExisting, for a code that looked up as ok. Task screen. */
+  InviteAccept: {
+    code: string;
+    inviterName: string | null;
+    inviterLetters: string | null;
+    inviterId: string | null;
+  };
   Goal: GoalRouteParams;
   GoalAchieved: FinishParams['GoalAchieved'];
   GoalClosed: FinishParams['GoalClosed'];
@@ -140,6 +154,17 @@ export default function CommunityStackNavigator() {
         options={{ headerShown: false }}
       />
       <Stack.Screen name="Sharing" component={SharingScreen} options={{ headerShown: false }} />
+      <Stack.Screen
+        name="InvitePartner"
+        component={InvitePartnerScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen name="InviteCode" component={InviteCodeScreen} options={{ headerShown: false }} />
+      <Stack.Screen
+        name="InviteAccept"
+        component={InviteAcceptScreen}
+        options={{ headerShown: false }}
+      />
       <Stack.Screen
         name="ShareGoals"
         component={ShareGoalsScreen}

@@ -54,7 +54,7 @@ export default function SharingScreen({ navigation }: Props) {
           <View style={styles.inviteRow}>
             <Text style={styles.inviteText}>Invite a partner to share goals.</Text>
             <Pressable
-              onPress={() => navigation.navigate('CommunityMain', { openInvite: true })}
+              onPress={() => navigation.navigate('InvitePartner')}
               accessibilityRole="button"
               accessibilityLabel="Invite a partner"
               style={({ pressed }) => [styles.pillTap, pressed && styles.pressed]}

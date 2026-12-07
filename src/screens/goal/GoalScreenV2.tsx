@@ -15,10 +15,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { ShareWithSection } from '../../components/GroupGoalShare';
 import { PillTabs } from '../../components/PillTabs';
 import { KeyboardSafe } from '../../components/KeyboardSafe';
 import { MessageGoalLink } from '../../components/MessageAboutGoal';
+import { GoalShareSheet, useSharing } from '../../components/ShareSheets';
 import ProgressSheet from '../../components/ProgressSheet';
 import { showActionSheet } from '../../components/showActionSheet';
 import { useAuth } from '../../context/AuthContext';
@@ -197,6 +197,7 @@ function GoalShell({ navigation, route }: Props) {
   const [logError, setLogError] = useState<string | null>(null);
   const [estimateOpen, setEstimateOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const sharing = useSharing();
   const [statusOpen, setStatusOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
   // Reflect mode (11b): the week being reflected, from the hub.
@@ -902,38 +903,18 @@ function GoalShell({ navigation, route }: Props) {
         onClose={() => setCloseOpen(false)}
       />
 
-      <Modal
+      <GoalShareSheet
         visible={shareOpen}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => {
+        goalId={node.id}
+        goalTitle={node.title}
+        data={sharing.data}
+        saving={sharing.saving}
+        onToggle={(id, partnerId, on) => void sharing.toggle(id, partnerId, on)}
+        onClose={() => {
           setShareOpen(false);
           void loadSharing();
         }}
-      >
-        <View style={styles.shareSheet}>
-          <View style={styles.shareHeader}>
-            <Text style={styles.shareTitle}>Who can see this goal</Text>
-            <Pressable
-              onPress={() => {
-                setShareOpen(false);
-                void loadSharing();
-              }}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
-            >
-              <Text style={styles.link}>Done</Text>
-            </Pressable>
-          </View>
-          <ScrollView contentContainerStyle={styles.shareContent}>
-            <ShareWithSection
-              goalId={node.id}
-              partnersOnly
-              emptyText="No partners yet. Invite one from People."
-            />
-          </ScrollView>
-        </View>
-      </Modal>
+      />
     </View>
   );
 }
@@ -1351,26 +1332,6 @@ const styles = StyleSheet.create({
   logLinks: {
     flexDirection: 'row',
     justifyContent: 'center',
-  },
-  shareSheet: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  shareHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingLeft: space.lg,
-    paddingRight: space.xs,
-    paddingTop: space.md,
-  },
-  shareTitle: {
-    ...text.rowTitle,
-    fontSize: 17,
-    color: colors.text,
-  },
-  shareContent: {
-    padding: space.lg,
   },
   pressed: {
     opacity: 0.7,

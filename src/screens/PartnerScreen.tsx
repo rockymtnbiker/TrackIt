@@ -8,7 +8,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from 'react-native';
@@ -26,13 +25,11 @@ import {
   endPartnership,
   getGoalsSharedWithMe,
   getMySharesWith,
-  shareGoal,
-  unshareGoal,
 } from '../lib/communityApi';
-import { isFinished } from '../lib/goalStatus';
 import { getAllGoals } from '../lib/goalTreeApi';
 import { todayLocal } from '../lib/localDate';
 import { avatarLetters, partnerName, partnersSince, partnerWeekResult } from '../lib/partners';
+import { shareableGoals } from '../lib/sharing';
 import type { CommunityStackParamList } from '../navigation/CommunityStackNavigator';
 import { useFloatingTabBarHeight } from '../navigation/FloatingTabBar';
 import { colors, fonts, radius, space, tap } from '../theme';
@@ -67,10 +64,8 @@ export default function PartnerScreen({ navigation, route }: Props) {
   const [sharedIds, setSharedIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [shareOpen, setShareOpen] = useState(false);
   const [endOpen, setEndOpen] = useState(false);
   const [ending, setEnding] = useState(false);
-  const [savingIds, setSavingIds] = useState<Set<string>>(new Set());
   const [blockOpen, setBlockOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [blockBusy, setBlockBusy] = useState(false);
@@ -156,49 +151,11 @@ export default function PartnerScreen({ navigation, route }: Props) {
         })),
     [theirGoals, theirEntries, today, settings.weekStart],
   );
+  // The same goals the Sharing screens and People's count use: Active or Not started.
   const mySharedRows = useMemo(
-    () => myGoals.filter((goal) => goal.parentId == null && sharedIds.has(goal.id)).sort(byOrder),
+    () => shareableGoals(myGoals).filter((goal) => sharedIds.has(goal.id)),
     [myGoals, sharedIds],
   );
-  // Personal goals only; groups are not offered here (journey 6).
-  const shareable = useMemo(
-    () =>
-      myGoals
-        .filter((goal) => goal.parentId == null && goal.groupGoalId == null && !isFinished(goal))
-        .sort(byOrder),
-    [myGoals],
-  );
-
-  const toggleShare = async (goalId: string, next: boolean) => {
-    if (!partnerId || savingIds.has(goalId)) {
-      return;
-    }
-    const flip = (on: boolean) =>
-      setSharedIds((current) => {
-        const copy = new Set(current);
-        if (on) {
-          copy.add(goalId);
-        } else {
-          copy.delete(goalId);
-        }
-        return copy;
-      });
-    setSavingIds((current) => new Set(current).add(goalId));
-    flip(next);
-    try {
-      await (next ? shareGoal(goalId, partnerId) : unshareGoal(goalId, partnerId));
-    } catch (error) {
-      flip(!next);
-      Alert.alert('Could not update sharing', errorMessage(error, 'Please try again.'));
-    } finally {
-      setSavingIds((current) => {
-        const copy = new Set(current);
-        copy.delete(goalId);
-        return copy;
-      });
-    }
-  };
-
   const end = async () => {
     if (ending) {
       return;
@@ -375,7 +332,9 @@ export default function PartnerScreen({ navigation, route }: Props) {
               </View>
             ))}
             <Pressable
-              onPress={() => setShareOpen(true)}
+              onPress={() =>
+                partnerId ? navigation.navigate('ShareGoals', { partnerId, name }) : undefined
+              }
               accessibilityRole="button"
               style={({ pressed }) => [styles.link, pressed && styles.pressed]}
             >
@@ -396,35 +355,6 @@ export default function PartnerScreen({ navigation, route }: Props) {
           </>
         )}
       </ScrollView>
-
-      <BottomSheet
-        visible={shareOpen}
-        title={`Share with ${name}`}
-        subtitle={`${name} sees only the goals you switch on.`}
-        onClose={() => setShareOpen(false)}
-        scroll
-      >
-        <View style={styles.sheetList}>
-          {shareable.length === 0 ? (
-            <Text style={styles.empty}>You have no active goals to share.</Text>
-          ) : null}
-          {shareable.map((goal) => (
-            <View key={goal.id} style={styles.toggleRow}>
-              <Text style={styles.goalTitle} numberOfLines={2}>
-                {goal.title || 'Untitled'}
-              </Text>
-              <Switch
-                value={sharedIds.has(goal.id)}
-                disabled={savingIds.has(goal.id)}
-                onValueChange={(next) => void toggleShare(goal.id, next)}
-                trackColor={{ true: colors.blue, false: colors.fill }}
-                accessibilityLabel={`Share ${goal.title} with ${name}`}
-              />
-            </View>
-          ))}
-        </View>
-        <SheetPrimaryButton label="Done" onPress={() => setShareOpen(false)} />
-      </BottomSheet>
 
       <BottomSheet
         visible={endOpen}
@@ -696,18 +626,6 @@ const styles = StyleSheet.create({
   endText: {
     fontSize: 14,
     color: colors.muted,
-  },
-  sheetList: {
-    marginTop: space.md,
-    marginBottom: space.lg,
-  },
-  toggleRow: {
-    minHeight: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
   },
   sheetButtons: {
     marginTop: space.lg,

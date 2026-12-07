@@ -18,7 +18,7 @@ import { InviteCodeSheet, RedeemInviteSheet } from '../components/InviteCodeShee
 import { BlockedPill } from '../components/PersonSheets';
 import { blockStateOf, isV1BlockedByMe, useCommunity } from '../context/CommunityContext';
 import { getMyShares, respondToInvite } from '../lib/communityApi';
-import { getGoal } from '../lib/goalTreeApi';
+import { getAllGoals, getGoal } from '../lib/goalTreeApi';
 import { groupErrorMessage, listMyGroups, type MyGroup } from '../lib/groupsApi';
 import {
   listMyPendingInvites,
@@ -33,6 +33,7 @@ import {
   sharingLabel,
 } from '../lib/partners';
 import { getStoredAgeRange, isUnder13 } from '../lib/profileApi';
+import { shareableGoals } from '../lib/sharing';
 import type { CommunityStackParamList } from '../navigation/CommunityStackNavigator';
 import { useFloatingTabBarHeight } from '../navigation/FloatingTabBar';
 import { colors, fonts, radius, space, tap } from '../theme';
@@ -61,7 +62,7 @@ const isPartner = (connection: Connection) => connection.role !== 'coach';
 /**
  * People (boards 5, 5b): the tab root. Accountability partners (rows with what I share, pending
  * code invites with Resend) and Groups. Slots for the kudos banner (slice 13) and the coach card
- * (slice 14) draw nothing yet; the Sharing pill waits for the Sharing screen (12c).
+ * (slice 14) draw nothing yet. The Sharing pill opens the Sharing screen (12c).
  */
 export default function PeopleScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
@@ -110,10 +111,17 @@ export default function PeopleScreen({ navigation, route }: Props) {
     try {
       const next = await refreshConnections();
       setConnections(next);
-      const shares = await getMyShares().catch(() => []);
+      // Same rule as the Sharing screens: shares of Active or Not started top-level goals.
+      const [shares, goals] = await Promise.all([
+        getMyShares().catch(() => []),
+        getAllGoals().catch(() => []),
+      ]);
+      const counted = new Set(shareableGoals(goals).map((goal) => goal.id));
       const counts = new Map<string, number>();
       for (const share of shares) {
-        counts.set(share.viewerId, (counts.get(share.viewerId) ?? 0) + 1);
+        if (counted.has(share.goalId)) {
+          counts.set(share.viewerId, (counts.get(share.viewerId) ?? 0) + 1);
+        }
       }
       setShareCounts(counts);
     } catch (error) {
@@ -231,7 +239,7 @@ export default function PeopleScreen({ navigation, route }: Props) {
           <Text style={styles.title} accessibilityRole="header">
             People
           </Text>
-          <PeopleSharingPillSlot />
+          <SharingPill onPress={() => navigation.navigate('Sharing')} />
         </View>
 
         <PeopleKudosBannerSlot />
@@ -457,9 +465,20 @@ export default function PeopleScreen({ navigation, route }: Props) {
   );
 }
 
-/** The Sharing pill beside the title: hidden until the Sharing screen (slice 12c). */
-function PeopleSharingPillSlot() {
-  return null;
+/** The Sharing pill beside the title (board People): opens the Sharing screen. */
+function SharingPill({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel="Sharing"
+      style={({ pressed }) => [styles.pillTap, pressed && styles.pressed]}
+    >
+      <View style={styles.pill}>
+        <Text style={styles.pillText}>Sharing</Text>
+      </View>
+    </Pressable>
+  );
 }
 
 /** Hidden slot: the partner win and kudos banner (slice 13). */

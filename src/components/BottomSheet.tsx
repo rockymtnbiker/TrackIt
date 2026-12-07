@@ -27,6 +27,7 @@ export function BottomSheet({
   scrimOpacity = 0.4,
   avoidKeyboard = false,
   people = false,
+  share = false,
 }: {
   visible: boolean;
   /** Empty for a sheet that starts with its own content (ChatMessageSheet). */
@@ -43,6 +44,8 @@ export function BottomSheet({
   avoidKeyboard?: boolean;
   /** The People boards' sheets (PartnerBlock, ReportPerson): a 22/700 title, a 36x5 grab bar and a 14/22 line. */
   people?: boolean;
+  /** Board SharePick: a 1px line along the top edge and 12/20 padding. */
+  share?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const body = (
@@ -64,7 +67,13 @@ export function BottomSheet({
         enabled={avoidKeyboard}
       >
         <Pressable style={[styles.scrim, { opacity: scrimOpacity }]} onPress={onClose} accessibilityLabel="Close" />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + space.lg }]}>
+        <View
+          style={[
+            styles.sheet,
+            share && styles.sheetShare,
+            { paddingBottom: insets.bottom + (share ? space.xl : space.lg) },
+          ]}
+        >
           <View style={[styles.grabBar, people && styles.grabBarPeople]} />
           {scroll ? (
             <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
@@ -211,6 +220,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     paddingHorizontal: space.xl,
     paddingTop: space.sm,
+  },
+  sheetShare: {
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: colors.line,
+    paddingTop: space.md,
+    paddingHorizontal: 20,
   },
   grabBar: {
     alignSelf: 'center',

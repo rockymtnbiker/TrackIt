@@ -11,6 +11,8 @@ import GoalAchievedScreen from '../screens/goal/GoalAchievedScreen';
 import GoalClosedScreen from '../screens/goal/GoalClosedScreen';
 import GroupScreen from '../screens/GroupScreen';
 import PartnerScreen from '../screens/PartnerScreen';
+import ShareGoalsScreen from '../screens/ShareGoalsScreen';
+import SharingScreen from '../screens/SharingScreen';
 import MayaFlowScreen from '../screens/MayaFlowScreen';
 import MayaHomeScreen from '../screens/MayaHomeScreen';
 import { HowItWorksReplayScreen } from '../screens/onboarding/HowItWorksScreen';
@@ -31,6 +33,13 @@ export type CommunityStackParamList = {
   Maya: undefined;
   Partner: { connectionId: string; name: string; partnerId: string | null };
   Chat: ChatParams;
+  /** Board Sharing: every goal and who sees it (browse screen). */
+  Sharing: undefined;
+  /**
+   * Board ShareGoals: what I share with one partner (task screen). firstTime and
+   * showShareNothing are for the first connection (slice 12d).
+   */
+  ShareGoals: { partnerId: string; name: string; firstTime?: boolean; showShareNothing?: boolean };
   Goal: GoalRouteParams;
   GoalAchieved: FinishParams['GoalAchieved'];
   GoalClosed: FinishParams['GoalClosed'];
@@ -128,6 +137,12 @@ export default function CommunityStackNavigator() {
       <Stack.Screen
         name="HowItWorks"
         component={HowItWorksReplayScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen name="Sharing" component={SharingScreen} options={{ headerShown: false }} />
+      <Stack.Screen
+        name="ShareGoals"
+        component={ShareGoalsScreen}
         options={{ headerShown: false }}
       />
       <Stack.Screen

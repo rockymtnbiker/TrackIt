@@ -48,6 +48,7 @@ import GoalScreen from '../screens/goal/GoalScreenV2';
 import GoalAchievedScreen from '../screens/goal/GoalAchievedScreen';
 import GoalClosedScreen from '../screens/goal/GoalClosedScreen';
 import GoalSetupScreen from '../screens/GoalSetupScreen';
+import InvitePartnerScreen from '../screens/InvitePartnerScreen';
 import CreateGoalScreen from '../screens/CreateGoalScreen';
 import { GoalAddedToast } from '../components/GoalAddedToast';
 import TodayScreen from '../screens/TodayScreen';
@@ -64,6 +65,7 @@ import GoalsStackNavigator, {
   type ChatParams,
   type FinishParams,
   type GoalRouteParams,
+  type InvitePartnerParams,
   type TodayStackParamList,
 } from './GoalsStackNavigator';
 
@@ -111,6 +113,7 @@ export type DashboardStackParamList = {
   GoalAchieved: FinishParams['GoalAchieved'];
   GoalClosed: FinishParams['GoalClosed'];
   Chat: ChatParams;
+  InvitePartner: InvitePartnerParams;
   Learn: { tab?: 'plan' | 'do' | 'reflect' | 'connect' } | undefined;
   LearnArticle: { id: string };
   HowItWorks: undefined;
@@ -369,6 +372,11 @@ function TodayStackNavigator() {
       <TodayStack.Screen name="GoalAchieved" component={GoalAchievedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
       <TodayStack.Screen name="GoalClosed" component={GoalClosedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
       <TodayStack.Screen
+        name="InvitePartner"
+        component={InvitePartnerScreen}
+        options={{ headerShown: false }}
+      />
+      <TodayStack.Screen
         name="Chat"
         component={ChatScreen}
         options={{ headerTitleAlign: 'center' }}
@@ -437,6 +445,11 @@ function DashboardStackNavigator() {
       />
       <DashboardStack.Screen name="GoalAchieved" component={GoalAchievedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
       <DashboardStack.Screen name="GoalClosed" component={GoalClosedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
+      <DashboardStack.Screen
+        name="InvitePartner"
+        component={InvitePartnerScreen}
+        options={{ headerShown: false }}
+      />
       <DashboardStack.Screen
         name="Chat"
         component={ChatScreen}

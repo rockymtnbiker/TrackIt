@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GoalShareSheet, useSharing } from '../components/ShareSheets';
+import { GoalShareSheet, useInviteFromSheet, useSharing } from '../components/ShareSheets';
 import { shareKey } from '../lib/sharing';
 import type { CommunityStackParamList } from '../navigation/CommunityStackNavigator';
 import { useFloatingTabBarHeight } from '../navigation/FloatingTabBar';
@@ -20,6 +20,9 @@ export default function SharingScreen({ navigation }: Props) {
   const tabBarHeight = useFloatingTabBarHeight();
   const { data, loading, loadError, saving, toggle } = useSharing();
   const [openGoalId, setOpenGoalId] = useState<string | null>(null);
+  // "+ Invite a partner" in the sheet: back from Invite a partner, the same goal's sheet opens again.
+  const inviteGoalId = useRef<string | null>(null);
+  const markInvite = useInviteFromSheet(() => setOpenGoalId(inviteGoalId.current));
 
   useLayoutEffect(() => {
     navigation.setOptions({ headerShown: false });
@@ -104,6 +107,12 @@ export default function SharingScreen({ navigation }: Props) {
         saving={saving}
         onToggle={(goalId, partnerId, on) => void toggle(goalId, partnerId, on)}
         onClose={() => setOpenGoalId(null)}
+        onInvite={() => {
+          inviteGoalId.current = openGoalId;
+          markInvite();
+          setOpenGoalId(null);
+          navigation.navigate('InvitePartner', { returnTo: 'back' });
+        }}
       />
     </View>
   );

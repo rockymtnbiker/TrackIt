@@ -21,7 +21,12 @@ import MayaHomeScreen from '../screens/MayaHomeScreen';
 import { HowItWorksReplayScreen } from '../screens/onboarding/HowItWorksScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import type { LearnTab } from '../constants/learn';
-import type { ChatParams, FinishParams, GoalRouteParams } from './GoalsStackNavigator';
+import type {
+  ChatParams,
+  FinishParams,
+  GoalRouteParams,
+  InvitePartnerParams,
+} from './GoalsStackNavigator';
 
 export type CommunityStackParamList = {
   CommunityMain:
@@ -44,7 +49,7 @@ export type CommunityStackParamList = {
    */
   ShareGoals: { partnerId: string; name: string; firstTime?: boolean; showShareNothing?: boolean };
   /** "Invite a partner" (board InviteSettings, manual form). Task screen. */
-  InvitePartner: undefined;
+  InvitePartner: InvitePartnerParams;
   /** Board InviteCode: "Got an invite code?". Task screen. */
   InviteCode: undefined;
   /** Boards InviteAccept and InviteAcceptExisting, for a code that looked up as ok. Task screen. */

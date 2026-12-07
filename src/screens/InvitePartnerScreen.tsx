@@ -21,7 +21,7 @@ type Props = NativeStackScreenProps<CommunityStackParamList, 'InvitePartner'>;
  * phone number and opens Messages with the invite. The number is only put in the Messages link and
  * is never stored. "Share an invite link instead" uses the share sheet; the name is optional there.
  */
-export default function InvitePartnerScreen({ navigation }: Props) {
+export default function InvitePartnerScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -35,7 +35,9 @@ export default function InvitePartnerScreen({ navigation }: Props) {
     navigation.setOptions({ headerShown: false });
   }, [navigation]);
 
-  const backToPeople = () => navigation.popTo('CommunityMain');
+  // From the goal share sheet: back to it. Otherwise: People.
+  const backToPeople = () =>
+    route.params?.returnTo === 'back' ? navigation.goBack() : navigation.popTo('CommunityMain');
 
   const send = async (how: 'send' | 'share') => {
     if (busy) {

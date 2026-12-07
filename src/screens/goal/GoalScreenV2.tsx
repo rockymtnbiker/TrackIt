@@ -18,13 +18,19 @@ import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-nativ
 import { PillTabs } from '../../components/PillTabs';
 import { KeyboardSafe } from '../../components/KeyboardSafe';
 import { MessageGoalLink } from '../../components/MessageAboutGoal';
-import { GoalShareSheet, useSharing } from '../../components/ShareSheets';
+import {
+  GoalShareRow,
+  GoalShareSheet,
+  useInviteFromSheet,
+  useSharing,
+} from '../../components/ShareSheets';
 import ProgressSheet from '../../components/ProgressSheet';
 import { showActionSheet } from '../../components/showActionSheet';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
-import { getMyConnections, getSharesForGoal } from '../../lib/communityApi';
 import { formatAmount } from '../../lib/goalShape';
+import { isFinished } from '../../lib/goalStatus';
+import { shareKey } from '../../lib/sharing';
 import { buildChildrenMap, dayTotal, latestDayEntry, yesNoLogAction } from '../../lib/goalTree';
 import {
   deleteEntry,
@@ -161,17 +167,6 @@ function subtreeIds(rootId: string, nodes: Goal[]): string[] {
   return ids;
 }
 
-/** "Sam sees this goal", "Sam and Alex see this goal", "Sam and 2 others see this goal". */
-function seesLine(names: string[]): string {
-  if (names.length === 1) {
-    return `${names[0]} sees this goal`;
-  }
-  if (names.length === 2) {
-    return `${names[0]} and ${names[1]} see this goal`;
-  }
-  return `${names[0]} and ${names.length - 1} others see this goal`;
-}
-
 function GoalShell({ navigation, route }: Props) {
   const { goalId } = route.params;
   const { user } = useAuth();
@@ -186,7 +181,6 @@ function GoalShell({ navigation, route }: Props) {
   const [node, setNode] = useState<Goal | null>(null);
   const [nodes, setNodes] = useState<Goal[]>([]);
   const [entries, setEntries] = useState<GoalEntry[]>([]);
-  const [sharedNames, setSharedNames] = useState<string[]>([]);
   const [tab, setTab] = useState<TabKey>(
     route.params.editReminder || route.params.openTab === 'details' ? 'details' : 'summary',
   );
@@ -197,7 +191,10 @@ function GoalShell({ navigation, route }: Props) {
   const [logError, setLogError] = useState<string | null>(null);
   const [estimateOpen, setEstimateOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  // One source for the Summary row, the Details row and the share sheet (12c data).
   const sharing = useSharing();
+  // "+ Invite a partner" in the sheet: back from Invite a partner, the sheet opens again.
+  const markInvite = useInviteFromSheet(() => setShareOpen(true));
   const [statusOpen, setStatusOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
   // Reflect mode (11b): the week being reflected, from the hub.
@@ -229,36 +226,20 @@ function GoalShell({ navigation, route }: Props) {
     }
   }, [goalId, user?.id]);
 
-  const loadSharing = useCallback(async () => {
-    try {
-      const [shares, connections] = await Promise.all([
-        getSharesForGoal(goalId),
-        getMyConnections(),
-      ]);
-      const names = new Map(
-        connections
-          .filter((connection) => connection.partnerId != null)
-          .map((connection) => [
-            connection.partnerId as string,
-            connection.displayName?.trim() || connection.email?.trim() || 'A partner',
-          ]),
-      );
-      setSharedNames(
-        shares
-          .map((share) => names.get(share.viewerId))
-          .filter((name): name is string => Boolean(name))
-          .sort((a, b) => a.localeCompare(b)),
-      );
-    } catch {
-      setSharedNames([]);
-    }
-  }, [goalId]);
+  // Partners who see this goal (a partner I blocked is paused, so not counted), by name.
+  const seenBy = useMemo(
+    () =>
+      sharing.data.partners.filter(
+        (partner) => !partner.blockedByMe && sharing.data.shared.has(shareKey(goalId, partner.id)),
+      ),
+    [goalId, sharing.data],
+  );
+  const sharedNames = useMemo(() => seenBy.map((partner) => partner.name), [seenBy]);
 
   useFocusEffect(
     useCallback(() => {
       void load();
-      void loadSharing();
-    }, [load, loadSharing]),
+    }, [load]),
   );
 
   // Steps keep the version 1 screen (with its own header) until slice 8b.
@@ -664,25 +645,15 @@ function GoalShell({ navigation, route }: Props) {
               </View>
             ))}
           </View>
-          {sharedNames.length > 0 ? (
-            <View style={styles.partnerRow}>
-              <Ionicons name="people-outline" size={20} color={colors.blueText} />
-              <Text style={styles.partnerText} numberOfLines={2}>
-                {seesLine(sharedNames)}
-              </Text>
-              <MessageGoalLink
-                goalId={goalId}
-                buttonStyle={styles.linkButton}
-                textStyle={styles.link}
-              />
-              <Pressable
-                onPress={() => setShareOpen(true)}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
-              >
-                <Text style={styles.link}>Manage</Text>
-              </Pressable>
-            </View>
+          {/* Board Goal: own top-level goals that are Active or Not started. */}
+          {node.parentId == null && !isFinished(node) && node.userId === user?.id ? (
+            <GoalShareRow
+              partners={seenBy}
+              onOpen={() => setShareOpen(true)}
+              messageLink={(style) => (
+                <MessageGoalLink goalId={goalId} buttonStyle={style.button} textStyle={style.text} />
+              )}
+            />
           ) : null}
         </ScrollView>
       ) : null}
@@ -910,9 +881,11 @@ function GoalShell({ navigation, route }: Props) {
         data={sharing.data}
         saving={sharing.saving}
         onToggle={(id, partnerId, on) => void sharing.toggle(id, partnerId, on)}
-        onClose={() => {
+        onClose={() => setShareOpen(false)}
+        onInvite={() => {
+          markInvite();
           setShareOpen(false);
-          void loadSharing();
+          navigation.navigate('InvitePartner', { returnTo: 'back' });
         }}
       />
     </View>
@@ -1224,21 +1197,6 @@ const styles = StyleSheet.create({
   tileLabel: {
     ...text.label,
     color: colors.muted,
-  },
-  partnerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    backgroundColor: colors.card,
-    borderRadius: radius.card,
-    paddingLeft: space.lg,
-    paddingRight: space.xs,
-    minHeight: tap + space.sm,
-  },
-  partnerText: {
-    ...text.rowTitle,
-    color: colors.text,
-    flex: 1,
   },
   linkButton: {
     minHeight: tap,

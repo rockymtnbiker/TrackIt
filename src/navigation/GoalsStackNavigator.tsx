@@ -10,6 +10,7 @@ import GoalAchievedScreen from '../screens/goal/GoalAchievedScreen';
 import GoalClosedScreen from '../screens/goal/GoalClosedScreen';
 import GoalSetupScreen from '../screens/GoalSetupScreen';
 import GoalsListScreen from '../screens/GoalsListScreen';
+import InvitePartnerScreen from '../screens/InvitePartnerScreen';
 import LearnArticleScreen from '../screens/LearnArticleScreen';
 import LearnScreen from '../screens/LearnScreen';
 import { HowItWorksReplayScreen } from '../screens/onboarding/HowItWorksScreen';
@@ -45,6 +46,9 @@ export type FinishParams = {
   GoalClosed: { goalId: string; title: string };
 };
 
+/** Invite a partner (slice 12d). returnTo 'back': after sending, go back (the goal share sheet). */
+export type InvitePartnerParams = { returnTo?: 'back' } | undefined;
+
 export type ChatParams = {
   connectionId: string;
   otherId: string | null;
@@ -66,6 +70,7 @@ export type GoalsStackParamList = {
   GoalAchieved: FinishParams['GoalAchieved'];
   GoalClosed: FinishParams['GoalClosed'];
   Chat: ChatParams;
+  InvitePartner: InvitePartnerParams;
   Profile: undefined;
   CommunityGuidelines: undefined;
   BlockedMembers: undefined;
@@ -86,6 +91,7 @@ export type TodayStackParamList = {
   GoalAchieved: FinishParams['GoalAchieved'];
   GoalClosed: FinishParams['GoalClosed'];
   Chat: ChatParams;
+  InvitePartner: InvitePartnerParams;
   Learn: { tab?: LearnTab } | undefined;
   LearnArticle: { id: string };
   HowItWorks: undefined;
@@ -133,6 +139,11 @@ export default function GoalsStackNavigator() {
       />
       <Stack.Screen name="GoalAchieved" component={GoalAchievedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
       <Stack.Screen name="GoalClosed" component={GoalClosedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
+      <Stack.Screen
+        name="InvitePartner"
+        component={InvitePartnerScreen}
+        options={{ headerShown: false }}
+      />
       <Stack.Screen
         name="Chat"
         component={ChatScreen}

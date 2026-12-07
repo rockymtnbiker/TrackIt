@@ -292,7 +292,7 @@ export default function PartnerScreen({ navigation, route }: Props) {
             {loading ? <ActivityIndicator color={colors.muted} style={styles.spinner} /> : null}
             {loadError ? <Text style={styles.empty}>{loadError}</Text> : null}
 
-            <Text style={styles.section}>WHAT {upper} SHARES</Text>
+            <Text style={styles.section}>{upper}'S SHARED GOALS</Text>
             {!loading && theirRows.length === 0 ? (
               <Text style={styles.empty}>{name} hasn't shared any goals yet.</Text>
             ) : null}
@@ -319,7 +319,7 @@ export default function PartnerScreen({ navigation, route }: Props) {
               </Pressable>
             ))}
 
-            <Text style={styles.section}>WHAT YOU SHARE WITH {upper}</Text>
+            <Text style={styles.section}>YOUR SHARED GOALS</Text>
             {!loading && mySharedRows.length === 0 ? (
               <Text style={styles.empty}>You aren't sharing any goals with {name} yet.</Text>
             ) : null}
@@ -338,7 +338,7 @@ export default function PartnerScreen({ navigation, route }: Props) {
               accessibilityRole="button"
               style={({ pressed }) => [styles.link, pressed && styles.pressed]}
             >
-              <Text style={styles.linkText}>Change what you share</Text>
+              <Text style={styles.linkText}>Change what you share with {name}</Text>
             </Pressable>
 
             <Pressable

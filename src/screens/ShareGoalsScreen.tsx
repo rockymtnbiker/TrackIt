@@ -15,7 +15,7 @@ const DONE_BOTTOM = 24;
 
 /**
  * Per-partner share screen (board ShareGoals): my Active and Not started goals, each with a toggle
- * that writes at once. From "Change what you share" it is titled "What you share with Sam"; the
+ * that writes at once. From "Change what you share with Sam" it is titled "What you share with Sam"; the
  * first time a partner connects (slice 12d) it is "Share with Sam?" and can offer "Share nothing for
  * now". Task screen: no bar, back circle, Done pinned at the bottom.
  */

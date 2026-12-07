@@ -1,22 +1,23 @@
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useCallback, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { getGoalShareTargets, type GoalShareTarget } from '../lib/messagesApi';
 import type { ChatParams } from '../navigation/GoalsStackNavigator';
+import { BottomSheet, SheetQuietButton, SheetSecondaryButton } from './BottomSheet';
 
-type Props = {
-  /** The goal or step to tag: its own id (a step's id, not its top-level goal's). */
-  goalId: string;
-  /** A step or sub-step: the button says "about this step". */
-  isStep?: boolean;
-};
-
-export function MessageAboutGoal({ goalId, isStep = false }: Props) {
+/**
+ * Messaging a partner about a goal or step: the chat opens with an "About: <title>" chip that tags
+ * the next message. The people offered are the accepted partners the goal is shared with (or its
+ * owner, on a partner's goal), minus anyone blocked either way. With several, a picker sheet comes
+ * first.
+ */
+function useGoalMessage(goalId: string, isStep: boolean) {
   const navigation = useNavigation<NativeStackNavigationProp<{ Chat: ChatParams }>>();
   const [targets, setTargets] = useState<GoalShareTarget[]>([]);
   const [ready, setReady] = useState(false);
   const [picking, setPicking] = useState(false);
+  const about = isStep ? 'about this step' : 'about this goal';
 
   const load = useCallback(async () => {
     try {
@@ -45,61 +46,77 @@ export function MessageAboutGoal({ goalId, isStep = false }: Props) {
     });
   };
 
-  if (!ready || targets.length === 0) {
-    return null;
-  }
+  const start = () => {
+    if (targets.length === 1) {
+      open(targets[0]);
+      return;
+    }
+    setPicking(true);
+  };
+
+  const picker: ReactNode = (
+    <BottomSheet visible={picking} people title={`Message ${about}`} onClose={() => setPicking(false)}>
+      {targets.map((target) => (
+        <SheetSecondaryButton key={target.otherId} label={target.otherName} onPress={() => open(target)} />
+      ))}
+      <SheetQuietButton label="Cancel" onPress={() => setPicking(false)} />
+    </BottomSheet>
+  );
 
   const only = targets.length === 1 ? targets[0] : null;
-  const about = isStep ? 'about this step' : 'about this goal';
-  const label = only ? `Message ${only.otherName} ${about}` : `Message ${about}`;
+  return { visible: ready && targets.length > 0, only, about, start, picker };
+}
 
+/** The white button on the version 1 goal and step screens ("Message Sam about this step"). */
+export function MessageAboutGoal({ goalId, isStep = false }: { goalId: string; isStep?: boolean }) {
+  const { visible, only, about, start, picker } = useGoalMessage(goalId, isStep);
+  if (!visible) {
+    return null;
+  }
+  const label = only ? `Message ${only.otherName} ${about}` : `Message ${about}`;
   return (
     <>
       <Pressable
-        onPress={() => {
-          if (only) {
-            open(only);
-            return;
-          }
-          setPicking(true);
-        }}
+        onPress={start}
         style={({ pressed }) => [styles.button, pressed && styles.pressed]}
         accessibilityRole="button"
         accessibilityLabel={label}
       >
         <Text style={styles.label}>{label}</Text>
       </Pressable>
-      <Modal
-        visible={picking}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPicking(false)}
+      {picker}
+    </>
+  );
+}
+
+/**
+ * The "Message" link beside Manage on the "Sam sees this goal" row (version 2 goal screen), in
+ * the caller's link style. Draws nothing when there is no one to message.
+ */
+export function MessageGoalLink({
+  goalId,
+  buttonStyle,
+  textStyle,
+}: {
+  goalId: string;
+  buttonStyle: StyleProp<ViewStyle>;
+  textStyle: StyleProp<TextStyle>;
+}) {
+  const { visible, only, about, start, picker } = useGoalMessage(goalId, false);
+  if (!visible) {
+    return null;
+  }
+  return (
+    <>
+      <Pressable
+        onPress={start}
+        accessibilityRole="button"
+        accessibilityLabel={only ? `Message ${only.otherName} ${about}` : `Message ${about}`}
+        style={({ pressed }) => [buttonStyle, pressed && styles.pressed]}
       >
-        <Pressable style={styles.backdrop} onPress={() => setPicking(false)}>
-          <Pressable style={styles.sheet} onPress={() => undefined}>
-            <Text style={styles.sheetTitle}>Message {about}</Text>
-            {targets.map((target) => (
-              <Pressable
-                key={target.otherId}
-                onPress={() => open(target)}
-                style={({ pressed }) => [styles.choice, pressed && styles.pressed]}
-                accessibilityRole="button"
-                accessibilityLabel={`Message ${target.otherName} ${about}`}
-              >
-                <Text style={styles.choiceText}>{target.otherName}</Text>
-              </Pressable>
-            ))}
-            <Pressable
-              onPress={() => setPicking(false)}
-              style={({ pressed }) => [styles.cancel, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel="Cancel"
-            >
-              <Text style={styles.cancelText}>Cancel</Text>
-            </Pressable>
-          </Pressable>
-        </Pressable>
-      </Modal>
+        <Text style={textStyle}>Message</Text>
+      </Pressable>
+      {picker}
     </>
   );
 }
@@ -122,45 +139,5 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.55,
-  },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    justifyContent: 'flex-end',
-    padding: 12,
-  },
-  sheet: {
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    padding: 8,
-    marginBottom: 8,
-  },
-  sheetTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#6b6b70',
-    textTransform: 'uppercase',
-    paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: 4,
-  },
-  choice: {
-    minHeight: 48,
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  choiceText: {
-    fontSize: 17,
-    color: '#007aff',
-  },
-  cancel: {
-    minHeight: 48,
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  cancelText: {
-    fontSize: 17,
-    fontWeight: '600',
-    color: '#111',
   },
 });

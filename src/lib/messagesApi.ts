@@ -1,3 +1,4 @@
+import { getBlockStates } from './blocksApi';
 import { getMyConnections, getSharesForGoal } from './communityApi';
 import { GOALS_TABLE } from './goalTables';
 import { supabase } from './supabase';
@@ -253,11 +254,20 @@ async function readableRoot(goalId: string): Promise<{ id: string; userId: strin
 }
 
 /**
- * People this goal can be messaged about.
+ * People this goal or step can be messaged about, leaving out anyone blocked either way.
  * A goal I own returns the accepted people it is shared with.
  * A goal I am viewing returns its owner.
  */
 export async function getGoalShareTargets(goalId: string): Promise<GoalShareTarget[]> {
+  const targets = await shareTargetsFor(goalId);
+  if (targets.length === 0) {
+    return targets;
+  }
+  const states = await getBlockStates(targets.map((target) => target.otherId));
+  return targets.filter((target) => (states.get(target.otherId) ?? 'none') === 'none');
+}
+
+async function shareTargetsFor(goalId: string): Promise<GoalShareTarget[]> {
   const userId = await requireUserId();
   const root = await readableRoot(goalId);
   if (root && root.userId === userId) {

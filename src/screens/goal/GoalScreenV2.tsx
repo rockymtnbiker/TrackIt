@@ -18,6 +18,7 @@ import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-nativ
 import { ShareWithSection } from '../../components/GroupGoalShare';
 import { PillTabs } from '../../components/PillTabs';
 import { KeyboardSafe } from '../../components/KeyboardSafe';
+import { MessageGoalLink } from '../../components/MessageAboutGoal';
 import ProgressSheet from '../../components/ProgressSheet';
 import { showActionSheet } from '../../components/showActionSheet';
 import { useAuth } from '../../context/AuthContext';
@@ -668,6 +669,11 @@ function GoalShell({ navigation, route }: Props) {
               <Text style={styles.partnerText} numberOfLines={2}>
                 {seesLine(sharedNames)}
               </Text>
+              <MessageGoalLink
+                goalId={goalId}
+                buttonStyle={styles.linkButton}
+                textStyle={styles.link}
+              />
               <Pressable
                 onPress={() => setShareOpen(true)}
                 accessibilityRole="button"

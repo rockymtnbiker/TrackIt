@@ -100,6 +100,10 @@ export function winText(win: PartnerWin): string {
   if (win.kind === 'week') {
     return `${win.partnerName} hit their weekly target for ${win.stepTitle ?? win.goalTitle}`;
   }
+  // Slice 13c: a finished step is an achieved win with its step's title.
+  if (win.stepTitle) {
+    return `${win.partnerName} finished ${win.stepTitle}`;
+  }
   return `${win.partnerName} achieved ${win.goalTitle}`;
 }
 

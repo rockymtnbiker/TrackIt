@@ -1613,6 +1613,8 @@ export default function TodayScreen() {
   const [kudosWeekSheet, setKudosWeekSheet] = useState<{
     line: string;
     items: ReceivedKudos[];
+    /** Kudos id → step title, for kudos shown on the goal's card instead of the step's row. */
+    notes: Record<string, string>;
   } | null>(null);
   useFocusEffect(
     useCallback(() => {
@@ -1647,18 +1649,6 @@ export default function TodayScreen() {
     }
     return map;
   }, [homeKudos, weekStartsOn]);
-  const kudosChipFor = (goalId: string, title: string): ReactNode => {
-    const items = kudosByWeekGoal.get(`${visibleWeekStart}|${goalId}`);
-    if (!items?.length) {
-      return undefined;
-    }
-    const name = title || 'Untitled';
-    const line =
-      visibleWeekStart === todayWeekStart
-        ? `${name}, this week`
-        : `${name}, ${formatWeekRange(visibleWeekStart, endOfWeek(visibleWeekStart, weekStartsOn), today)}`;
-    return <KudosChip items={items} onPress={() => setKudosWeekSheet({ line, items })} />;
-  };
 
   const dismissDoTip = useCallback(
     (tipId: string) => {
@@ -2045,6 +2035,83 @@ export default function TodayScreen() {
     () => groupDoEntries(doEntries, nodesById),
     [doEntries, nodesById],
   );
+
+  /**
+   * Slice 13b/13c: where each kudos received in the visible week shows. On its own row
+   * ('row:<id>') when Home shows that goal or step; otherwise (a weekly step marked Achieved, a
+   * finished parent step, a late arrival) on its goal's card header ('header:<goal id>'), or on
+   * the goal's own row when that card has no header. Kudos with nowhere to go show no chip.
+   */
+  const kudosPlacement = useMemo(() => {
+    const rowIds = new Set<string>();
+    const headers = new Set<string>();
+    for (const group of stepGroups) {
+      if (group.label) {
+        headers.add(group.id);
+      }
+      for (const entry of group.rows) {
+        if (entry.kind === 'step') {
+          rowIds.add(entry.step.id);
+        } else if (entry.kind === 'achieved') {
+          rowIds.add(entry.goal.id);
+        }
+      }
+    }
+    const allById = new Map(baseNodes.map((node) => [node.id, node]));
+    const places = new Map<string, { items: ReceivedKudos[]; notes: Record<string, string> }>();
+    const add = (place: string, items: ReceivedKudos[], note: boolean) => {
+      const current = places.get(place) ?? { items: [], notes: {} };
+      current.items.push(...items);
+      if (note) {
+        for (const item of items) {
+          current.notes[item.id] = item.goalTitle;
+        }
+      }
+      places.set(place, current);
+    };
+    for (const [key, items] of kudosByWeekGoal) {
+      const [week, goalId] = key.split('|');
+      if (week !== visibleWeekStart || !goalId) {
+        continue;
+      }
+      if (rowIds.has(goalId)) {
+        add(`row:${goalId}`, items, false);
+        continue;
+      }
+      const node = allById.get(goalId);
+      const root = node ? topLevelAncestor(node, allById) : null;
+      if (!root || root.id === goalId) {
+        continue;
+      }
+      if (headers.has(root.id)) {
+        add(`header:${root.id}`, items, true);
+      } else if (rowIds.has(root.id)) {
+        add(`row:${root.id}`, items, true);
+      }
+    }
+    for (const place of places.values()) {
+      place.items.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    }
+    return places;
+  }, [baseNodes, kudosByWeekGoal, stepGroups, visibleWeekStart]);
+
+  const kudosChipAt = (place: string, title: string): ReactNode => {
+    const found = kudosPlacement.get(place);
+    if (!found?.items.length) {
+      return undefined;
+    }
+    const name = title || 'Untitled';
+    const line =
+      visibleWeekStart === todayWeekStart
+        ? `${name}, this week`
+        : `${name}, ${formatWeekRange(visibleWeekStart, endOfWeek(visibleWeekStart, weekStartsOn), today)}`;
+    return (
+      <KudosChip
+        items={found.items}
+        onPress={() => setKudosWeekSheet({ line, items: found.items, notes: found.notes })}
+      />
+    );
+  };
   /** Board 54: one banner at a time, the earliest target date first. */
   const targetBannerGoal = useMemo(
     () => targetDateReached(nodesForWeek(baseNodes, today, weekStartsOn), today)[0] ?? null,
@@ -2819,6 +2886,7 @@ export default function TodayScreen() {
                     <Text style={styles.cardHeaderTitle} numberOfLines={1}>
                       {group.label}
                     </Text>
+                    {kudosChipAt(`header:${group.id}`, group.label)}
                     <Ionicons name="chevron-forward" size={15} color={colors.muted} />
                   </Pressable>
                   <View style={styles.headerDivider} />
@@ -2846,7 +2914,7 @@ export default function TodayScreen() {
                         {goal.title || 'Untitled'}
                       </Text>
                       <PastGoalBadge goal={goal} />
-                      {kudosChipFor(goal.id, goal.title)}
+                      {kudosChipAt(`row:${goal.id}`, goal.title)}
                       <Ionicons name="chevron-forward" size={15} color={colors.muted} />
                     </Pressable>
                   );
@@ -2987,7 +3055,7 @@ export default function TodayScreen() {
                       controlLabelText={controlLabel(step, control, loggedOnDay)}
                       loggedOnDay={loggedOnDay}
                       fresh={highlightId === step.id}
-                      kudosChip={kudosChipFor(step.id, step.title)}
+                      kudosChip={kudosChipAt(`row:${step.id}`, step.title)}
                       trailing={
                         row ? (
                           <WeekDots
@@ -3163,6 +3231,7 @@ export default function TodayScreen() {
         visible={kudosWeekSheet != null}
         line={kudosWeekSheet?.line ?? ''}
         items={kudosWeekSheet?.items ?? []}
+        notes={kudosWeekSheet?.notes}
         onDone={() => setKudosWeekSheet(null)}
       />
       <ProgressSheet

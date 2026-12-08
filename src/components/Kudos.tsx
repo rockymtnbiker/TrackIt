@@ -411,11 +411,14 @@ export function KudosWeekSheet({
   visible,
   line,
   items,
+  notes,
   onDone,
 }: {
   visible: boolean;
   line: string;
   items: ReceivedKudos[];
+  /** Slice 13c: kudos id → step title, for kudos shown on the goal's card for one of its steps. */
+  notes?: Record<string, string>;
   onDone: () => void;
 }) {
   return (
@@ -427,6 +430,11 @@ export function KudosWeekSheet({
             <Text style={styles.rowName} numberOfLines={1}>
               {item.senderName}
             </Text>
+            {notes?.[item.id] ? (
+              <Text style={styles.rowNote} numberOfLines={1}>
+                {notes[item.id]}
+              </Text>
+            ) : null}
             <Text style={styles.rowSub}>{kudosTimeLabel(item.createdAt)}</Text>
           </View>
           <Text style={styles.rowEmojiLarge}>{reactionEmoji(item.reaction)}</Text>
@@ -534,6 +542,11 @@ const styles = StyleSheet.create({
   rowSub: {
     marginTop: 2,
     fontSize: 13,
+    color: colors.muted,
+  },
+  rowNote: {
+    marginTop: 2,
+    fontSize: 12,
     color: colors.muted,
   },
   rowRight: {

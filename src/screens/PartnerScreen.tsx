@@ -17,7 +17,7 @@ import {
   SheetPrimaryButton,
   SheetSecondaryButton,
 } from '../components/BottomSheet';
-import { PartnerWinLine, SendKudosButton, Toast, useKudosSender } from '../components/Kudos';
+import { PartnerWinBanner, Toast, useKudosSender } from '../components/Kudos';
 import { BlockedPill, BlockPersonSheet, ReportPersonSheet } from '../components/PersonSheets';
 import { blockStateOf, useCommunity } from '../context/CommunityContext';
 import { blockMember, unblockMember } from '../lib/blocksApi';
@@ -293,7 +293,9 @@ export default function PartnerScreen({ navigation, route }: Props) {
           </>
         ) : (
           <>
-            {kudosWin ? <PartnerWinLine win={kudosWin} /> : null}
+            {kudosWin ? (
+              <PartnerWinBanner win={kudosWin} onPress={() => kudos.open(kudosWin)} />
+            ) : null}
             <View style={[styles.buttons, kudosWin && styles.buttonsAfterWin]}>
               <Pressable
                 onPress={() =>
@@ -310,7 +312,6 @@ export default function PartnerScreen({ navigation, route }: Props) {
               >
                 <Text style={styles.messageText}>Message</Text>
               </Pressable>
-              {kudosWin ? <SendKudosButton onPress={() => kudos.open(kudosWin)} /> : null}
             </View>
 
             {loading ? <ActivityIndicator color={colors.muted} style={styles.spinner} /> : null}

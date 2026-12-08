@@ -58,26 +58,27 @@ export function KudosBanner({
   );
 }
 
-/** The Partner screen's line above Message and Send kudos: what the partner did, and the day. */
-export function PartnerWinLine({ win }: { win: PartnerWin }) {
-  const day = winDayLabel(win);
-  return (
-    <Text style={styles.partnerWinLine}>
-      {winText(win)}
-      {day ? <Text style={styles.partnerWinDay}>{` · ${day}`}</Text> : null}
-    </Text>
-  );
-}
-
-/** The Partner screen's white "Send kudos" button beside Message. */
-export function SendKudosButton({ onPress }: { onPress: () => void }) {
+/**
+ * The Partner screen's win banner above Message: what the partner did, the day, and a
+ * "Send kudos >" link. The whole banner opens the Send kudos sheet.
+ */
+export function PartnerWinBanner({ win, onPress }: { win: PartnerWin; onPress: () => void }) {
+  const text = winText(win);
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      style={({ pressed }) => [styles.partnerButton, pressed && styles.pressed]}
+      accessibilityLabel={`${text}. Send kudos`}
+      style={({ pressed }) => [styles.partnerWin, pressed && styles.pressed]}
     >
-      <Text style={styles.partnerButtonText}>Send kudos</Text>
+      <Text style={styles.partnerWinText}>{text}</Text>
+      <View style={styles.partnerWinFoot}>
+        <Text style={styles.partnerWinDay}>{winDayLabel(win)}</Text>
+        <View style={styles.partnerWinLink}>
+          <Text style={styles.partnerWinLinkText}>Send kudos</Text>
+          <Ionicons name="chevron-forward" size={14} color={colors.blueText} />
+        </View>
+      </View>
     </Pressable>
   );
 }
@@ -646,33 +647,46 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  partnerWinLine: {
+  partnerWin: {
     marginTop: space.lg,
-    fontSize: 14,
+    borderRadius: 20,
+    backgroundColor: colors.blueTint,
+    borderWidth: 1,
+    borderColor: colors.blueBorder,
+    paddingVertical: space.md,
+    paddingHorizontal: space.lg,
+  },
+  partnerWinText: {
+    fontSize: 15,
     lineHeight: 20,
+    fontWeight: fonts.semibold,
     color: colors.text,
   },
+  partnerWinFoot: {
+    marginTop: space.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   partnerWinDay: {
+    fontSize: 13,
     color: colors.muted,
+  },
+  partnerWinLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  partnerWinLinkText: {
+    fontSize: 14,
+    fontWeight: fonts.semibold,
+    color: colors.blueText,
   },
   sheetWin: {
     marginTop: space.xs,
     fontSize: 14,
     lineHeight: 20,
     color: colors.muted,
-  },
-  partnerButton: {
-    flex: 1,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  partnerButtonText: {
-    fontSize: 15,
-    fontWeight: fonts.semibold,
-    color: colors.blueText,
   },
   toastWrap: {
     position: 'absolute',

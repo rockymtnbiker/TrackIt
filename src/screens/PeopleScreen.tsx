@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CreateGroupSheet, GroupAgeSheet, JoinGroupSheet } from '../components/GroupSheets';
 import { InviteCodeSheet } from '../components/InviteCodeSheet';
+import { KudosBanner, Toast, useKudosSender } from '../components/Kudos';
 import { PartnerInviteSheet } from '../components/PartnerInviteSheet';
 import { BlockedPill } from '../components/PersonSheets';
 import { blockStateOf, isV1BlockedByMe, useCommunity } from '../context/CommunityContext';
@@ -36,6 +37,8 @@ import {
   partnerName,
   sharingLabel,
 } from '../lib/partners';
+import { recentPartnerWins, type PartnerWin } from '../lib/kudosApi';
+import { hideWinUntilMidnight, visibleWins } from '../lib/kudosHide';
 import { getStoredAgeRange, isUnder13 } from '../lib/profileApi';
 import { shareableGoals } from '../lib/sharing';
 import type { CommunityStackParamList } from '../navigation/CommunityStackNavigator';
@@ -167,12 +170,32 @@ export default function PeopleScreen({ navigation, route }: Props) {
     }
   }, []);
 
+  // Slice 13a: partners' recent wins I haven't sent kudos for, minus the ones hidden with ×.
+  const [kudosWins, setKudosWins] = useState<PartnerWin[]>([]);
+  const loadWins = useCallback(async () => {
+    try {
+      setKudosWins(await visibleWins(await recentPartnerWins()));
+    } catch {
+      // Keep the last list; the banner is optional.
+    }
+  }, []);
+  const dropWin = useCallback((win: PartnerWin) => {
+    setKudosWins((current) => current.filter((item) => item.key !== win.key));
+  }, []);
+  const kudos = useKudosSender({ onSent: dropWin, onRefresh: () => void loadWins() });
+  const hideWin = (win: PartnerWin) => {
+    dropWin(win);
+    void hideWinUntilMidnight(win.key);
+  };
+  const bannerWin = kudosWins[0] ?? null;
+
   useFocusEffect(
     useCallback(() => {
       void load();
       void loadCodes();
       void loadGroups();
-    }, [load, loadCodes, loadGroups]),
+      void loadWins();
+    }, [load, loadCodes, loadGroups, loadWins]),
   );
 
   const startGroupAction = (action: () => void) => {
@@ -305,6 +328,7 @@ export default function PeopleScreen({ navigation, route }: Props) {
               void load();
               void loadCodes();
               void loadGroups();
+              void loadWins();
             }}
             tintColor={colors.muted}
           />
@@ -317,7 +341,13 @@ export default function PeopleScreen({ navigation, route }: Props) {
           <SharingPill onPress={() => navigation.navigate('Sharing')} />
         </View>
 
-        <PeopleKudosBannerSlot />
+        {bannerWin ? (
+          <KudosBanner
+            win={bannerWin}
+            onOpen={() => kudos.open(bannerWin)}
+            onHide={() => hideWin(bannerWin)}
+          />
+        ) : null}
         <PeopleCoachCardSlot />
 
         <SectionHeader
@@ -518,6 +548,8 @@ export default function PeopleScreen({ navigation, route }: Props) {
         }}
         onClose={() => setInviteSheet(null)}
       />
+      {kudos.sheet}
+      <Toast text={kudos.toast} />
       {toast ? (
         <View pointerEvents="none" style={[styles.toastWrap, { bottom: tabBarHeight + space.lg }]}>
           <View style={styles.toast}>
@@ -580,11 +612,6 @@ function SharingPill({ onPress }: { onPress: () => void }) {
       </View>
     </Pressable>
   );
-}
-
-/** Hidden slot: the partner win and kudos banner (slice 13). */
-function PeopleKudosBannerSlot() {
-  return null;
 }
 
 /** Hidden slot: the compact amber coach card (slice 14). */

@@ -102,6 +102,7 @@ import { pastDueStatus } from '../lib/statusMessages';
 import { STATUS_COLORS } from '../constants';
 import { TIP_DO_LOG, TIP_DO_OPEN_GOAL, dismissTip, getDismissedTips } from '../lib/tips';
 import { endOfWeek, startOfWeek, weekDays, weekdayLabels } from '../lib/week';
+import { syncWeekWins } from '../lib/weekWins';
 import {
   ensureNotificationPermission,
   markEveningPromptAsked,
@@ -1577,6 +1578,16 @@ export default function TodayScreen() {
     useCallback(() => {
       void loadTodayData(visibleWeekStartRef.current);
     }, [loadTodayData]),
+  );
+
+  // Slice 13a: this week's wins for partners' kudos (again once the week start setting loads).
+  const winsWeekStart = settings.weekStart;
+  useFocusEffect(
+    useCallback(() => {
+      if (user?.id) {
+        void syncWeekWins();
+      }
+    }, [user?.id, winsWeekStart]),
   );
 
   const dismissDoTip = useCallback(

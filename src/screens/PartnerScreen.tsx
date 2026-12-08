@@ -17,6 +17,7 @@ import {
   SheetPrimaryButton,
   SheetSecondaryButton,
 } from '../components/BottomSheet';
+import { SendKudosButton, Toast, useKudosSender } from '../components/Kudos';
 import { BlockedPill, BlockPersonSheet, ReportPersonSheet } from '../components/PersonSheets';
 import { blockStateOf, useCommunity } from '../context/CommunityContext';
 import { blockMember, unblockMember } from '../lib/blocksApi';
@@ -27,6 +28,7 @@ import {
   getMySharesWith,
 } from '../lib/communityApi';
 import { getAllGoals } from '../lib/goalTreeApi';
+import { recentPartnerWins, type PartnerWin } from '../lib/kudosApi';
 import { todayLocal } from '../lib/localDate';
 import { avatarLetters, partnerName, partnersSince, partnerWeekResult } from '../lib/partners';
 import { shareableGoals } from '../lib/sharing';
@@ -127,10 +129,31 @@ export default function PartnerScreen({ navigation, route }: Props) {
     setLoading(false);
   }, [connectionId, partnerId, refreshConnections]);
 
+  // Slice 13a: Send kudos shows while this partner has a recent unsent win (the People
+  // banner's × does not hide it here).
+  const [kudosWin, setKudosWin] = useState<PartnerWin | null>(null);
+  const loadWin = useCallback(async () => {
+    if (!partnerId) {
+      setKudosWin(null);
+      return;
+    }
+    try {
+      const wins = await recentPartnerWins();
+      setKudosWin(wins.find((win) => win.partnerId === partnerId) ?? null);
+    } catch {
+      // Keep the last state; the button is optional.
+    }
+  }, [partnerId]);
+  const kudos = useKudosSender({
+    onSent: (win) => setKudosWin((current) => (current?.key === win.key ? null : current)),
+    onRefresh: () => void loadWin(),
+  });
+
   useFocusEffect(
     useCallback(() => {
       void load();
-    }, [load]),
+      void loadWin();
+    }, [load, loadWin]),
   );
 
   const today = todayLocal();
@@ -286,7 +309,7 @@ export default function PartnerScreen({ navigation, route }: Props) {
               >
                 <Text style={styles.messageText}>Message</Text>
               </Pressable>
-              <PartnerSendKudosSlot />
+              {kudosWin ? <SendKudosButton onPress={() => kudos.open(kudosWin)} /> : null}
             </View>
 
             {loading ? <ActivityIndicator color={colors.muted} style={styles.spinner} /> : null}
@@ -391,6 +414,8 @@ export default function PartnerScreen({ navigation, route }: Props) {
         />
       ) : null}
 
+      {kudos.sheet}
+      <Toast text={kudos.toast} />
       {toast ? (
         <View pointerEvents="none" style={[styles.toastWrap, { bottom: tabBarHeight + space.lg }]}>
           <View style={styles.toast}>
@@ -413,11 +438,6 @@ function QuietButton({ label, onPress }: { label: string; onPress: () => void })
       <Text style={styles.quietText}>{label}</Text>
     </Pressable>
   );
-}
-
-/** Hidden slot: the Send kudos button (slice 13), shown only after a partner's recent win. */
-function PartnerSendKudosSlot() {
-  return null;
 }
 
 const styles = StyleSheet.create({

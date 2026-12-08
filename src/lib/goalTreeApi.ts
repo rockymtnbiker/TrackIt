@@ -190,6 +190,13 @@ function mapProgressPct(value: number | string | null | undefined): number | nul
   return Math.max(0, Math.min(100, Math.round(amount)));
 }
 
+/** Slice 13a: re-check this week's wins after a log change (record or retract). */
+function refreshWeekWins(): void {
+  void import('./weekWins')
+    .then(({ weekWinsAfterLogChange }) => weekWinsAfterLogChange())
+    .catch(() => undefined);
+}
+
 function refreshReminders(doneGoalId?: string | null): void {
   void import('./reminders')
     .then(async ({ rebuildReminders, cancelTodayIfDone }) => {
@@ -1055,6 +1062,7 @@ export async function insertEntry(
     : [];
   refreshReminders(goalId);
   awardBadges();
+  refreshWeekWins();
   return { entry, goals };
 }
 
@@ -1075,6 +1083,7 @@ export async function deleteEntry(
     throw error;
   }
   refreshReminders(goalId);
+  refreshWeekWins();
 }
 
 /** Delete one log row. */
@@ -1092,4 +1101,5 @@ export async function deleteEntryById(entryId: string): Promise<void> {
   }
   const goalId = ((data as { goal_id: string }[] | null) ?? [])[0]?.goal_id ?? null;
   refreshReminders(goalId);
+  refreshWeekWins();
 }

@@ -17,7 +17,7 @@ import {
   SheetPrimaryButton,
   SheetSecondaryButton,
 } from '../components/BottomSheet';
-import { SendKudosButton, Toast, useKudosSender } from '../components/Kudos';
+import { PartnerWinLine, SendKudosButton, Toast, useKudosSender } from '../components/Kudos';
 import { BlockedPill, BlockPersonSheet, ReportPersonSheet } from '../components/PersonSheets';
 import { blockStateOf, useCommunity } from '../context/CommunityContext';
 import { blockMember, unblockMember } from '../lib/blocksApi';
@@ -293,7 +293,8 @@ export default function PartnerScreen({ navigation, route }: Props) {
           </>
         ) : (
           <>
-            <View style={styles.buttons}>
+            {kudosWin ? <PartnerWinLine win={kudosWin} /> : null}
+            <View style={[styles.buttons, kudosWin && styles.buttonsAfterWin]}>
               <Pressable
                 onPress={() =>
                   navigation.navigate('Chat', {
@@ -560,6 +561,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.muted,
     marginTop: 2,
+  },
+  buttonsAfterWin: {
+    marginTop: space.sm,
   },
   buttons: {
     flexDirection: 'row',

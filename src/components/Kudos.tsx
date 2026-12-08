@@ -8,6 +8,7 @@ import {
   kudosTimeLabel,
   reactionEmoji,
   sendKudos,
+  winDayLabel,
   winText,
   type PartnerWin,
   type ReactionId,
@@ -54,6 +55,17 @@ export function KudosBanner({
         <Ionicons name="close" size={16} color={colors.muted} />
       </Pressable>
     </Pressable>
+  );
+}
+
+/** The Partner screen's line above Message and Send kudos: what the partner did, and the day. */
+export function PartnerWinLine({ win }: { win: PartnerWin }) {
+  const day = winDayLabel(win);
+  return (
+    <Text style={styles.partnerWinLine}>
+      {winText(win)}
+      {day ? <Text style={styles.partnerWinDay}>{` · ${day}`}</Text> : null}
+    </Text>
   );
 }
 
@@ -108,6 +120,7 @@ export function KudosSheet({
           <Text style={styles.title} accessibilityRole="header">
             {`Send kudos to ${name}`}
           </Text>
+          {win ? <Text style={styles.sheetWin}>{winText(win)}</Text> : null}
           <Text style={styles.subtitle}>{`Pick one. ${name} gets it right away.`}</Text>
           <View style={styles.tiles}>
             {REACTIONS.map((reaction) => (
@@ -632,6 +645,21 @@ const styles = StyleSheet.create({
     marginRight: -14,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  partnerWinLine: {
+    marginTop: space.lg,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.text,
+  },
+  partnerWinDay: {
+    color: colors.muted,
+  },
+  sheetWin: {
+    marginTop: space.xs,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.muted,
   },
   partnerButton: {
     flex: 1,

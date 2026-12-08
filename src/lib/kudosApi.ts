@@ -1,3 +1,4 @@
+import { parseLocalDate } from './localDate';
 import { supabase } from './supabase';
 
 /**
@@ -105,6 +106,19 @@ export function winText(win: PartnerWin): string {
     return `${win.partnerName} finished ${win.stepTitle}`;
   }
   return `${win.partnerName} achieved ${win.goalTitle}`;
+}
+
+/**
+ * The day the win happened, as a label ("Today", "Yesterday", a weekday). An achieved win's
+ * time is its end date at midnight UTC, so its day comes from the key's date (local), not the time.
+ */
+export function winDayLabel(win: PartnerWin): string {
+  const day = win.kind === 'achieved' ? win.key.split(':')[2] : undefined;
+  const local = day ? parseLocalDate(day) : null;
+  if (local && Number.isFinite(local.getTime())) {
+    return kudosTimeLabel(local.toISOString());
+  }
+  return kudosTimeLabel(win.happenedAt);
 }
 
 /** Throws on a network error; a missing function reads as 'invalid'. */

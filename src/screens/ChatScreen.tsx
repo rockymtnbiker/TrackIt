@@ -27,6 +27,7 @@ import { useCommunity } from '../context/CommunityContext';
 import { blockMember, getBlockState, type BlockState } from '../lib/blocksApi';
 import { getGoalsSharedWithMe } from '../lib/communityApi';
 import { getAllGoals } from '../lib/goalTreeApi';
+import { kudosWithPartner, reactionEmoji, type PartnerKudosLine } from '../lib/kudosApi';
 import {
   deleteMessage,
   getMessages,
@@ -63,12 +64,17 @@ const COMPOSER_BOTTOM = 24;
  * "About: <goal>" chip above the composer tags the next message; a tagged message shows its goal
  * as a pill above the bubble, which opens the goal when this person can see it.
  */
+/** A message, or (slice 13b) a kudos line between the messages. */
+type ChatRow =
+  | { kind: 'message'; key: string; createdAt: string; message: ChatMessage }
+  | { kind: 'kudos'; key: string; createdAt: string; line: PartnerKudosLine };
+
 export default function ChatScreen({ navigation, route }: Props) {
   const { connectionId, otherId, otherName, otherLetters, fromReflection } = route.params;
   const { user } = useAuth();
   const { clearUnread, blockStates, refreshConnections } = useCommunity();
   const insets = useSafeAreaInsets();
-  const listRef = useRef<FlatList<ChatMessage>>(null);
+  const listRef = useRef<FlatList<ChatRow>>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -93,7 +99,30 @@ export default function ChatScreen({ navigation, route }: Props) {
 
   messagesRef.current = messages;
   // Newest first: the list is inverted, so the newest sits at the bottom.
-  const rows = useMemo(() => [...messages].reverse(), [messages]);
+  // Slice 13b: kudos both ways, as lines in time order. None while blocked either way. Only
+  // from the oldest loaded message on, so "Load earlier messages" brings older lines too.
+  const [kudosLines, setKudosLines] = useState<PartnerKudosLine[]>([]);
+  const rows = useMemo<ChatRow[]>(() => {
+    const oldest = messages[0]?.createdAt;
+    const lines = paused
+      ? []
+      : kudosLines.filter((line) => !hasMore || !oldest || line.createdAt >= oldest);
+    const all: ChatRow[] = [
+      ...messages.map((message) => ({
+        kind: 'message' as const,
+        key: `m:${message.id}`,
+        createdAt: message.createdAt,
+        message,
+      })),
+      ...lines.map((line) => ({
+        kind: 'kudos' as const,
+        key: `k:${line.id}`,
+        createdAt: line.createdAt,
+        line,
+      })),
+    ];
+    return all.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  }, [hasMore, kudosLines, messages, paused]);
   const canSend = draft.trim().length > 0;
 
   useLayoutEffect(() => {
@@ -284,6 +313,30 @@ export default function ChatScreen({ navigation, route }: Props) {
     }, [connectionId, noteRead, rememberMessages, toNewest, user?.id]),
   );
 
+  useFocusEffect(
+    useCallback(() => {
+      if (!otherId) {
+        setKudosLines([]);
+        return;
+      }
+      let cancelled = false;
+      const loadKudos = () =>
+        void kudosWithPartner(otherId)
+          .then((lines) => {
+            if (!cancelled) {
+              setKudosLines(lines);
+            }
+          })
+          .catch(() => undefined);
+      loadKudos();
+      const timer = setInterval(loadKudos, POLL_MS);
+      return () => {
+        cancelled = true;
+        clearInterval(timer);
+      };
+    }, [otherId]),
+  );
+
   const loadEarlier = async () => {
     const oldest = messagesRef.current[0]?.createdAt;
     if (!oldest || loadingEarlier) {
@@ -431,7 +484,7 @@ export default function ChatScreen({ navigation, route }: Props) {
           style={styles.flex}
           data={rows}
           inverted
-          keyExtractor={(item) => item.id}
+          keyExtractor={(item) => item.key}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.list, rows.length === 0 && styles.listEmpty]}
           maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 48 }}
@@ -458,7 +511,16 @@ export default function ChatScreen({ navigation, route }: Props) {
               <Text style={styles.empty}>Say hi to {otherName}.</Text>
             )
           }
-          renderItem={({ item }) => {
+          renderItem={({ item: row }) => {
+            if (row.kind === 'kudos') {
+              const who = row.line.direction === 'sent' ? 'You' : otherName;
+              return (
+                <Text style={styles.kudosLine}>
+                  {`${who} sent ${reactionEmoji(row.line.reaction)} for ${row.line.goalTitle}`}
+                </Text>
+              );
+            }
+            const item = row.message;
             const mine = item.senderId === user?.id;
             return (
               <Pressable
@@ -484,7 +546,6 @@ export default function ChatScreen({ navigation, route }: Props) {
             );
           }}
         />
-        <ChatKudosLineSlot />
         {notice ? (
           <View pointerEvents="none" style={styles.toastWrap}>
             <View style={styles.toast}>
@@ -629,12 +690,16 @@ function GoalPill({ title, onPress }: { title: string; onPress?: () => void }) {
   );
 }
 
-/** Hidden slot: a kudos sent or received shows as a small centered line (slice 13). */
-function ChatKudosLineSlot() {
-  return null;
-}
-
 const styles = StyleSheet.create({
+  kudosLine: {
+    alignSelf: 'center',
+    textAlign: 'center',
+    maxWidth: '86%',
+    marginVertical: space.sm,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.muted,
+  },
   screen: {
     flex: 1,
     backgroundColor: colors.bg,

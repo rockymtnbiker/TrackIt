@@ -24,6 +24,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { GoalSetupChoiceSheet } from '../components/GoalSetupChoiceSheet';
+import { KudosChip, KudosWeekSheet } from '../components/Kudos';
+import { receivedKudos, type ReceivedKudos } from '../lib/kudosApi';
 import { ConnectGroupGoalCard, ConnectGroupGoalSheet, useDismissedGroupPrompts } from '../components/ConnectGroupGoal';
 import { connectCandidates } from '../lib/groupGoalShape';
 import { useGroupGoalLabels } from '../components/GroupGoalTag';
@@ -874,10 +876,13 @@ function DetailLine({
   parentTitle,
   detail,
   overdue,
+  chip,
 }: {
   parentTitle?: string;
   detail?: string;
   overdue: boolean;
+  /** Slice 13b: the kudos chip, on the detail line. */
+  chip?: ReactNode;
 }) {
   return (
     <>
@@ -886,8 +891,18 @@ function DetailLine({
           {parentTitle}
         </Text>
       ) : null}
-      {detail ? (
+      {detail && !chip ? (
         <Text style={[styles.subtitle, overdue && styles.subtitleOverdue]}>{detail}</Text>
+      ) : null}
+      {chip ? (
+        <View style={styles.detailChipLine}>
+          {detail ? (
+            <Text style={[styles.subtitle, styles.detailChipText, overdue && styles.subtitleOverdue]}>
+              {detail}
+            </Text>
+          ) : null}
+          {chip}
+        </View>
       ) : null}
     </>
   );
@@ -1318,6 +1333,7 @@ function DoRow({
   controlLabelText,
   loggedOnDay,
   trailing,
+  kudosChip,
   onOpen,
   onControl,
 }: {
@@ -1333,6 +1349,7 @@ function DoRow({
   controlLabelText: string;
   loggedOnDay: boolean;
   trailing?: ReactNode;
+  kudosChip?: ReactNode;
   onOpen: () => void;
   onControl: () => void;
 }) {
@@ -1389,6 +1406,7 @@ function DoRow({
           parentTitle={parentTitle}
           detail={detail}
           overdue={overdue}
+          chip={kudosChip}
         />
       </View>
       {trailing}
@@ -1589,6 +1607,58 @@ export default function TodayScreen() {
       }
     }, [user?.id, winsWeekStart]),
   );
+
+  // Slice 13b: kudos received, as a chip on the goal or step in the week they arrived.
+  const [homeKudos, setHomeKudos] = useState<ReceivedKudos[]>([]);
+  const [kudosWeekSheet, setKudosWeekSheet] = useState<{
+    line: string;
+    items: ReceivedKudos[];
+  } | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (!user?.id) {
+        setHomeKudos([]);
+        return;
+      }
+      let cancelled = false;
+      void receivedKudos()
+        .then((items) => {
+          if (!cancelled) {
+            setHomeKudos(items);
+          }
+        })
+        .catch(() => undefined);
+      return () => {
+        cancelled = true;
+      };
+    }, [user?.id]),
+  );
+  const kudosByWeekGoal = useMemo(() => {
+    const map = new Map<string, ReceivedKudos[]>();
+    for (const item of homeKudos) {
+      const received = new Date(item.createdAt);
+      if (!Number.isFinite(received.getTime())) {
+        continue;
+      }
+      const key = `${startOfWeek(toLocalDateString(received), weekStartsOn)}|${item.goalId}`;
+      const list = map.get(key) ?? [];
+      list.push(item);
+      map.set(key, list);
+    }
+    return map;
+  }, [homeKudos, weekStartsOn]);
+  const kudosChipFor = (goalId: string, title: string): ReactNode => {
+    const items = kudosByWeekGoal.get(`${visibleWeekStart}|${goalId}`);
+    if (!items?.length) {
+      return undefined;
+    }
+    const name = title || 'Untitled';
+    const line =
+      visibleWeekStart === todayWeekStart
+        ? `${name}, this week`
+        : `${name}, ${formatWeekRange(visibleWeekStart, endOfWeek(visibleWeekStart, weekStartsOn), today)}`;
+    return <KudosChip items={items} onPress={() => setKudosWeekSheet({ line, items })} />;
+  };
 
   const dismissDoTip = useCallback(
     (tipId: string) => {
@@ -2776,6 +2846,7 @@ export default function TodayScreen() {
                         {goal.title || 'Untitled'}
                       </Text>
                       <PastGoalBadge goal={goal} />
+                      {kudosChipFor(goal.id, goal.title)}
                       <Ionicons name="chevron-forward" size={15} color={colors.muted} />
                     </Pressable>
                   );
@@ -2916,6 +2987,7 @@ export default function TodayScreen() {
                       controlLabelText={controlLabel(step, control, loggedOnDay)}
                       loggedOnDay={loggedOnDay}
                       fresh={highlightId === step.id}
+                      kudosChip={kudosChipFor(step.id, step.title)}
                       trailing={
                         row ? (
                           <WeekDots
@@ -3087,6 +3159,12 @@ export default function TodayScreen() {
           </Pressable>
         </KeyboardSafe>
       </Modal>
+      <KudosWeekSheet
+        visible={kudosWeekSheet != null}
+        line={kudosWeekSheet?.line ?? ''}
+        items={kudosWeekSheet?.items ?? []}
+        onDone={() => setKudosWeekSheet(null)}
+      />
       <ProgressSheet
         visible={progressStepId != null}
         title={nodes.find((node) => node.id === progressStepId)?.title ?? ''}
@@ -3597,6 +3675,15 @@ const styles = StyleSheet.create({
   subtitle: {
     ...text.rowSub,
     color: colors.muted,
+  },
+  detailChipLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 2,
+  },
+  detailChipText: {
+    flexShrink: 1,
   },
   subtitleOverdue: {
     fontWeight: fonts.medium,

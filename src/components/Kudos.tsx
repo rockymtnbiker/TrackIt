@@ -1,14 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   REACTIONS,
+  distinctReactions,
+  kudosTimeLabel,
+  reactionEmoji,
   sendKudos,
   winText,
   type PartnerWin,
   type ReactionId,
+  type ReceivedKudos,
 } from '../lib/kudosApi';
+import { avatarLetters } from '../lib/partners';
 import { colors, fonts, space, tap } from '../theme';
 
 /**
@@ -225,7 +230,359 @@ export function useKudosSender({
   return { open, sheet, toast, showToast };
 }
 
+// Slice 13b: the receiving side.
+
+/**
+ * People banner for unseen received kudos (newest first). One: the emoji and
+ * "Sam sent you kudos for Run". Several: up to three emojis and "3 new kudos".
+ */
+export function ReceivedKudosBanner({
+  items,
+  onPress,
+}: {
+  items: ReceivedKudos[];
+  onPress: () => void;
+}) {
+  const first = items[0];
+  if (!first) {
+    return null;
+  }
+  const single = items.length === 1;
+  const text = single
+    ? `${first.senderName} sent you kudos for ${first.goalTitle}`
+    : `${items.length} new kudos`;
+  const emojis = single
+    ? reactionEmoji(first.reaction)
+    : distinctReactions(items).slice(0, 3).map(reactionEmoji).join('');
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={text}
+      style={({ pressed }) => [styles.received, pressed && styles.pressed]}
+    >
+      <Text style={single ? styles.receivedEmoji : styles.receivedEmojis}>{emojis}</Text>
+      <Text style={[styles.receivedText, !single && styles.receivedTextBold]} numberOfLines={2}>
+        {text}
+      </Text>
+    </Pressable>
+  );
+}
+
+function PersonAvatar({ name, letters }: { name: string; letters: string | null }) {
+  return (
+    <View style={styles.avatar}>
+      <Text style={styles.avatarText}>{avatarLetters(letters, name)}</Text>
+    </View>
+  );
+}
+
+function KudosSheetFrame({
+  visible,
+  title,
+  line,
+  onClose,
+  children,
+}: {
+  visible: boolean;
+  title: string;
+  line: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+      <View style={styles.root}>
+        <Pressable
+          style={[styles.scrim, styles.scrimList]}
+          onPress={onClose}
+          accessibilityLabel="Close"
+        />
+        <View style={[styles.listSheet, { paddingBottom: insets.bottom + space.md }]}>
+          <View style={styles.listGrabBar} />
+          <Text style={styles.listTitle} accessibilityRole="header">
+            {title}
+          </Text>
+          <Text style={styles.listLine}>{line}</Text>
+          <ScrollView style={styles.listScroll} bounces={false}>
+            {children}
+          </ScrollView>
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.done, pressed && styles.pressed]}
+          >
+            <Text style={styles.doneText}>Done</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+/** "Kudos for you": one row per unseen kudos. A row opens that person (when still partners). */
+export function KudosForYouSheet({
+  visible,
+  items,
+  onOpenPerson,
+  onDone,
+}: {
+  visible: boolean;
+  items: ReceivedKudos[];
+  onOpenPerson: (item: ReceivedKudos) => void;
+  onDone: () => void;
+}) {
+  return (
+    <KudosSheetFrame
+      visible={visible}
+      title="Kudos for you"
+      line="Tap a person to open their goals."
+      onClose={onDone}
+    >
+      {items.map((item, index) => {
+        const row = (
+          <>
+            <PersonAvatar name={item.senderName} letters={item.senderLetters} />
+            <View style={styles.rowCopy}>
+              <Text style={styles.rowName} numberOfLines={1}>
+                {item.senderName}
+              </Text>
+              <Text style={styles.rowSub} numberOfLines={1}>
+                {item.goalTitle}
+              </Text>
+            </View>
+            <View style={styles.rowRight}>
+              <Text style={styles.rowEmoji}>{reactionEmoji(item.reaction)}</Text>
+              <Text style={styles.rowTime}>{kudosTimeLabel(item.createdAt)}</Text>
+            </View>
+          </>
+        );
+        const style = [styles.row, index > 0 && styles.rowDivider];
+        return item.connectionId ? (
+          <Pressable
+            key={item.id}
+            onPress={() => onOpenPerson(item)}
+            accessibilityRole="button"
+            style={({ pressed }) => [...style, pressed && styles.pressed]}
+          >
+            {row}
+          </Pressable>
+        ) : (
+          <View key={item.id} style={style}>
+            {row}
+          </View>
+        );
+      })}
+    </KudosSheetFrame>
+  );
+}
+
+/** The Home chip: one or two emojis, or two plus a count. */
+export function KudosChip({
+  items,
+  onPress,
+}: {
+  items: ReceivedKudos[];
+  onPress: () => void;
+}) {
+  if (items.length === 0) {
+    return null;
+  }
+  const kinds = distinctReactions(items);
+  const shown = kinds.slice(0, 2).map(reactionEmoji).join('');
+  const extra = kinds.length > 2 ? items.length - items.filter((item) => kinds.slice(0, 2).includes(item.reaction)).length : 0;
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={9}
+      accessibilityRole="button"
+      accessibilityLabel={`${items.length} kudos`}
+      style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
+    >
+      <Text style={styles.chipEmoji}>{shown}</Text>
+      {extra > 0 ? <Text style={styles.chipCount}>{`+${extra}`}</Text> : null}
+    </Pressable>
+  );
+}
+
+/** The Home chip's sheet: who sent kudos for this goal or step that week. Rows don't open anything. */
+export function KudosWeekSheet({
+  visible,
+  line,
+  items,
+  onDone,
+}: {
+  visible: boolean;
+  line: string;
+  items: ReceivedKudos[];
+  onDone: () => void;
+}) {
+  return (
+    <KudosSheetFrame visible={visible} title="Kudos" line={line} onClose={onDone}>
+      {items.map((item, index) => (
+        <View key={item.id} style={[styles.row, index > 0 && styles.rowDivider]}>
+          <PersonAvatar name={item.senderName} letters={item.senderLetters} />
+          <View style={styles.rowCopy}>
+            <Text style={styles.rowName} numberOfLines={1}>
+              {item.senderName}
+            </Text>
+            <Text style={styles.rowSub}>{kudosTimeLabel(item.createdAt)}</Text>
+          </View>
+          <Text style={styles.rowEmojiLarge}>{reactionEmoji(item.reaction)}</Text>
+        </View>
+      ))}
+    </KudosSheetFrame>
+  );
+}
+
 const styles = StyleSheet.create({
+  received: {
+    minHeight: 52,
+    borderRadius: 26,
+    backgroundColor: colors.blueTint,
+    borderWidth: 1,
+    borderColor: colors.blueBorder,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+    marginTop: space.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  receivedEmoji: {
+    fontSize: 22,
+  },
+  receivedEmojis: {
+    fontSize: 20,
+    letterSpacing: -2,
+  },
+  receivedText: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 18,
+    color: colors.text,
+  },
+  receivedTextBold: {
+    fontWeight: fonts.semibold,
+  },
+  scrimList: {
+    opacity: 0.4,
+  },
+  listSheet: {
+    maxHeight: '88%',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    backgroundColor: colors.card,
+    paddingTop: space.md,
+    paddingHorizontal: 20,
+  },
+  listGrabBar: {
+    alignSelf: 'center',
+    width: 40,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: colors.outline,
+    marginBottom: space.xl,
+  },
+  listTitle: {
+    fontSize: 24,
+    fontWeight: fonts.bold,
+    color: colors.text,
+  },
+  listLine: {
+    fontSize: 14,
+    color: colors.muted,
+    marginTop: space.xs,
+    marginBottom: space.sm,
+  },
+  listScroll: {
+    flexGrow: 0,
+  },
+  row: {
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingVertical: space.sm,
+  },
+  rowDivider: {
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+  },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.avatar,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
+    fontSize: 16,
+    fontWeight: fonts.semibold,
+    color: colors.text,
+  },
+  rowCopy: {
+    flex: 1,
+  },
+  rowName: {
+    fontSize: 15,
+    fontWeight: fonts.semibold,
+    color: colors.text,
+  },
+  rowSub: {
+    marginTop: 2,
+    fontSize: 13,
+    color: colors.muted,
+  },
+  rowRight: {
+    alignItems: 'center',
+  },
+  rowEmoji: {
+    fontSize: 24,
+  },
+  rowEmojiLarge: {
+    fontSize: 28,
+  },
+  rowTime: {
+    marginTop: 2,
+    fontSize: 12,
+    color: colors.muted,
+  },
+  done: {
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.blue,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: space.lg,
+  },
+  doneText: {
+    fontSize: 16,
+    fontWeight: fonts.semibold,
+    color: colors.card,
+  },
+  chip: {
+    height: 26,
+    borderRadius: 13,
+    paddingHorizontal: space.sm,
+    backgroundColor: colors.blueTint,
+    borderWidth: 1,
+    borderColor: colors.blueBorder,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    alignSelf: 'flex-start',
+  },
+  chipEmoji: {
+    fontSize: 13,
+  },
+  chipCount: {
+    fontSize: 12,
+    fontWeight: fonts.semibold,
+    color: colors.blueText,
+  },
   banner: {
     height: 52,
     borderRadius: 26,

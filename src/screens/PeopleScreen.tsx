@@ -15,7 +15,13 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CreateGroupSheet, GroupAgeSheet, JoinGroupSheet } from '../components/GroupSheets';
 import { InviteCodeSheet } from '../components/InviteCodeSheet';
-import { KudosBanner, Toast, useKudosSender } from '../components/Kudos';
+import {
+  KudosBanner,
+  KudosForYouSheet,
+  ReceivedKudosBanner,
+  Toast,
+  useKudosSender,
+} from '../components/Kudos';
 import { PartnerInviteSheet } from '../components/PartnerInviteSheet';
 import { BlockedPill } from '../components/PersonSheets';
 import { blockStateOf, isV1BlockedByMe, useCommunity } from '../context/CommunityContext';
@@ -37,7 +43,13 @@ import {
   partnerName,
   sharingLabel,
 } from '../lib/partners';
-import { recentPartnerWins, type PartnerWin } from '../lib/kudosApi';
+import {
+  markKudosSeen,
+  receivedKudos,
+  recentPartnerWins,
+  type PartnerWin,
+  type ReceivedKudos,
+} from '../lib/kudosApi';
 import { hideWinUntilMidnight, visibleWins } from '../lib/kudosHide';
 import { getStoredAgeRange, isUnder13 } from '../lib/profileApi';
 import { shareableGoals } from '../lib/sharing';
@@ -74,7 +86,7 @@ const isPartner = (connection: Connection) => connection.role !== 'coach';
 export default function PeopleScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const tabBarHeight = useFloatingTabBarHeight();
-  const { refreshConnections, blockStates } = useCommunity();
+  const { refreshConnections, blockStates, acknowledgeKudosDot } = useCommunity();
   const [connections, setConnections] = useState<Connection[]>([]);
   const [shareCounts, setShareCounts] = useState<Map<string, number>>(new Map());
   const [codeInvites, setCodeInvites] = useState<PendingCode[]>([]);
@@ -189,13 +201,55 @@ export default function PeopleScreen({ navigation, route }: Props) {
   };
   const bannerWin = kudosWins[0] ?? null;
 
+  // Slice 13b: unseen received kudos win the banner slot over the send-kudos banner.
+  const [unseenKudos, setUnseenKudos] = useState<ReceivedKudos[]>([]);
+  const [kudosSheet, setKudosSheet] = useState<ReceivedKudos[] | null>(null);
+  const loadReceived = useCallback(async () => {
+    try {
+      const all = await receivedKudos();
+      setUnseenKudos(all.filter((item) => item.seenAt == null));
+    } catch {
+      // Keep the last list; the banner is optional.
+    }
+  }, []);
+  const markSeen = (items: ReceivedKudos[]) => {
+    const ids = new Set(items.map((item) => item.id));
+    setUnseenKudos((current) => current.filter((item) => !ids.has(item.id)));
+    void markKudosSeen([...ids]);
+  };
+  const openPerson = (item: ReceivedKudos) => {
+    if (!item.connectionId) {
+      return;
+    }
+    navigation.navigate('Partner', {
+      connectionId: item.connectionId,
+      name: item.senderName,
+      partnerId: item.senderId,
+    });
+  };
+  const openKudosSheet = (items: ReceivedKudos[]) => {
+    setKudosSheet(items);
+    markSeen(items);
+  };
+  const onReceivedBanner = () => {
+    const first = unseenKudos[0];
+    if (unseenKudos.length === 1 && first?.connectionId) {
+      markSeen([first]);
+      openPerson(first);
+      return;
+    }
+    openKudosSheet(unseenKudos);
+  };
+
   useFocusEffect(
     useCallback(() => {
       void load();
       void loadCodes();
       void loadGroups();
       void loadWins();
-    }, [load, loadCodes, loadGroups, loadWins]),
+      void loadReceived();
+      acknowledgeKudosDot();
+    }, [load, loadCodes, loadGroups, loadWins, loadReceived, acknowledgeKudosDot]),
   );
 
   const startGroupAction = (action: () => void) => {
@@ -329,6 +383,7 @@ export default function PeopleScreen({ navigation, route }: Props) {
               void loadCodes();
               void loadGroups();
               void loadWins();
+              void loadReceived();
             }}
             tintColor={colors.muted}
           />
@@ -341,7 +396,9 @@ export default function PeopleScreen({ navigation, route }: Props) {
           <SharingPill onPress={() => navigation.navigate('Sharing')} />
         </View>
 
-        {bannerWin ? (
+        {unseenKudos.length > 0 ? (
+          <ReceivedKudosBanner items={unseenKudos} onPress={onReceivedBanner} />
+        ) : bannerWin ? (
           <KudosBanner
             win={bannerWin}
             onOpen={() => kudos.open(bannerWin)}
@@ -549,6 +606,15 @@ export default function PeopleScreen({ navigation, route }: Props) {
         onClose={() => setInviteSheet(null)}
       />
       {kudos.sheet}
+      <KudosForYouSheet
+        visible={kudosSheet != null}
+        items={kudosSheet ?? []}
+        onOpenPerson={(item) => {
+          setKudosSheet(null);
+          openPerson(item);
+        }}
+        onDone={() => setKudosSheet(null)}
+      />
       <Toast text={kudos.toast} />
       {toast ? (
         <View pointerEvents="none" style={[styles.toastWrap, { bottom: tabBarHeight + space.lg }]}>

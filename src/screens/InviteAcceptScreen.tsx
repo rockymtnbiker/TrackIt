@@ -79,15 +79,8 @@ export async function afterPartnerAccepted(
  * code that looked up as ok. "Not now" leaves the invite valid.
  */
 export default function InviteAcceptScreen({ navigation, route }: Props) {
-  const { code, inviterId, inviterLetters } = route.params;
-  const insets = useSafeAreaInsets();
   const { refreshConnections } = useCommunity();
-  const name = route.params.inviterName?.trim() || 'Your friend';
   const [newUser, setNewUser] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [closed, setClosed] = useState(false);
-  const bottom = Math.max(insets.bottom, PINNED_BOTTOM);
 
   useLayoutEffect(() => {
     navigation.setOptions({ headerShown: false });
@@ -105,6 +98,50 @@ export default function InviteAcceptScreen({ navigation, route }: Props) {
     };
   }, []);
 
+  return (
+    <InviteAcceptView
+      code={route.params.code}
+      inviterName={route.params.inviterName}
+      inviterLetters={route.params.inviterLetters}
+      newUser={newUser}
+      onNotNow={() => navigation.popTo('CommunityMain')}
+      onAccepted={(acceptedName) =>
+        afterPartnerAccepted(navigation, refreshConnections, {
+          inviterId: route.params.inviterId,
+          inviterName: acceptedName ?? route.params.inviterName,
+          newUser: newUser ?? undefined,
+        })
+      }
+    />
+  );
+}
+
+/**
+ * The accept screen itself, shared by People (above) and onboarding. newUser picks the info line;
+ * null hides it while unknown. A code that changed since the look-up shows why, and Accept turns off.
+ */
+export function InviteAcceptView({
+  code,
+  inviterName,
+  inviterLetters,
+  newUser,
+  onAccepted,
+  onNotNow,
+}: {
+  code: string;
+  inviterName: string | null;
+  inviterLetters: string | null;
+  newUser: boolean | null;
+  onAccepted: (inviterName: string | null) => Promise<void>;
+  onNotNow: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const name = inviterName?.trim() || 'Your friend';
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [closed, setClosed] = useState(false);
+  const bottom = Math.max(insets.bottom, PINNED_BOTTOM);
+
   const accept = async () => {
     if (busy || closed) {
       return;
@@ -119,11 +156,7 @@ export default function InviteAcceptScreen({ navigation, route }: Props) {
         setClosed(true);
         return;
       }
-      await afterPartnerAccepted(navigation, refreshConnections, {
-        inviterId,
-        inviterName: result.inviterName ?? route.params.inviterName,
-        newUser: newUser ?? undefined,
-      });
+      await onAccepted(result.inviterName ?? inviterName);
     } catch {
       setMessage('Could not accept the invite. Check your connection and try again.');
     } finally {
@@ -160,7 +193,7 @@ export default function InviteAcceptScreen({ navigation, route }: Props) {
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: bottom }]}>
-        <TextLinkButton label="Not now" muted onPress={() => navigation.popTo('CommunityMain')} />
+        <TextLinkButton label="Not now" muted onPress={onNotNow} />
         <View style={styles.footerGap} />
         <PrimaryButton label="Accept" onPress={() => void accept()} disabled={closed} busy={busy} />
       </View>

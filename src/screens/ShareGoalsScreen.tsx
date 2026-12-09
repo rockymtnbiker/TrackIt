@@ -20,28 +20,59 @@ const DONE_BOTTOM = 24;
  * now". Task screen: no bar, back circle, Done pinned at the bottom.
  */
 export default function ShareGoalsScreen({ navigation, route }: Props) {
-  const { partnerId, name, firstTime = false, showShareNothing = false } = route.params;
+  useLayoutEffect(() => {
+    navigation.setOptions({ headerShown: false });
+  }, [navigation]);
+
+  return (
+    <ShareGoalsView
+      {...route.params}
+      onBack={() => navigation.goBack()}
+      onDone={() => navigation.goBack()}
+    />
+  );
+}
+
+/**
+ * The share screen itself, shared by People (above) and onboarding. Without onBack there is no
+ * back circle (onboarding, board ShareGoals). Done and "Share nothing for now" both call onDone.
+ */
+export function ShareGoalsView({
+  partnerId,
+  name,
+  firstTime = false,
+  showShareNothing = false,
+  onBack,
+  onDone,
+}: {
+  partnerId: string;
+  name: string;
+  firstTime?: boolean;
+  showShareNothing?: boolean;
+  onBack?: () => void;
+  onDone: () => void;
+}) {
   const insets = useSafeAreaInsets();
   const { data, loading, loadError, saving, toggle } = useSharing();
   const partner = data.partners.find((item) => item.id === partnerId);
   const blocked = partner?.blockedByMe === true;
   const bottom = Math.max(insets.bottom, DONE_BOTTOM);
 
-  useLayoutEffect(() => {
-    navigation.setOptions({ headerShown: false });
-  }, [navigation]);
-
   return (
     <View style={[styles.screen, { paddingTop: insets.top + space.sm }]}>
       <View style={styles.topBar}>
-        <Pressable
-          onPress={() => navigation.goBack()}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          style={({ pressed }) => [styles.back, pressed && styles.pressed]}
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
-        </Pressable>
+        {onBack ? (
+          <Pressable
+            onPress={onBack}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            style={({ pressed }) => [styles.back, pressed && styles.pressed]}
+          >
+            <Ionicons name="chevron-back" size={22} color={colors.text} />
+          </Pressable>
+        ) : (
+          <View style={styles.spacer} />
+        )}
       </View>
       <ScrollView
         contentContainerStyle={[
@@ -84,7 +115,7 @@ export default function ShareGoalsScreen({ navigation, route }: Props) {
 
       <View style={[styles.doneWrap, { bottom }]}>
         <Pressable
-          onPress={() => navigation.goBack()}
+          onPress={onDone}
           accessibilityRole="button"
           style={({ pressed }) => [styles.done, pressed && styles.pressed]}
         >
@@ -92,7 +123,7 @@ export default function ShareGoalsScreen({ navigation, route }: Props) {
         </Pressable>
         {showShareNothing ? (
           <Pressable
-            onPress={() => navigation.goBack()}
+            onPress={onDone}
             accessibilityRole="button"
             style={({ pressed }) => [styles.skip, pressed && styles.pressed]}
           >
@@ -112,6 +143,9 @@ const styles = StyleSheet.create({
   topBar: {
     paddingHorizontal: space.lg,
     paddingBottom: space.sm,
+  },
+  spacer: {
+    height: tap,
   },
   back: {
     width: tap,

@@ -40,7 +40,7 @@ export const ONBOARDING = {
     skip: 'Skip',
   },
   screenName: {
-    title: 'Choose a screen name',
+    title: 'Pick a screen name',
     helper: 'This is how others identify you. You can change it later.',
     placeholder: 'Screen name',
     rules: 'Use 3 to 20 letters, numbers or underscores.',

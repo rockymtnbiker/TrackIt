@@ -15,6 +15,7 @@ import type { OnboardingStackParamList } from '../../navigation/OnboardingStackN
 import { colors, fonts, radius, space, tap } from '../../theme';
 import { toDateString } from '../../utils/date';
 import { OnboardingButton, OnboardingFrame } from './OnboardingFrame';
+import { clearOnboardingHandoff, getPendingInvite } from '../../navigation/onboardingHandoff';
 
 type Props = NativeStackScreenProps<OnboardingStackParamList, 'Birthday'>;
 
@@ -40,6 +41,8 @@ export default function BirthdayScreen({ navigation }: Props) {
 
   const stopUnder13 = () => {
     blockUnder13ForSession();
+    // Under 13 never reaches Accept: drop any invite code held from the step before.
+    clearOnboardingHandoff();
     // TODO slice 16: delete this auth user when the delete-account function exists.
     void signOut();
   };
@@ -78,7 +81,8 @@ export default function BirthdayScreen({ navigation }: Props) {
         toDateString(date.getFullYear(), date.getMonth(), date.getDate()),
         ageRangeForAge(age),
       );
-      navigation.navigate('HowItWorks');
+      // An invited friend accepts next (How it works is skipped for them).
+      navigation.navigate(getPendingInvite() ? 'InviteAccept' : 'HowItWorks');
     } catch {
       setError(copy.saveError);
     } finally {

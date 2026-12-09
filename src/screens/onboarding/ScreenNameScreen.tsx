@@ -1,6 +1,7 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { PrimaryButton, TextLinkButton } from '../../components/InviteParts';
 import { ONBOARDING } from '../../constants/onboarding';
 import {
   SCREEN_NAME_PATTERN,
@@ -10,14 +11,15 @@ import {
 } from '../../lib/profileApi';
 import { screenNameProblem } from '../../lib/identity';
 import type { OnboardingStackParamList } from '../../navigation/OnboardingStackNavigator';
-import { colors, fonts, radius, space } from '../../theme';
-import { OnboardingButton, OnboardingFrame } from './OnboardingFrame';
+import { setPendingInvite } from '../../navigation/onboardingHandoff';
+import { colors, fonts, space } from '../../theme';
+import { AuthFrame, Wordmark } from '../auth/AuthParts';
 
 type Props = NativeStackScreenProps<OnboardingStackParamList, 'ScreenName'>;
 
 const copy = ONBOARDING.screenName;
 
-/** Board 31. The "Have an invite code?" link comes in slice B5. */
+/** Board Welcome: "Pick a screen name", with "Have an invite code?" above Continue. */
 export default function ScreenNameScreen({ navigation }: Props) {
   const [name, setName] = useState('');
   const [ready, setReady] = useState(false);
@@ -47,7 +49,7 @@ export default function ScreenNameScreen({ navigation }: Props) {
   const valid = SCREEN_NAME_PATTERN.test(trimmed);
   const canSave = ready && !saving && valid;
 
-  const save = async () => {
+  const save = async (next: 'Birthday' | 'InviteCode' = 'Birthday') => {
     if (!canSave) {
       return;
     }
@@ -66,7 +68,11 @@ export default function ScreenNameScreen({ navigation }: Props) {
         setMessage(copy.taken);
         return;
       }
-      navigation.navigate('Birthday');
+      if (next === 'Birthday') {
+        // "Continue" skips the code step, so nothing from an earlier visit is kept.
+        setPendingInvite(null);
+      }
+      navigation.navigate(next);
     } catch {
       setMessage(copy.checkError);
     } finally {
@@ -75,100 +81,114 @@ export default function ScreenNameScreen({ navigation }: Props) {
   };
 
   return (
-    <OnboardingFrame
-      step={0}
-      keyboard
+    <AuthFrame
       footer={
-        <OnboardingButton label={copy.next} onPress={() => void save()} disabled={!canSave} />
+        <View>
+          <TextLinkButton
+            label="Have an invite code?"
+            onPress={() => void save('InviteCode')}
+            disabled={!canSave}
+          />
+          <View style={styles.footerGap} />
+          <PrimaryButton
+            label={copy.next}
+            onPress={() => void save()}
+            disabled={!canSave}
+            busy={saving}
+          />
+        </View>
       }
     >
-      <View style={styles.body}>
-        <Text style={styles.title}>{copy.title}</Text>
-        <Text style={styles.helper}>{copy.helper}</Text>
-        {ready ? (
-          <TextInput
-            style={styles.input}
-            value={name}
-            onChangeText={(value) => {
-              setName(value.replace(/\s/g, ''));
-              if (message) {
-                setMessage(null);
-              }
-            }}
-            placeholder={copy.placeholder}
-            placeholderTextColor={colors.muted}
-            maxLength={20}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="username-new"
-            textContentType="nickname"
-            autoFocus
-            editable={!saving}
-            returnKeyType="done"
-            onSubmitEditing={() => void save()}
-            accessibilityLabel={copy.placeholder}
-          />
-        ) : (
-          <ActivityIndicator color={colors.blue} style={styles.loading} />
-        )}
-        {message ? (
-          <Text style={styles.message} accessibilityLiveRegion="polite">
-            {message}
-          </Text>
-        ) : (
-          <Text style={styles.rules}>{copy.rules}</Text>
-        )}
-        {saving ? <ActivityIndicator color={colors.blue} /> : null}
-      </View>
-    </OnboardingFrame>
+      <Wordmark tone="ink" />
+      <Text style={styles.title} accessibilityRole="header">
+        {copy.title}
+      </Text>
+      <Text style={styles.helper}>{copy.helper}</Text>
+      <Text style={styles.label}>{copy.placeholder}</Text>
+      {ready ? (
+        <TextInput
+          style={styles.input}
+          value={name}
+          onChangeText={(value) => {
+            setName(value.replace(/s/g, ''));
+            if (message) {
+              setMessage(null);
+            }
+          }}
+          placeholder={copy.placeholder}
+          placeholderTextColor={colors.muted}
+          maxLength={20}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="username-new"
+          textContentType="nickname"
+          autoFocus
+          editable={!saving}
+          returnKeyType="done"
+          onSubmitEditing={() => void save()}
+          accessibilityLabel={copy.placeholder}
+        />
+      ) : (
+        <ActivityIndicator color={colors.blue} style={styles.loading} />
+      )}
+      {message ? (
+        <Text style={styles.message} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      ) : (
+        <Text style={styles.rules}>{copy.rules}</Text>
+      )}
+    </AuthFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  body: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    gap: space.md,
-  },
   title: {
     fontWeight: fonts.bold,
     fontSize: 28,
-    lineHeight: 34,
+    lineHeight: 32,
     color: colors.text,
-    textAlign: 'center',
+    marginTop: 60,
   },
   helper: {
-    fontWeight: fonts.regular,
-    fontSize: 16,
-    lineHeight: 22,
+    fontSize: 14,
+    lineHeight: 20,
     color: colors.muted,
-    textAlign: 'center',
-    marginBottom: space.sm,
+    marginTop: 6,
+  },
+  label: {
+    fontSize: 12,
+    color: colors.muted,
+    marginTop: 28,
+    marginBottom: 6,
   },
   input: {
+    height: 56,
+    borderRadius: 16,
     backgroundColor: colors.card,
-    borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.line,
-    minHeight: 50,
-    paddingHorizontal: space.md + 2,
-    fontWeight: fonts.regular,
-    fontSize: 17,
+    paddingHorizontal: space.lg,
+    fontSize: 16,
     color: colors.text,
   },
   loading: {
-    minHeight: 50,
+    height: 56,
   },
   rules: {
-    fontWeight: fonts.regular,
-    fontSize: 14,
+    fontSize: 12,
+    lineHeight: 18,
     color: colors.muted,
-    textAlign: 'center',
+    marginTop: space.md,
   },
   message: {
     fontWeight: fonts.medium,
     fontSize: 14,
+    lineHeight: 20,
     color: colors.amberText,
-    textAlign: 'center',
+    marginTop: space.md,
+  },
+  footerGap: {
+    height: 4,
   },
 });

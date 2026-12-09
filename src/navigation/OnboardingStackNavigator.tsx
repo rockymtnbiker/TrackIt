@@ -7,15 +7,26 @@ import FirstGoalScreen from '../screens/onboarding/FirstGoalScreen';
 import HowItWorksScreen from '../screens/onboarding/HowItWorksScreen';
 import BirthdayScreen from '../screens/onboarding/BirthdayScreen';
 import ScreenNameScreen from '../screens/onboarding/ScreenNameScreen';
+import {
+  OnboardingInviteAcceptScreen,
+  OnboardingInviteCodeScreen,
+  OnboardingShareGoalsScreen,
+} from '../screens/onboarding/InviteSteps';
 import type { GoalsStackParamList } from './GoalsStackNavigator';
 
 export type OnboardingStackParamList = {
   ScreenName: undefined;
+  /** Board InviteCode, from "Have an invite code?". */
+  InviteCode: undefined;
   Birthday: undefined;
+  /** Board InviteAccept for a new user; reads the code held in onboardingHandoff. */
+  InviteAccept: undefined;
   HowItWorks: undefined;
   FirstGoal: undefined;
   GoalSetup: undefined;
   Maya: undefined;
+  /** Board ShareGoals after an invited friend's first goal. */
+  ShareGoals: { partnerId: string; name: string };
 };
 
 const Stack = createNativeStackNavigator<OnboardingStackParamList>();
@@ -48,7 +59,17 @@ export default function OnboardingStackNavigator() {
         component={ScreenNameScreen}
         options={{ headerShown: false }}
       />
+      <Stack.Screen
+        name="InviteCode"
+        component={OnboardingInviteCodeScreen}
+        options={{ headerShown: false }}
+      />
       <Stack.Screen name="Birthday" component={BirthdayScreen} options={{ headerShown: false }} />
+      <Stack.Screen
+        name="InviteAccept"
+        component={OnboardingInviteAcceptScreen}
+        options={{ headerShown: false, gestureEnabled: false }}
+      />
       <Stack.Screen
         name="HowItWorks"
         component={HowItWorksScreen}
@@ -73,6 +94,11 @@ export default function OnboardingStackNavigator() {
           headerTitleAlign: 'center',
           headerBackVisible: false,
         }}
+      />
+      <Stack.Screen
+        name="ShareGoals"
+        component={OnboardingShareGoalsScreen}
+        options={{ headerShown: false, gestureEnabled: false }}
       />
     </Stack.Navigator>
   );

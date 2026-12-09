@@ -5,7 +5,16 @@ import { useUnder13Notice } from '../lib/ageGate';
 import { getMyProfile } from '../lib/profileApi';
 import Under13Screen from '../screens/onboarding/Under13Screen';
 import { openDoToday } from '../lib/reminders';
-import { setOnboardingFinishedHandler, takeFreshGoalId } from './onboardingHandoff';
+import { getMyConnections } from '../lib/communityApi';
+import { CommonActions } from '@react-navigation/native';
+import {
+  clearOnboardingHandoff,
+  setOnboardingFinishedHandler,
+  takeFreshGoalId,
+  takePartnerLanding,
+  type PartnerLanding,
+} from './onboardingHandoff';
+import { navigationRef } from './navigationRef';
 import AuthStackNavigator from './AuthStackNavigator';
 import OnboardingStackNavigator from './OnboardingStackNavigator';
 import TabNavigator from './TabNavigator';
@@ -25,6 +34,7 @@ export default function RootNavigator() {
 
   useEffect(() => {
     if (!userId) {
+      clearOnboardingHandoff();
       setGate(null);
       setProfileError(null);
       return;
@@ -116,6 +126,13 @@ function OnboardedApp() {
       if (cancelled) {
         return;
       }
+      const landing = takePartnerLanding();
+      if (landing) {
+        // An invited friend's onboarding ends on their new partner's screen.
+        takeFreshGoalId();
+        void openPartner(landing);
+        return;
+      }
       const goalId = takeFreshGoalId();
       if (goalId) {
         openDoToday(goalId);
@@ -128,6 +145,33 @@ function OnboardedApp() {
   }, []);
 
   return <TabNavigator />;
+}
+
+/** People, then the Partner screen for the partner accepted during onboarding. */
+async function openPartner(landing: PartnerLanding): Promise<void> {
+  const connections = await getMyConnections().catch(() => []);
+  const connection = connections.find(
+    (item) => item.status.toLowerCase() === 'accepted' && item.partnerId === landing.partnerId,
+  );
+  if (!navigationRef.isReady()) {
+    return;
+  }
+  navigationRef.dispatch(
+    CommonActions.navigate({
+      name: 'Community',
+      params: connection
+        ? {
+            screen: 'Partner',
+            initial: false,
+            params: {
+              connectionId: connection.id,
+              name: landing.name,
+              partnerId: connection.partnerId,
+            },
+          }
+        : { screen: 'CommunityMain' },
+    }),
+  );
 }
 
 const styles = StyleSheet.create({

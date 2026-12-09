@@ -14,6 +14,7 @@ import type { OnboardingStackParamList } from '../../navigation/OnboardingStackN
 import { setPendingInvite } from '../../navigation/onboardingHandoff';
 import { colors, fonts, space } from '../../theme';
 import { AuthFrame, Wordmark } from '../auth/AuthParts';
+import { cleanScreenNameInput } from '../../lib/screenNameInput';
 
 type Props = NativeStackScreenProps<OnboardingStackParamList, 'ScreenName'>;
 
@@ -110,7 +111,7 @@ export default function ScreenNameScreen({ navigation }: Props) {
           style={styles.input}
           value={name}
           onChangeText={(value) => {
-            setName(value.replace(/s/g, ''));
+            setName(cleanScreenNameInput(value));
             if (message) {
               setMessage(null);
             }

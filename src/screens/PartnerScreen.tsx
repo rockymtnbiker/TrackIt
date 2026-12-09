@@ -322,12 +322,18 @@ export default function PartnerScreen({ navigation, route }: Props) {
               <Text style={styles.empty}>You aren't sharing any goals with {name} yet.</Text>
             ) : null}
             {mySharedRows.map((goal) => (
-              <View key={goal.id} style={styles.goalRow} accessible accessibilityLabel={`${goal.title}, shared`}>
+              <Pressable
+                key={goal.id}
+                onPress={() => navigation.navigate('Goal', { goalId: goal.id })}
+                accessibilityRole="button"
+                accessibilityLabel={`${goal.title}, shared`}
+                style={({ pressed }) => [styles.goalRow, pressed && styles.pressed]}
+              >
                 <Text style={styles.goalTitle} numberOfLines={2}>
                   {goal.title || 'Untitled'}
                 </Text>
                 <Text style={styles.shared}>Shared</Text>
-              </View>
+              </Pressable>
             ))}
             <Pressable
               onPress={() =>

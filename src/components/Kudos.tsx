@@ -335,7 +335,7 @@ function KudosSheetFrame({
   );
 }
 
-/** "Kudos for you": one row per unseen kudos. A row opens that person (when still partners). */
+/** "Kudos for you": one row per unseen kudos. A row opens the chat with that person (when still partners). */
 export function KudosForYouSheet({
   visible,
   items,
@@ -351,7 +351,7 @@ export function KudosForYouSheet({
     <KudosSheetFrame
       visible={visible}
       title="Kudos for you"
-      line="Tap a person to open their goals."
+      line="Tap a person to open your chat."
       onClose={onDone}
     >
       {items.map((item, index) => {

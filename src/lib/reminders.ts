@@ -12,6 +12,7 @@ import {
   isRepeating,
   weekTargetFor,
 } from './goalTree';
+import { getNotificationPrefs } from './notificationPrefsApi';
 import { getSettings } from './settingsApi';
 import type { WeekStart } from './settingsApi';
 import { supabase } from './supabase';
@@ -22,7 +23,7 @@ import { reflectionDateInWeek } from './week';
 import { addDays } from '../utils/date';
 import { isFinished, liveNodes } from './goalStatus';
 
-export const DEFAULT_CHECKIN = '19:00:00';
+export const DEFAULT_CHECKIN = '20:00:00';
 export const DEFAULT_REMINDER = '09:00:00';
 export const NOTIFICATION_DENIED_MESSAGE =
   'Turn on notifications for this app in iPhone Settings to get reminders.';
@@ -36,6 +37,10 @@ const HORIZON_DAYS = 14;
 const PER_GOAL_HORIZON = 7;
 const MAX_PENDING = 60;
 const LOOKBACK_DAYS = 62;
+/** Gentle nudges (journey 10): every 8 days without opening the app, at most 5. */
+const NUDGE_EVERY_DAYS = 8;
+const NUDGE_COUNT = 5;
+const NUDGE_FALLBACK_TIME = '20:00:00';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -50,6 +55,7 @@ type Permission = 'granted' | 'denied' | 'undetermined';
 
 type Note = {
   at: number;
+  /** Empty: iOS shows the app name above the body. */
   title: string;
   body: string;
   identifier?: string;
@@ -265,11 +271,11 @@ function oneTimeOpen(goal: Goal, day: string, due: 'on-or-before' | 'on'): boole
   return due === 'on' ? end === day : end <= day;
 }
 
-function checkInBody(titles: string[]): string {
-  const shown = titles.slice(0, 2);
-  const extra = titles.length - shown.length;
-  const list = shown.join(', ');
-  return extra > 0 ? `${list} +${extra} more` : list;
+/** Journey 11 wording. */
+export function checkInText(count: number): string {
+  return count === 1
+    ? '1 thing left today. Got a minute?'
+    : `${count} things left today. Got a minute?`;
 }
 
 function actionable(
@@ -324,8 +330,8 @@ function reflectionNotes(
     }
     notes.push({
       at: when.getTime(),
-      title: 'Ready for your weekly reflection?',
-      body: 'Take a few minutes to look back and plan your week.',
+      title: '',
+      body: 'Your week is ready to look back on.',
       identifier: reflectionReminderId(day),
       open: 'reflect',
     });
@@ -367,8 +373,8 @@ function perGoalNotes(
       }
       notes.push({
         at: when.getTime(),
-        title: goal.title.trim() || 'Untitled',
-        body: 'Ready for today?',
+        title: '',
+        body: `Time for: ${goal.title.trim() || 'Untitled'}`,
         identifier: goalReminderIdentifier(goal.id, day),
       });
     }
@@ -377,20 +383,46 @@ function perGoalNotes(
   return notes;
 }
 
-/** Fewer days, then a hard cap, so the pending list stays under 60. */
+/** Fewer days, then a hard cap, so the pending list stays within room. */
 function cappedPerGoalNotes(
   nodes: Goal[],
   loaded: GoalEntry[],
   today: string,
   weekStartsOn: WeekStart,
+  room: number,
 ): Note[] {
   let days = PER_GOAL_HORIZON;
   let notes = perGoalNotes(nodes, loaded, today, days, weekStartsOn);
-  while (notes.length >= MAX_PENDING && days > 1) {
+  while (notes.length > room && days > 1) {
     days -= 1;
     notes = perGoalNotes(nodes, loaded, today, days, weekStartsOn);
   }
-  return notes.length >= MAX_PENDING ? notes.slice(0, MAX_PENDING - 1) : notes;
+  return notes.slice(0, room);
+}
+
+function nudgeId(index: number): string {
+  return `nudge-${index}`;
+}
+
+/**
+ * Gentle nudges: 8, 16, 24, 32 and 40 days from now. Every rebuild (each time the app opens)
+ * pushes them back, so they only fire after a real lapse and stop after 5.
+ */
+function nudgeNotes(clock: string, today: string): Note[] {
+  const notes: Note[] = [];
+  for (let index = 1; index <= NUDGE_COUNT; index += 1) {
+    const when = atLocal(addDays(today, NUDGE_EVERY_DAYS * index), clock);
+    if (!when) {
+      continue;
+    }
+    notes.push({
+      at: when.getTime(),
+      title: '',
+      body: 'No rush. Your goals are right where you left them.',
+      identifier: nudgeId(index),
+    });
+  }
+  return notes;
 }
 
 async function collectNotes(): Promise<Note[]> {
@@ -399,20 +431,26 @@ async function collectNotes(): Promise<Note[]> {
     return [];
   }
   const settings = await getSettings();
+  const prefs = await getNotificationPrefs();
   const nodes = liveNodes(await getAllGoals());
   const today = todayLocal();
   const ids = nodes.map((goal) => goal.id);
   const loaded =
     ids.length > 0 ? await getEntries(ids, addDays(today, -LOOKBACK_DAYS), today) : [];
 
-  const reflection =
-    settings.mayaLevel === 'self'
-      ? []
-      : reflectionNotes(settings.reflectionTime, settings.reflectionDay, today);
+  const reflection = prefs.reflectionOn
+    ? reflectionNotes(settings.reflectionTime, settings.reflectionDay, today)
+    : [];
+  const checkinOn = settings.reminderMode === 'daily' && settings.checkinTime != null;
+  const hasOpenGoals = nodes.some((goal) => !isFinished(goal));
+  const nudges =
+    prefs.nudgesOn && hasOpenGoals
+      ? nudgeNotes(checkinOn ? (settings.checkinTime ?? NUDGE_FALLBACK_TIME) : NUDGE_FALLBACK_TIME, today)
+      : [];
   if (settings.reminderMode === 'per_goal') {
-    const room = Math.max(0, MAX_PENDING - reflection.length);
-    const goalNotes = cappedPerGoalNotes(nodes, loaded, today, settings.weekStart).slice(0, room);
-    return [...goalNotes, ...reflection].sort((a, b) => a.at - b.at);
+    const room = Math.max(0, MAX_PENDING - reflection.length - nudges.length);
+    const goalNotes = cappedPerGoalNotes(nodes, loaded, today, settings.weekStart, room);
+    return [...goalNotes, ...reflection, ...nudges].sort((a, b) => a.at - b.at);
   }
 
   const childrenMap = buildChildrenMap(nodes);
@@ -432,8 +470,8 @@ async function collectNotes(): Promise<Note[]> {
       if (left.length > 0 && when && when.getTime() > Date.now()) {
         notes.push({
           at: when.getTime(),
-          title: 'Still to do today',
-          body: checkInBody(left.map((goal) => goal.title.trim() || 'Untitled')),
+          title: '',
+          body: checkInText(left.length),
         });
       }
     }
@@ -441,7 +479,7 @@ async function collectNotes(): Promise<Note[]> {
 
   notes.push(...reflection);
   notes.sort((a, b) => a.at - b.at);
-  return notes.slice(0, MAX_PENDING);
+  return [...notes.slice(0, MAX_PENDING - nudges.length), ...nudges];
 }
 
 export async function rebuildReminders(): Promise<void> {
@@ -466,7 +504,7 @@ export async function rebuildReminders(): Promise<void> {
       await Notifications.scheduleNotificationAsync({
         ...(note.identifier ? { identifier: note.identifier } : {}),
         content: {
-          title: note.title,
+          ...(note.title ? { title: note.title } : {}),
           body: note.body,
           data: { open: note.open ?? 'do' },
         },

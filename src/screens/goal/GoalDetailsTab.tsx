@@ -6,7 +6,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
@@ -15,9 +14,8 @@ import { DatePickerModal } from '../../components/DatePickerModal';
 import { RepeatFields } from '../../components/goal/RepeatFields';
 import { useGroupGoalLabels } from '../../components/GroupGoalTag';
 import { KeyboardSafe } from '../../components/KeyboardSafe';
-import { TimePickerModal } from '../../components/TimePickerModal';
-import { useSettings } from '../../context/SettingsContext';
-import { clockFromDate, dateAtClock, normalizeClock } from '../../lib/clock';
+import { TimeWheelSheet } from '../../components/TimeWheelSheet';
+import { dateAtClock, normalizeClock } from '../../lib/clock';
 import {
   formatTargetDate,
   repeatFieldsFor,
@@ -81,7 +79,6 @@ export function GoalDetailsTab({
   onChangeSharing: () => void;
   onSaved: () => void;
 }) {
-  const { settings } = useSettings();
   const [draft, setDraft] = useState<Draft>(() => draftFromGoal(goal));
   const [dirty, setDirty] = useState(false);
   const [shapeDirty, setShapeDirty] = useState(false);
@@ -94,7 +91,6 @@ export function GoalDetailsTab({
   // A group goal's plan comes from the group (version 1 rule); a group copy's name and why too.
   const planLocked = goal.groupGoalId != null;
   const nameLocked = goal.groupLink === 'copy';
-  const reminderLocked = settings.reminderMode !== 'per_goal';
 
   useEffect(() => {
     if (!dirty) {
@@ -109,16 +105,17 @@ export function GoalDetailsTab({
     setDirty(true);
   };
 
-  const setReminder = async (on: boolean) => {
-    if (!on) {
+  const setReminder = async (clock: string | null) => {
+    setPickingTime(false);
+    if (clock == null) {
       update({ remindOn: false });
       return;
     }
+    update({ remindOn: true, reminderTime: clock });
     const granted = await ensureNotificationPermission();
     if (!granted) {
       Alert.alert('Notifications', NOTIFICATION_DENIED_MESSAGE);
     }
-    update({ remindOn: true });
   };
 
   const save = async () => {
@@ -148,7 +145,7 @@ export function GoalDetailsTab({
     const reminderTime = draft.remindOn
       ? (normalizeClock(draft.reminderTime) ?? DEFAULT_REMINDER)
       : null;
-    if (!reminderLocked && reminderTime !== (goal.reminderTime ?? null)) {
+    if (reminderTime !== (goal.reminderTime ?? null)) {
       updates.reminderTime = reminderTime;
     }
     if (Object.keys(updates).length === 0) {
@@ -278,33 +275,22 @@ export function GoalDetailsTab({
 
         <Text style={styles.label}>Reminder</Text>
         <View style={styles.row}>
-          {draft.remindOn ? (
-            <Pressable
-              onPress={() => setPickingTime(true)}
-              disabled={reminderLocked}
-              accessibilityRole="button"
-              accessibilityLabel="Reminder time"
-              style={({ pressed }) => [styles.rowPress, pressed && styles.pressed]}
-            >
-              <Text style={[styles.rowValue, styles.flex]}>
-                {formatTime(dateAtClock(draft.reminderTime, 9, 0))}
-              </Text>
-            </Pressable>
-          ) : (
-            <Text style={[styles.rowValue, styles.flex, styles.rowPadded]}>Off</Text>
-          )}
-          <Switch
-            value={draft.remindOn}
-            onValueChange={(on) => void setReminder(on)}
-            disabled={reminderLocked}
-            trackColor={{ false: colors.fill, true: colors.green }}
-            accessibilityLabel="Reminder"
-            style={styles.switch}
-          />
+          <Pressable
+            onPress={() => setPickingTime(true)}
+            accessibilityRole="button"
+            accessibilityLabel={
+              draft.remindOn
+                ? `Reminder, ${formatTime(dateAtClock(draft.reminderTime, 9, 0))}`
+                : 'Reminder, off'
+            }
+            style={({ pressed }) => [styles.rowPress, pressed && styles.pressed]}
+          >
+            <Text style={[styles.rowValue, styles.flex]}>
+              {draft.remindOn ? formatTime(dateAtClock(draft.reminderTime, 9, 0)) : 'Off'}
+            </Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+          </Pressable>
         </View>
-        {reminderLocked ? (
-          <Text style={styles.note}>You're on one daily check-in. Change in Settings.</Text>
-        ) : null}
 
         <Text style={styles.label}>Shared with</Text>
         <View style={styles.row}>
@@ -365,17 +351,16 @@ export function GoalDetailsTab({
           onCancel={() => setPickingDate(false)}
         />
       ) : null}
-      {pickingTime ? (
-        <TimePickerModal
-          title="Reminder"
-          value={dateAtClock(draft.reminderTime, 9, 0)}
-          onConfirm={(date) => {
-            setPickingTime(false);
-            update({ reminderTime: clockFromDate(date), remindOn: true });
-          }}
-          onCancel={() => setPickingTime(false)}
-        />
-      ) : null}
+      <TimeWheelSheet
+        visible={pickingTime}
+        title="Reminder time"
+        subtitle="Used when reminders are set to Per goal."
+        value={draft.remindOn ? draft.reminderTime : null}
+        fallbackHour={9}
+        onClose={() => setPickingTime(false)}
+        onRemove={draft.remindOn ? () => void setReminder(null) : undefined}
+        onDone={(clock) => void setReminder(clock)}
+      />
     </KeyboardSafe>
   );
 }
@@ -427,9 +412,6 @@ const styles = StyleSheet.create({
     height: tap,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  switch: {
-    marginRight: space.md,
   },
   statusPill: {
     minHeight: 32,

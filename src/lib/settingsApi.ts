@@ -24,7 +24,7 @@ export type UserSettings = {
 export const DEFAULT_SETTINGS: UserSettings = {
   weekStart: 0,
   timeFormat: 'system',
-  checkinTime: '19:00:00',
+  checkinTime: '20:00:00',
   reminderMode: 'daily',
   mayaLevel: 'occasional',
   reflectionDay: 0,

@@ -10,7 +10,7 @@ import MayaLevelScreen from '../screens/you/MayaLevelScreen';
 import ScreenNameEditScreen from '../screens/you/ScreenNameEditScreen';
 import SettingsScreen from '../screens/you/SettingsScreen';
 import BlockedPeopleScreen from '../screens/you/BlockedPeopleScreen';
-import { NotificationsScreen } from '../screens/you/V1SettingsScreens';
+import NotificationSettingsScreen from '../screens/you/NotificationSettingsScreen';
 import YouScreen from '../screens/you/YouScreen';
 
 /** You (the J circle): a small stack so its screens go back to You. */
@@ -25,7 +25,7 @@ export type YouStackParamList = {
   Blocked: undefined;
   // Version 1 screens, reused as they are.
   DeleteAccount: undefined;
-  // TEMP: version 1's settings screen until the Notifications slice (17).
+  // Settings > Notifications (slice 17).
   Notifications: undefined;
   CommunityGuidelines: undefined;
   PastGoals: undefined;
@@ -71,7 +71,7 @@ export default function YouStackNavigator() {
       <Stack.Screen name="Badges" component={BadgesScreen} />
       <Stack.Screen name="LearnVideos" component={LearnVideosScreen} />
       <Stack.Screen name="Blocked" component={BlockedPeopleScreen} />
-      <Stack.Screen name="Notifications" component={NotificationsScreen} />
+      <Stack.Screen name="Notifications" component={NotificationSettingsScreen} />
       <Stack.Screen
         name="CommunityGuidelines"
         component={CommunityGuidelinesScreen}

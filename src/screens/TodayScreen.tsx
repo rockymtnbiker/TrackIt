@@ -1869,13 +1869,18 @@ export default function TodayScreen() {
     setCardGoalId(freshGoalId);
     setCardMode(null);
     navigation.setParams({ freshGoalId: undefined });
-    void shouldOfferEveningPrompt().then((offer) => {
+    const userId = user?.id;
+    if (!userId) {
+      setCardMode('simple');
+      return;
+    }
+    void shouldOfferEveningPrompt(userId).then((offer) => {
       if (handledFresh.current !== freshGoalId || cardGoalRef.current !== freshGoalId) {
         return;
       }
       setCardMode(offer ? 'prompt' : 'simple');
     });
-  }, [freshGoalId, navigation]);
+  }, [freshGoalId, navigation, user?.id]);
 
   useEffect(() => {
     if (!highlightId) {
@@ -1900,13 +1905,17 @@ export default function TodayScreen() {
   };
 
   const declineNudge = () => {
-    void markEveningPromptAsked();
+    if (user?.id) {
+      void markEveningPromptAsked(user.id);
+    }
     dismissCreatedCard();
   };
 
   const acceptNudge = () => {
     void (async () => {
-      await markEveningPromptAsked();
+      if (user?.id) {
+        await markEveningPromptAsked(user.id);
+      }
       const granted = await ensureNotificationPermission();
       dismissCreatedCard();
       if (!granted) {

@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PINNED_BOTTOM, PrimaryButton } from '../../components/InviteParts';
 import { TimePickerModal } from '../../components/TimePickerModal';
+import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
 import { clockFromDate, dateAtClock } from '../../lib/clock';
 import { ensureNotificationPermission, markEveningPromptAsked } from '../../lib/reminders';
@@ -19,7 +20,8 @@ type Props = NativeStackScreenProps<OnboardingStackParamList, 'NotifyAsk'>;
 const SUGGESTED_TIME = '20:00:00';
 
 /**
- * Board NotifyAsk, after the first goal (and Share goals for an invited friend). The reminder is
+ * Board NotifyAsk, after the first goal (and Share goals for an invited friend). It always shows
+ * for a new account; the phone's permission state never decides that. The reminder is
  * the evening check-in (settings checkinTime). "Yes" asks iOS and saves the time even if the
  * person declines, so reminders work once they allow notifications; "Not now" turns it off.
  * Either way Home's own nudge card is marked as asked, so it isn't offered again.
@@ -27,6 +29,7 @@ const SUGGESTED_TIME = '20:00:00';
 export default function NotifyAskScreen({ route }: Props) {
   const { goalId } = route.params;
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
   const { updateSettings } = useSettings();
   const [time, setTime] = useState(SUGGESTED_TIME);
   const [picking, setPicking] = useState(false);
@@ -39,8 +42,11 @@ export default function NotifyAskScreen({ route }: Props) {
     }
     setBusy(true);
     try {
-      await markEveningPromptAsked();
+      if (user?.id) {
+        await markEveningPromptAsked(user.id);
+      }
       if (remind) {
+        // Asks only while the phone's choice is still open: allowed or denied before, no prompt.
         await ensureNotificationPermission();
       }
       await updateSettings({ checkinTime: remind ? time : null });

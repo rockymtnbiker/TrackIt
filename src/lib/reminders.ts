@@ -27,7 +27,10 @@ export const DEFAULT_REMINDER = '09:00:00';
 export const NOTIFICATION_DENIED_MESSAGE =
   'Turn on notifications for this app in iPhone Settings to get reminders.';
 
-const PROMPT_KEY = 'trackit.evening-checkin-prompted';
+/** Per account: the evening reminder is a per-account setting, so the "asked" mark is too. */
+function promptKey(userId: string): string {
+  return `trackit.evening-checkin-prompted.${userId}`;
+}
 const HANDLED_RESPONSE_KEY = 'trackit.last-reminder-response';
 const HORIZON_DAYS = 14;
 const PER_GOAL_HORIZON = 7;
@@ -108,21 +111,22 @@ export async function ensureNotificationPermission(): Promise<boolean> {
   return next === 'granted';
 }
 
-export async function shouldOfferEveningPrompt(): Promise<boolean> {
-  const seen = await AsyncStorage.getItem(PROMPT_KEY);
+/** Home's nudge card after a new goal. Never decides the onboarding Notification ask. */
+export async function shouldOfferEveningPrompt(userId: string): Promise<boolean> {
+  const seen = await AsyncStorage.getItem(promptKey(userId));
   if (seen) {
     return false;
   }
   const status = await notificationPermission();
   if (status !== 'undetermined') {
-    await AsyncStorage.setItem(PROMPT_KEY, '1');
+    await AsyncStorage.setItem(promptKey(userId), '1');
     return false;
   }
   return true;
 }
 
-export async function markEveningPromptAsked(): Promise<void> {
-  await AsyncStorage.setItem(PROMPT_KEY, '1');
+export async function markEveningPromptAsked(userId: string): Promise<void> {
+  await AsyncStorage.setItem(promptKey(userId), '1');
 }
 
 export async function cancelReminders(): Promise<void> {

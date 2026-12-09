@@ -70,6 +70,8 @@ export default function NotificationSettingsScreen({ navigation }: Props) {
   const { settings, updateSettings } = useSettings();
   const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_NOTIFICATION_PREFS);
   const [phoneOff, setPhoneOff] = useState(false);
+  /** iOS has never been asked: the "Allow notifications" banner with Turn on. */
+  const [phoneUnasked, setPhoneUnasked] = useState(false);
   const [sheet, setSheet] = useState<'checkin' | 'reflection' | null>(null);
   const [reflectionDay, setReflectionDay] = useState<WeekdayIndex>(settings.reflectionDay);
   const [groups, setGroups] = useState<MyGroup[]>([]);
@@ -82,7 +84,10 @@ export default function NotificationSettingsScreen({ navigation }: Props) {
     settings.reminderMode === 'per_goal' ? 'per_goal' : settings.checkinTime ? 'daily' : 'off';
 
   const checkPhone = useCallback(() => {
-    void notificationPermission().then((status) => setPhoneOff(status === 'denied'));
+    void notificationPermission().then((status) => {
+      setPhoneOff(status === 'denied');
+      setPhoneUnasked(status === 'undetermined');
+    });
   }, []);
 
   useFocusEffect(
@@ -120,8 +125,22 @@ export default function NotificationSettingsScreen({ navigation }: Props) {
   /** Asks iOS the first time something is turned on; a "no" shows the banner. */
   const askPhone = async () => {
     const granted = await ensureNotificationPermission();
-    setPhoneOff(!granted && (await notificationPermission()) === 'denied');
+    const status = granted ? 'granted' : await notificationPermission();
+    setPhoneOff(status === 'denied');
+    setPhoneUnasked(status === 'undetermined');
     if (granted) {
+      void registerPushToken();
+    }
+  };
+
+  /** The "Allow notifications" banner: shows the iOS prompt, then reminders and the push token. */
+  const turnOn = async () => {
+    const granted = await ensureNotificationPermission();
+    const status = granted ? 'granted' : await notificationPermission();
+    setPhoneOff(status === 'denied');
+    setPhoneUnasked(status === 'undetermined');
+    if (granted) {
+      void rebuildReminders();
       void registerPushToken();
     }
   };
@@ -193,6 +212,21 @@ export default function NotificationSettingsScreen({ navigation }: Props) {
           Notifications
         </Text>
 
+        {phoneUnasked ? (
+          <View style={styles.banner}>
+            <Text style={styles.bannerText}>
+              Allow notifications so TrackIt can send your reminders and tell you when a partner
+              writes.
+            </Text>
+            <Pressable
+              onPress={() => void turnOn()}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.bannerLink, pressed && styles.pressed]}
+            >
+              <Text style={styles.bannerLinkText}>Turn on</Text>
+            </Pressable>
+          </View>
+        ) : null}
         {phoneOff ? (
           <View style={styles.banner}>
             <Text style={styles.bannerText}>

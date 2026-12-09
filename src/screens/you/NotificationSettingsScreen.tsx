@@ -30,7 +30,7 @@ import {
   saveNotificationPrefs,
   type NotificationPrefs,
 } from '../../lib/notificationPrefsApi';
-import { registerPushToken } from '../../lib/pushTokens';
+import { registerPushToken, watchPushDiagnostic } from '../../lib/pushTokens';
 import {
   DEFAULT_CHECKIN,
   ensureNotificationPermission,
@@ -74,6 +74,9 @@ export default function NotificationSettingsScreen({ navigation }: Props) {
   const [reflectionDay, setReflectionDay] = useState<WeekdayIndex>(settings.reflectionDay);
   const [groups, setGroups] = useState<MyGroup[]>([]);
   const [groupModes, setGroupModes] = useState<Map<string, GroupNotifyMode>>(new Map());
+  // TEMPORARY 17b diagnostic: remove.
+  const [pushStatus, setPushStatus] = useState('');
+  useEffect(() => watchPushDiagnostic(setPushStatus), []);
 
   const choice: Choice =
     settings.reminderMode === 'per_goal' ? 'per_goal' : settings.checkinTime ? 'daily' : 'off';
@@ -303,6 +306,10 @@ export default function NotificationSettingsScreen({ navigation }: Props) {
           subtitle="If you have been away"
           end={<Toggle label="Gentle nudges" on={prefs.nudgesOn} onChange={(on) => setPref('nudgesOn', on)} />}
         />
+        {/* TEMPORARY 17b diagnostic: remove. */}
+        <Text style={styles.diagnostic} selectable>
+          Push: {pushStatus}
+        </Text>
       </ScrollView>
 
       <TimeWheelSheet
@@ -555,6 +562,13 @@ const styles = StyleSheet.create({
   },
   dayTextOn: {
     color: colors.card,
+  },
+  // TEMPORARY 17b diagnostic: remove.
+  diagnostic: {
+    marginTop: space.xl,
+    fontSize: 11,
+    lineHeight: 15,
+    color: colors.muted,
   },
   pressed: {
     opacity: 0.7,

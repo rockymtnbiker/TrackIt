@@ -13,6 +13,36 @@ import { supabase } from './supabase';
 
 const TOKEN_KEY = 'trackit.push-token';
 
+// TEMPORARY 17b diagnostic: remove. The last registration's steps, shown on Settings > Notifications.
+let diagnostic = 'not run yet';
+const diagnosticListeners = new Set<(status: string) => void>();
+
+function setDiagnostic(status: string): void {
+  diagnostic = status;
+  for (const listener of diagnosticListeners) {
+    listener(status);
+  }
+}
+
+function errorText(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  if (error && typeof error === 'object' && 'message' in error) {
+    return String((error as { message: unknown }).message);
+  }
+  return String(error);
+}
+
+/** TEMPORARY 17b diagnostic: remove. Calls back now and on every change; returns the unsubscribe. */
+export function watchPushDiagnostic(listener: (status: string) => void): () => void {
+  diagnosticListeners.add(listener);
+  listener(diagnostic);
+  return () => {
+    diagnosticListeners.delete(listener);
+  };
+}
+
 function projectId(): string | undefined {
   const extra = Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined;
   return extra?.eas?.projectId ?? Constants.easConfig?.projectId ?? undefined;
@@ -28,15 +58,32 @@ function timeZone(): string | null {
 
 /** Saves this phone's token for the signed-in person, once notifications are allowed. */
 export async function registerPushToken(): Promise<void> {
+  // TEMPORARY 17b diagnostic: remove (the steps list and every setDiagnostic call below).
+  const steps: string[] = [];
+  const note = (step: string) => {
+    steps.push(step);
+    setDiagnostic(steps.join(' · '));
+  };
   try {
-    if ((await notificationPermission()) !== 'granted') {
+    note('running');
+    const permission = await notificationPermission();
+    note(`permission ${permission}`);
+    if (permission !== 'granted') {
       return;
     }
     const id = projectId();
+    note(id ? 'projectId found' : 'projectId missing');
     if (!id) {
       return;
     }
-    const { data } = await Notifications.getExpoPushTokenAsync({ projectId: id });
+    let data: string;
+    try {
+      ({ data } = await Notifications.getExpoPushTokenAsync({ projectId: id }));
+    } catch (tokenError) {
+      note(`token error: ${errorText(tokenError)}`);
+      throw tokenError;
+    }
+    note(data ? `token ${data.slice(0, 12)}…` : 'token empty');
     if (!data) {
       return;
     }
@@ -46,11 +93,16 @@ export async function registerPushToken(): Promise<void> {
       p_time_zone: timeZone(),
     });
     if (error) {
+      note(`RPC error: ${error.message}`);
       console.warn('Push token not saved', error.message);
       return;
     }
+    note('RPC ok');
     await AsyncStorage.setItem(TOKEN_KEY, data);
   } catch (error) {
+    if (!steps.some((step) => step.startsWith('token error'))) {
+      note(`error: ${errorText(error)}`);
+    }
     console.warn('Push token not available', error);
   }
 }

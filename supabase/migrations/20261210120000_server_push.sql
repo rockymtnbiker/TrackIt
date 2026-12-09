@@ -484,12 +484,6 @@ begin
       v_skip := 'seen';
     elsif r.kind = 'win' and not public.push_win_stands(r.actor_id, r.recipient_id, r.ref_key) then
       v_skip := 'gone';
-    elsif r.kind = 'win' and exists (
-      select 1 from push_outbox o
-      where o.kind = 'win' and o.actor_id = r.actor_id and o.recipient_id = r.recipient_id
-        and o.sent_at > now() - interval '1 hour'
-    ) then
-      v_skip := 'collapsed';
     elsif r.kind = 'group_summary' and (
       coalesce(r.item_count, 0) < 1
       or not exists (select 1 from group_members m where m.group_id = r.group_id and m.user_id = r.recipient_id)

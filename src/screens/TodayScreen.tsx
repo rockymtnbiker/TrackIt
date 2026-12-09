@@ -34,6 +34,7 @@ import { DatePickerModal } from '../components/DatePickerModal';
 import { NEXT_STEP_MESSAGE, NextStepActions } from '../components/NextStepPrompt';
 import { MayaDailyCard, MayaNudgeSheet, MayaToast } from '../components/MayaDailyUi';
 import { useFloatingTabBarHeight } from '../navigation/FloatingTabBar';
+import { EmptyHome } from '../components/EmptyHome';
 import ProgressSheet from '../components/ProgressSheet';
 import { showActionSheet } from '../components/showActionSheet';
 import { AREA_ICONS } from '../constants/areaIcons';
@@ -2682,6 +2683,16 @@ export default function TodayScreen() {
             <Text style={styles.retryButtonText}>Retry</Text>
           </Pressable>
         </View>
+        {setupSheet}
+      </View>
+    );
+  }
+
+  // Board EmptyHome: no goals at all yet (for example after skipping the first goal).
+  if (!loading && !loadError && baseNodes.length === 0) {
+    return (
+      <View style={styles.container}>
+        <EmptyHome />
         {setupSheet}
       </View>
     );

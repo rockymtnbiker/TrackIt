@@ -1,6 +1,3 @@
-import { CommonActions } from '@react-navigation/native';
-import { navigationRef } from './navigationRef';
-
 let pendingFreshGoalId: string | null = null;
 let onFinished: (() => void) | null = null;
 
@@ -48,33 +45,21 @@ export function clearOnboardingHandoff(): void {
 }
 
 /**
- * Remember the new goal, then let the root swap from onboarding to the tabs. A new user who
- * accepted a partner during onboarding goes to "Share with <name>?" first (still in onboarding).
+ * Leave onboarding: the root swaps to the tabs. With a new goal, Home opens on it; after an
+ * accepted invite, the tabs open on the new partner's screen instead (takePartnerLanding).
+ * goalId is null when the first goal was skipped.
  */
-export function finishOnboarding(goalId: string): void {
-  if (partnerLanding?.partnerId && !landingReady && navigationRef.isReady()) {
-    landingReady = true;
-    navigationRef.dispatch(
-      CommonActions.reset({
-        index: 0,
-        routes: [
-          {
-            name: 'ShareGoals',
-            params: { partnerId: partnerLanding.partnerId, name: partnerLanding.name },
-          },
-        ],
-      }),
-    );
-    return;
-  }
+export function finishOnboarding(goalId: string | null): void {
   pendingFreshGoalId = goalId;
+  if (partnerLanding) {
+    landingReady = true;
+  }
   onFinished?.();
 }
 
-/** From the onboarding Share goals screen: leave onboarding and land on the Partner screen. */
-export function finishPartnerOnboarding(): void {
-  landingReady = true;
-  onFinished?.();
+/** The partner accepted during onboarding, for the steps after the first goal. */
+export function getPartnerLanding(): PartnerLanding | null {
+  return partnerLanding;
 }
 
 export function takeFreshGoalId(): string | null {

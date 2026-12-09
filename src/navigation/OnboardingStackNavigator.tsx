@@ -1,9 +1,6 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import GoalSetupScreen from '../screens/GoalSetupScreen';
-import MayaFlowScreen from '../screens/MayaFlowScreen';
-import type { CommunityStackParamList } from './CommunityStackNavigator';
 import FirstGoalScreen from '../screens/onboarding/FirstGoalScreen';
+import NotifyAskScreen from '../screens/onboarding/NotifyAskScreen';
 import HowItWorksScreen from '../screens/onboarding/HowItWorksScreen';
 import BirthdayScreen from '../screens/onboarding/BirthdayScreen';
 import ScreenNameScreen from '../screens/onboarding/ScreenNameScreen';
@@ -12,7 +9,6 @@ import {
   OnboardingInviteCodeScreen,
   OnboardingShareGoalsScreen,
 } from '../screens/onboarding/InviteSteps';
-import type { GoalsStackParamList } from './GoalsStackNavigator';
 
 export type OnboardingStackParamList = {
   ScreenName: undefined;
@@ -23,33 +19,13 @@ export type OnboardingStackParamList = {
   InviteAccept: undefined;
   HowItWorks: undefined;
   FirstGoal: undefined;
-  GoalSetup: undefined;
-  Maya: undefined;
   /** Board ShareGoals after an invited friend's first goal. */
-  ShareGoals: { partnerId: string; name: string };
+  ShareGoals: { partnerId: string; name: string; goalId: string };
+  /** Board NotifyAsk, after the first goal is created. */
+  NotifyAsk: { goalId: string };
 };
 
 const Stack = createNativeStackNavigator<OnboardingStackParamList>();
-
-function OnboardingMaya(
-  props: NativeStackScreenProps<OnboardingStackParamList, 'Maya'>,
-) {
-  return (
-    <MayaFlowScreen
-      {...(props as NativeStackScreenProps<CommunityStackParamList, 'Maya'>)}
-    />
-  );
-}
-
-function OnboardingGoalSetup(
-  props: NativeStackScreenProps<OnboardingStackParamList, 'GoalSetup'>,
-) {
-  return (
-    <GoalSetupScreen
-      {...(props as NativeStackScreenProps<GoalsStackParamList, 'GoalSetup'>)}
-    />
-  );
-}
 
 export default function OnboardingStackNavigator() {
   return (
@@ -81,19 +57,9 @@ export default function OnboardingStackNavigator() {
         options={{ headerShown: false }}
       />
       <Stack.Screen
-        name="GoalSetup"
-        component={OnboardingGoalSetup}
-        options={{ title: 'Step 1 of 3', headerBackTitle: 'Back' }}
-      />
-      <Stack.Screen
-        name="Maya"
-        component={OnboardingMaya}
-        options={{
-          presentation: 'fullScreenModal',
-          title: 'Maya',
-          headerTitleAlign: 'center',
-          headerBackVisible: false,
-        }}
+        name="NotifyAsk"
+        component={NotifyAskScreen}
+        options={{ headerShown: false, gestureEnabled: false }}
       />
       <Stack.Screen
         name="ShareGoals"

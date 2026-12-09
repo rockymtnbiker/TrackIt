@@ -16,50 +16,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DatePickerModal } from '../components/DatePickerModal';
 import { RepeatFields } from '../components/goal/RepeatFields';
 import { showGoalAddedToast } from '../lib/goalAddedToast';
-import { createGoal, type GoalInput } from '../lib/goalTreeApi';
+import { createGoal } from '../lib/goalTreeApi';
+import { newGoalDraft, newGoalFields, type NewGoalDraft } from '../lib/newGoal';
 import { recordWrapChange } from '../lib/reflect/wrapChanges';
 import { parseLocalDate, toLocalDateString, todayLocal } from '../lib/localDate';
-import { captureStatusDates } from '../lib/statusDates';
-import { formatTargetDate, KINDS, repeatFieldsFor, type GoalShape } from '../lib/goalShape';
+import { formatTargetDate, KINDS } from '../lib/goalShape';
 import type { TodayStackParamList } from '../navigation/GoalsStackNavigator';
 import { colors, radius, space, tap, text } from '../theme';
 
 type Props = NativeStackScreenProps<TodayStackParamList, 'CreateGoal'>;
 
-/** The Why field starts with this; the person finishes the sentence. */
-const WHY_START = 'I want this so that I can ';
-
-type Draft = GoalShape & {
-  title: string;
-  why: string;
-  targetDate: string | null;
-};
-
-/**
- * Turns the sheet into the stored goal, the version 1 way (see docs/goal-types.md, Storage note):
- * Daily is a week goal planned on all 7 days, and a daily amount is saved as the weekly total.
- */
-function fieldsFor(draft: Draft): GoalInput {
-  const fields = repeatFieldsFor(draft);
-  const dates = captureStatusDates(
-    'active',
-    { actual_start_date: null, actual_end_date: null },
-    todayLocal(),
-  );
-
-  return {
-    title: draft.title.trim(),
-    parentId: null,
-    category: null,
-    // The whole sentence is the why; the untouched starting text counts as no why.
-    why: draft.why.trim() && draft.why.trim() !== WHY_START.trim() ? draft.why.trim() : null,
-    ...fields,
-    targetEndDate: draft.targetDate,
-    status: 'active',
-    actualStartDate: dates.actual_start_date,
-    actualEndDate: dates.actual_end_date,
-  };
-}
+type Draft = NewGoalDraft;
 
 /**
  * How far the keyboard covers the sheet, in points. KeyboardAvoidingView measures itself inside
@@ -89,16 +56,7 @@ function useKeyboardOverlap(ref: RefObject<ComponentRef<typeof View> | null>): n
 export default function CreateGoalScreen({ navigation, route }: Props) {
   const fromWrapUp = route.params?.fromWrapUp ?? null;
   const insets = useSafeAreaInsets();
-  const [draft, setDraft] = useState<Draft>({
-    title: '',
-    why: WHY_START,
-    kind: 'repeats',
-    cadence: 'weekly',
-    amount: '1',
-    unit: 'times',
-    plannedDays: [],
-    targetDate: null,
-  });
+  const [draft, setDraft] = useState<Draft>(newGoalDraft);
   const sheetRef = useRef<ComponentRef<typeof View>>(null);
   const [pickingDate, setPickingDate] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -117,7 +75,7 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
     setSaving(true);
     setError(null);
     try {
-      const goal = await createGoal(fieldsFor(draft));
+      const goal = await createGoal(newGoalFields(draft));
       if (fromWrapUp) {
         // Opened from Wrap up: back to Wrap up (not Home), where the goal shows as "New goal".
         recordWrapChange(fromWrapUp, { kind: 'newGoal', goalId: goal.id, title: goal.title });

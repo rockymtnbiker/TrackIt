@@ -5,7 +5,6 @@ import { InviteCodeForm } from '../../components/InviteCodeForm';
 import { BackCircle } from '../../components/InviteParts';
 import { KeyboardSafe } from '../../components/KeyboardSafe';
 import {
-  finishPartnerOnboarding,
   getPendingInvite,
   setPartnerLanding,
   setPendingInvite,
@@ -16,8 +15,8 @@ import { InviteAcceptView } from '../InviteAcceptScreen';
 import { ShareGoalsView } from '../ShareGoalsScreen';
 
 /**
- * The invited friend's onboarding steps (slice 4b/5 a1): code (from "Have an invite code?"),
- * Birthday, Accept, First goal, Share goals, then the Partner screen. The code is only looked up
+ * The invited friend's onboarding steps (slice 4b/5): code (from "Have an invite code?"),
+ * Birthday, Accept, First goal, Share goals, the Notification ask, then the Partner screen. The code is only looked up
  * here; it is accepted after Birthday, so someone under 13 never connects.
  */
 
@@ -86,8 +85,9 @@ export function OnboardingInviteAcceptScreen({
   );
 }
 
-/** Board ShareGoals after the first goal: no back circle; Done or "Share nothing" ends onboarding. */
+/** Board ShareGoals after the first goal: no back circle; Done or "Share nothing" go to the ask. */
 export function OnboardingShareGoalsScreen({
+  navigation,
   route,
 }: NativeStackScreenProps<OnboardingStackParamList, 'ShareGoals'>) {
   return (
@@ -96,7 +96,7 @@ export function OnboardingShareGoalsScreen({
       name={route.params.name}
       firstTime
       showShareNothing
-      onDone={finishPartnerOnboarding}
+      onDone={() => navigation.navigate('NotifyAsk', { goalId: route.params.goalId })}
     />
   );
 }

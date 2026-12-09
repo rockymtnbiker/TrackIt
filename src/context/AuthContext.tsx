@@ -94,6 +94,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     try {
+      // While still signed in: this phone stops getting this account's pushes.
+      const { unregisterPushToken } = await import('../lib/pushTokens');
+      await unregisterPushToken();
+    } catch (error) {
+      console.warn('Failed to remove push token', error);
+    }
+    try {
       const { cancelReminders } = await import('../lib/reminders');
       await cancelReminders();
     } catch (error) {

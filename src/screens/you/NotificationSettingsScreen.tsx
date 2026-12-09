@@ -13,16 +13,24 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { showActionSheet } from '../../components/showActionSheet';
 import { TimeWheelSheet } from '../../components/TimeWheelSheet';
 import { useSettings } from '../../context/SettingsContext';
 import { dateAtClock } from '../../lib/clock';
 import { WEEKDAY_NAMES } from '../../lib/goalDetailText';
+import {
+  getGroupNotifyModes,
+  saveGroupNotifyMode,
+  type GroupNotifyMode,
+} from '../../lib/groupNotifyApi';
+import { listMyGroups, type MyGroup } from '../../lib/groupsApi';
 import {
   DEFAULT_NOTIFICATION_PREFS,
   getNotificationPrefs,
   saveNotificationPrefs,
   type NotificationPrefs,
 } from '../../lib/notificationPrefsApi';
+import { registerPushToken } from '../../lib/pushTokens';
 import {
   DEFAULT_CHECKIN,
   ensureNotificationPermission,
@@ -47,6 +55,11 @@ const CHOICES: { key: Choice; label: string }[] = [
 
 const DAY_CHIPS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
+const GROUP_MODE_LABEL: Record<GroupNotifyMode, string> = {
+  instant: 'Right away',
+  summary: 'Daily summary',
+};
+
 /**
  * Settings > Notifications (boards 30, 30b, 30c; journey 11). Reminders Off is saved as a daily
  * check-in with no time. The People toggles are saved now and used by server push later.
@@ -59,6 +72,8 @@ export default function NotificationSettingsScreen({ navigation }: Props) {
   const [phoneOff, setPhoneOff] = useState(false);
   const [sheet, setSheet] = useState<'checkin' | 'reflection' | null>(null);
   const [reflectionDay, setReflectionDay] = useState<WeekdayIndex>(settings.reflectionDay);
+  const [groups, setGroups] = useState<MyGroup[]>([]);
+  const [groupModes, setGroupModes] = useState<Map<string, GroupNotifyMode>>(new Map());
 
   const choice: Choice =
     settings.reminderMode === 'per_goal' ? 'per_goal' : settings.checkinTime ? 'daily' : 'off';
@@ -76,6 +91,14 @@ export default function NotificationSettingsScreen({ navigation }: Props) {
           setPrefs(next);
         }
       });
+      void Promise.all([listMyGroups().catch(() => [] as MyGroup[]), getGroupNotifyModes()]).then(
+        ([mine, modes]) => {
+          if (!cancelled) {
+            setGroups(mine);
+            setGroupModes(modes);
+          }
+        },
+      );
       return () => {
         cancelled = true;
       };
@@ -95,6 +118,27 @@ export default function NotificationSettingsScreen({ navigation }: Props) {
   const askPhone = async () => {
     const granted = await ensureNotificationPermission();
     setPhoneOff(!granted && (await notificationPermission()) === 'denied');
+    if (granted) {
+      void registerPushToken();
+    }
+  };
+
+  const pickGroupMode = (group: MyGroup) => {
+    const modes: GroupNotifyMode[] = ['instant', 'summary'];
+    showActionSheet(
+      group.name,
+      modes.map((mode) => GROUP_MODE_LABEL[mode]),
+      (index) => {
+        const mode = modes[index];
+        if (!mode) {
+          return;
+        }
+        setGroupModes((current) => new Map(current).set(group.id, mode));
+        void askPhone();
+        void saveGroupNotifyMode(group.id, mode);
+      },
+      [],
+    );
   };
 
   const choose = (next: Choice) => {
@@ -237,6 +281,21 @@ export default function NotificationSettingsScreen({ navigation }: Props) {
             />
           }
         />
+
+        {groups.length > 0 ? (
+          <>
+            <Text style={styles.header}>GROUP MESSAGES</Text>
+            <Text style={styles.note}>Right away, or one summary at 7:00 PM.</Text>
+            {groups.map((group) => (
+              <Row
+                key={group.id}
+                title={group.name}
+                onPress={() => pickGroupMode(group)}
+                end={<ValueChevron value={GROUP_MODE_LABEL[groupModes.get(group.id) ?? 'instant']} />}
+              />
+            ))}
+          </>
+        ) : null}
 
         <Text style={styles.header}>OTHER</Text>
         <Row

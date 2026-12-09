@@ -44,6 +44,7 @@ import {
 import type { CommunityStackParamList } from '../navigation/CommunityStackNavigator';
 import { useFloatingTabBarHeight } from '../navigation/FloatingTabBar';
 import { useAuth } from '../context/AuthContext';
+import { groupChatKey, markChatOpen } from '../lib/openChat';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'Group'>;
 
@@ -78,6 +79,14 @@ export default function GroupScreen({ navigation, route }: Props) {
   const [busy, setBusy] = useState(false);
   const [gearError, setGearError] = useState<string | null>(null);
   const [selected, setSelected] = useState<GroupMember | null>(null);
+
+  // Slice 17b: no push banner for this group's chat while its Chat tab is on screen.
+  useFocusEffect(
+    useCallback(
+      () => (tab === 'chat' ? markChatOpen(groupChatKey(groupId)) : undefined),
+      [tab, groupId],
+    ),
+  );
 
   const load = useCallback(async () => {
     setError(null);

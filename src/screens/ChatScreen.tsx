@@ -37,6 +37,7 @@ import {
   sendMessage,
   type ChatMessage,
 } from '../lib/messagesApi';
+import { chatKey, markChatOpen } from '../lib/openChat';
 import { avatarLetters } from '../lib/partners';
 import type { CommunityStackParamList } from '../navigation/CommunityStackNavigator';
 import { colors, fonts, radius, space, tap } from '../theme';
@@ -175,6 +176,9 @@ export default function ChatScreen({ navigation, route }: Props) {
     messagesRef.current = next;
     setMessages(next);
   }, []);
+
+  // Slice 17b: no push banner for this chat while it is on screen.
+  useFocusEffect(useCallback(() => markChatOpen(chatKey(connectionId)), [connectionId]));
 
   // Titles for goal pills and the chip: my goals, and the goals the partner shares with me (none
   // while either of us blocks the other).

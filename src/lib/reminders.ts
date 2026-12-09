@@ -13,6 +13,7 @@ import {
   weekTargetFor,
 } from './goalTree';
 import { getNotificationPrefs } from './notificationPrefsApi';
+import { chatKey, groupChatKey, isChatOpen } from './openChat';
 import { getSettings } from './settingsApi';
 import type { WeekStart } from './settingsApi';
 import { supabase } from './supabase';
@@ -42,13 +43,45 @@ const NUDGE_EVERY_DAYS = 8;
 const NUDGE_COUNT = 5;
 const NUDGE_FALLBACK_TIME = '20:00:00';
 
+/** What a server push carries in `data` (claim_due_pushes, slice 17b). */
+type PushData = {
+  open?: unknown;
+  connectionId?: unknown;
+  otherId?: unknown;
+  otherName?: unknown;
+  groupId?: unknown;
+};
+
+function text(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() !== '' ? value : null;
+}
+
+/** The chat a push is about, to hide it while that chat is on screen. */
+function chatKeyFor(data: PushData | undefined): string | null {
+  if (!data) {
+    return null;
+  }
+  const connectionId = text(data.connectionId);
+  if (data.open === 'chat' && connectionId) {
+    return chatKey(connectionId);
+  }
+  const groupId = text(data.groupId);
+  if (data.open === 'group' && groupId) {
+    return groupChatKey(groupId);
+  }
+  return null;
+}
+
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
+  handleNotification: async (notification) => {
+    const hidden = isChatOpen(chatKeyFor(notification.request.content.data as PushData | undefined));
+    return {
+      shouldShowBanner: !hidden,
+      shouldShowList: !hidden,
+      shouldPlaySound: !hidden,
+      shouldSetBadge: false,
+    };
+  },
 });
 
 type Permission = 'granted' | 'denied' | 'undetermined';
@@ -171,11 +204,43 @@ export function openDoToday(freshGoalId?: string): void {
   );
 }
 
+/** A server push's tap (slice 17b): the chat, the Partner screen or the group, inside People. */
+function openFromPush(data: PushData): void {
+  if (!navigationRef.isReady()) {
+    return;
+  }
+  const connectionId = text(data.connectionId);
+  const otherId = text(data.otherId);
+  const otherName = text(data.otherName) ?? 'Your partner';
+  const groupId = text(data.groupId);
+  let params: object = { screen: 'CommunityMain' };
+  if (data.open === 'chat' && connectionId) {
+    params = {
+      screen: 'Chat',
+      initial: false,
+      params: { connectionId, otherId, otherName, role: 'partner' },
+    };
+  } else if (data.open === 'partner' && connectionId) {
+    params = {
+      screen: 'Partner',
+      initial: false,
+      params: { connectionId, name: otherName, partnerId: otherId },
+    };
+  } else if (data.open === 'group' && groupId) {
+    params = { screen: 'Group', initial: false, params: { groupId } };
+  }
+  navigationRef.dispatch(CommonActions.navigate({ name: 'Community', params }));
+}
+
+const PUSH_OPENS = new Set(['chat', 'partner', 'group', 'people']);
+
 export async function handleReminderResponse(
   response: Notifications.NotificationResponse | null,
 ): Promise<void> {
-  const open = response?.notification.request.content.data?.open;
-  if (!response || (open !== 'do' && open !== 'reflect')) {
+  const data = response?.notification.request.content.data as PushData | undefined;
+  const open = data?.open;
+  const isPush = typeof open === 'string' && PUSH_OPENS.has(open);
+  if (!response || (!isPush && open !== 'do' && open !== 'reflect')) {
     return;
   }
   const id = response.notification.request.identifier;
@@ -184,6 +249,10 @@ export async function handleReminderResponse(
     return;
   }
   await AsyncStorage.setItem(HANDLED_RESPONSE_KEY, id);
+  if (isPush && data) {
+    openFromPush(data);
+    return;
+  }
   if (open === 'reflect') {
     openReflect();
     return;

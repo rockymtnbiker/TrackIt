@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { deliverPushes, runAfterResponse } from '../_shared/push.ts';
 import {
   hasContactInfo,
   hasLink,
@@ -341,6 +342,12 @@ Deno.serve(async (request) => {
   if (inserted.error || !inserted.data) {
     return json({ error: inserted.error?.message ?? 'The message was not saved.' }, 500);
   }
+
+  // Slice 17b: push members set to Right away now (queued by the group_messages trigger, with
+  // the 2-minute limit). If this fails, the send-push cron sends it within a minute.
+  runAfterResponse(
+    deliverPushes(admin, { kind: 'group_message', ref: String(inserted.data.id), limit: 500 }),
+  );
 
   return json(inserted.data, 200);
 });

@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { hasContactInfo, needsContactBlock, recordContactAttempt } from '../_shared/contactInfo.ts';
+import { deliverPushes, runAfterResponse } from '../_shared/push.ts';
 import { messageHasBlockedWord } from '../_shared/wordFilter.ts';
 
 /**
@@ -250,6 +251,10 @@ Deno.serve(async (request) => {
   if (inserted.error || !inserted.data) {
     return refuse('server_error', 500);
   }
+
+  // Slice 17b: push the other person now (queued by the messages trigger). If this fails, the
+  // send-push cron sends it within a minute.
+  runAfterResponse(deliverPushes(admin, { kind: 'message', ref: String(inserted.data.id) }));
 
   return json(inserted.data, 200);
 });

@@ -10,6 +10,9 @@ import GoalScreen from '../screens/goal/GoalScreenV2';
 import GoalAchievedScreen from '../screens/goal/GoalAchievedScreen';
 import GoalClosedScreen from '../screens/goal/GoalClosedScreen';
 import GroupScreen from '../screens/GroupScreen';
+import GroupGoalScreen from '../screens/group/GroupGoalScreen';
+import GroupHomeScreen from '../screens/group/GroupHomeScreen';
+import GroupWhoScreen from '../screens/group/GroupWhoScreen';
 import PartnerScreen from '../screens/PartnerScreen';
 import InviteAcceptScreen from '../screens/InviteAcceptScreen';
 import InviteCodeScreen from '../screens/InviteCodeScreen';
@@ -67,7 +70,14 @@ export type CommunityStackParamList = {
   BlockedMembers: undefined;
   DeleteAccount: undefined;
   HowItWorks: undefined;
+  /** Group home (board Group). */
   Group: { groupId: string };
+  /** Board GroupGoal. */
+  GroupGoal: { groupId: string; groupGoalId: string };
+  /** Boards GroupWho and GroupWhoPrivate. */
+  GroupWho: { groupId: string; groupGoalId: string };
+  /** The version 1 chat or members content on its own screen (slice 14a). */
+  GroupSection: { groupId: string; section: 'chat' | 'members' };
 };
 
 const Stack = createNativeStackNavigator<CommunityStackParamList>();
@@ -101,13 +111,16 @@ export default function CommunityStackNavigator() {
           headerTitleAlign: 'center',
         }}
       />
+      <Stack.Screen name="Group" component={GroupHomeScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="GroupGoal" component={GroupGoalScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="GroupWho" component={GroupWhoScreen} options={{ headerShown: false }} />
       <Stack.Screen
-        name="Group"
+        name="GroupSection"
         component={GroupScreen}
         options={{
           title: '',
           headerTitleAlign: 'center',
-          headerBackTitle: 'Connect',
+          headerBackTitle: 'Group',
         }}
       />
       <Stack.Screen

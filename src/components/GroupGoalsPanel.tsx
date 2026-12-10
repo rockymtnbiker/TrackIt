@@ -1,5 +1,5 @@
 import { useFocusEffect } from '@react-navigation/native';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -266,8 +266,6 @@ export function GroupGoalsPanel({
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<GroupGoalTemplate | null | undefined>(undefined);
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
-  const [saving, setSaving] = useState(false);
   const [openGoalId, setOpenGoalId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -299,98 +297,13 @@ export function GroupGoalsPanel({
   );
 
   const openNew = () => {
-    setDraft(EMPTY_DRAFT);
     setEditing(null);
   };
 
   const openExisting = (goal: GroupGoalTemplate) => {
-    setDraft(draftFromGoal(goal));
     setEditing(goal);
   };
 
-  const close = () => {
-    if (saving) {
-      return;
-    }
-    setEditing(undefined);
-  };
-
-  const save = async () => {
-    const input = inputFromDraft(draft);
-    if (typeof input === 'string') {
-      Alert.alert(input);
-      return;
-    }
-    const run = async () => {
-      setSaving(true);
-      try {
-        if (editing) {
-          await updateGroupGoal(editing.id, input);
-        } else {
-          await createGroupGoal(groupId, input);
-        }
-        setEditing(undefined);
-        await load();
-      } catch (cause) {
-        Alert.alert('Could not save', groupErrorMessage(cause, 'The group goal was not saved.'));
-      } finally {
-        setSaving(false);
-      }
-    };
-    if (editing) {
-      Alert.alert(`This changes it for everyone in ${groupName}.`, undefined, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Save for everyone', onPress: () => void run() },
-      ]);
-      return;
-    }
-    await run();
-  };
-
-  const remove = () => {
-    if (!editing) {
-      return;
-    }
-    const goalId = editing.id;
-    Alert.alert('Everyone keeps it as a personal goal, with their history.', undefined, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: () => {
-          void (async () => {
-            setSaving(true);
-            try {
-              await archiveGroupGoal(goalId);
-              setEditing(undefined);
-              await load();
-            } catch (cause) {
-              Alert.alert('Could not remove', groupErrorMessage(cause, 'The group goal was not removed.'));
-            } finally {
-              setSaving(false);
-            }
-          })();
-        },
-      },
-    ]);
-  };
-
-  const toggleDay = (day: number) => {
-    setDraft((current) => {
-      const next = current.plannedDays.includes(day)
-        ? current.plannedDays.filter((entry) => entry !== day)
-        : [...current.plannedDays, day].sort((a, b) => a - b);
-      const daily =
-        !current.trackOn &&
-        current.period !== 'month' &&
-        ALL_DAYS.every((value) => next.includes(value));
-      return {
-        ...current,
-        plannedDays: daily ? [...ALL_DAYS] : next,
-        period: daily ? 'daily' : current.period === 'daily' ? 'week' : current.period,
-      };
-    });
-  };
 
   const current = weeks[weeks.length - 1] ?? null;
   const membersOn = current?.showMemberProgress === true;
@@ -543,6 +456,140 @@ export function GroupGoalsPanel({
         </View>
       </View>
 
+      <GroupGoalEditorSheet
+        groupId={groupId}
+        groupName={groupName}
+        goal={editing}
+        onClose={() => setEditing(undefined)}
+        onSaved={async () => {
+          setEditing(undefined);
+          await load();
+        }}
+      />
+    </ScrollView>
+  );
+}
+
+/**
+ * The admin form for a group goal (create, or edit and remove), moved out of GroupGoalsPanel in
+ * slice 14a so the group home and group goal screens can open it. goal undefined = closed,
+ * null = new. Slice 14d restyles it.
+ */
+export function GroupGoalEditorSheet({
+  groupId,
+  groupName,
+  goal,
+  onClose,
+  onSaved,
+}: {
+  groupId: string;
+  groupName: string;
+  goal: GroupGoalTemplate | null | undefined;
+  onClose: () => void;
+  onSaved: () => void | Promise<void>;
+}) {
+  const insets = useSafeAreaInsets();
+  const { settings } = useSettings();
+  const editing = goal;
+  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (goal !== undefined) {
+      setDraft(goal ? draftFromGoal(goal) : EMPTY_DRAFT);
+    }
+  }, [goal]);
+
+  const setEditing = (_next: undefined) => onClose();
+  const load = async () => {
+    await onSaved();
+  };
+
+  const close = () => {
+    if (saving) {
+      return;
+    }
+    setEditing(undefined);
+  };
+
+  const save = async () => {
+    const input = inputFromDraft(draft);
+    if (typeof input === 'string') {
+      Alert.alert(input);
+      return;
+    }
+    const run = async () => {
+      setSaving(true);
+      try {
+        if (editing) {
+          await updateGroupGoal(editing.id, input);
+        } else {
+          await createGroupGoal(groupId, input);
+        }
+        setEditing(undefined);
+        await load();
+      } catch (cause) {
+        Alert.alert('Could not save', groupErrorMessage(cause, 'The group goal was not saved.'));
+      } finally {
+        setSaving(false);
+      }
+    };
+    if (editing) {
+      Alert.alert(`This changes it for everyone in ${groupName}.`, undefined, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Save for everyone', onPress: () => void run() },
+      ]);
+      return;
+    }
+    await run();
+  };
+
+  const remove = () => {
+    if (!editing) {
+      return;
+    }
+    const goalId = editing.id;
+    Alert.alert('Everyone keeps it as a personal goal, with their history.', undefined, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            setSaving(true);
+            try {
+              await archiveGroupGoal(goalId);
+              setEditing(undefined);
+              await load();
+            } catch (cause) {
+              Alert.alert('Could not remove', groupErrorMessage(cause, 'The group goal was not removed.'));
+            } finally {
+              setSaving(false);
+            }
+          })();
+        },
+      },
+    ]);
+  };
+
+  const toggleDay = (day: number) => {
+    setDraft((current) => {
+      const next = current.plannedDays.includes(day)
+        ? current.plannedDays.filter((entry) => entry !== day)
+        : [...current.plannedDays, day].sort((a, b) => a - b);
+      const daily =
+        !current.trackOn &&
+        current.period !== 'month' &&
+        ALL_DAYS.every((value) => next.includes(value));
+      return {
+        ...current,
+        plannedDays: daily ? [...ALL_DAYS] : next,
+        period: daily ? 'daily' : current.period === 'daily' ? 'week' : current.period,
+      };
+    });
+  };
+
+  return (
       <Modal visible={editing !== undefined} transparent animationType="slide" onRequestClose={close}>
         <KeyboardSafe style={styles.overlay} keyboardVerticalOffset={0}>
           <Pressable style={styles.dismiss} onPress={close} accessibilityLabel="Close" />
@@ -713,7 +760,6 @@ export function GroupGoalsPanel({
           </View>
         </KeyboardSafe>
       </Modal>
-    </ScrollView>
   );
 }
 

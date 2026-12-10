@@ -8,37 +8,22 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
-  TextInput,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { blockMember, listBlockedMembers } from '../lib/blocksApi';
-import { ChooseGoalsSheet, MemberSharedGoals } from '../components/GroupGoalShare';
 import { GroupChatPanel } from '../components/GroupChatPanel';
-import { GroupGoalsPanel } from '../components/GroupGoalsPanel';
-import { KeyboardSafe } from '../components/KeyboardSafe';
 import {
   countMyGroupCopies,
-  deleteGroup,
   getGroup,
   GROUP_LAST_ADMIN,
   groupErrorMessage,
   leaveGroup,
-  listGroupGoalShares,
   listGroupMembers,
   removeMember,
-  renameGroup,
-  resetInviteCode,
-  setChatAdminsOnly,
-  setEveryoneAdmin,
-  setShowMemberProgress,
   setMemberRole,
-  shareGroupInvite,
   type GroupDetail,
-  type GroupGoalShare,
   type GroupMember,
 } from '../lib/groupsApi';
 import type { CommunityStackParamList } from '../navigation/CommunityStackNavigator';
@@ -46,62 +31,44 @@ import { useFloatingTabBarHeight } from '../navigation/FloatingTabBar';
 import { useAuth } from '../context/AuthContext';
 import { groupChatKey, markChatOpen } from '../lib/openChat';
 
-type Props = NativeStackScreenProps<CommunityStackParamList, 'Group'>;
+type Props = NativeStackScreenProps<CommunityStackParamList, 'GroupSection'>;
 
-type Tab = 'chat' | 'progress' | 'members';
-type Gear = 'menu' | 'rename' | 'code' | 'delete' | null;
-
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'chat', label: 'Chat' },
-  { id: 'progress', label: 'Progress' },
-  { id: 'members', label: 'Members' },
-];
-
+/**
+ * Slice 14a: the version 1 group Chat and Members content, each on its own screen, opened from
+ * the Chat and Members rows on the group home. The old tabs, the Progress tab and "Choose goals
+ * to share" are no longer reachable. Slice 14b restyles Members.
+ */
 export default function GroupScreen({ navigation, route }: Props) {
-  const { groupId } = route.params;
+  const { groupId, section } = route.params;
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const tabBarHeight = useFloatingTabBarHeight();
   const [group, setGroup] = useState<GroupDetail | null>(null);
   const [members, setMembers] = useState<GroupMember[]>([]);
-  const [shares, setShares] = useState<GroupGoalShare[]>([]);
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [chooseOpen, setChooseOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>('members');
-  const [chatUnread, setChatUnread] = useState(0);
-  const [gear, setGear] = useState<Gear>(null);
-  const [rename, setRename] = useState('');
-  const [deleteText, setDeleteText] = useState('');
-  const [code, setCode] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [gearError, setGearError] = useState<string | null>(null);
   const [selected, setSelected] = useState<GroupMember | null>(null);
 
-  // Slice 17b: no push banner for this group's chat while its Chat tab is on screen.
+  // Slice 17b: no push banner for this group's chat while its chat is on screen.
   useFocusEffect(
     useCallback(
-      () => (tab === 'chat' ? markChatOpen(groupChatKey(groupId)) : undefined),
-      [tab, groupId],
+      () => (section === 'chat' ? markChatOpen(groupChatKey(groupId)) : undefined),
+      [section, groupId],
     ),
   );
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [nextGroup, nextMembers, nextShares, nextBlocked] = await Promise.all([
+      const [nextGroup, nextMembers, nextBlocked] = await Promise.all([
         getGroup(groupId),
         listGroupMembers(groupId),
-        listGroupGoalShares(groupId),
         listBlockedMembers(),
       ]);
       setGroup(nextGroup);
       setMembers(nextMembers);
-      setShares(nextShares);
       setBlockedIds(nextBlocked.map((member) => member.userId));
-      setCode(nextGroup.inviteCode);
     } catch (cause) {
       setError(groupErrorMessage(cause, 'Could not load this group.'));
     } finally {
@@ -116,26 +83,8 @@ export default function GroupScreen({ navigation, route }: Props) {
   );
 
   useLayoutEffect(() => {
-    navigation.setOptions({
-      title: group?.name ?? '',
-      headerRight: () =>
-        group?.role === 'admin' ? (
-          <Pressable
-            onPress={() => {
-              setRename(group.name);
-              setDeleteText('');
-              setGearError(null);
-              setGear('menu');
-            }}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Group settings"
-          >
-            <Ionicons name="settings-outline" size={22} color="#111" />
-          </Pressable>
-        ) : null,
-    });
-  }, [group, navigation]);
+    navigation.setOptions({ title: section === 'chat' ? 'Chat' : 'Members' });
+  }, [navigation, section]);
 
   const fail = (cause: unknown) => {
     const message = groupErrorMessage(cause, 'Could not update the group.');
@@ -150,7 +99,7 @@ export default function GroupScreen({ navigation, route }: Props) {
     void (async () => {
       try {
         await leaveGroup(groupId, keepCopies);
-        navigation.goBack();
+        navigation.popToTop();
       } catch (cause) {
         fail(cause);
       }
@@ -180,35 +129,11 @@ export default function GroupScreen({ navigation, route }: Props) {
     })();
   };
 
-  const shareCounts = useMemo(() => {
-    const blocked = new Set(blockedIds);
-    const counts = new Map<string, number>();
-    for (const share of shares) {
-      if (blocked.has(share.ownerId)) {
-        continue;
-      }
-      counts.set(share.ownerId, (counts.get(share.ownerId) ?? 0) + 1);
-    }
-    return counts;
-  }, [blockedIds, shares]);
-
   const orderedMembers = useMemo(() => {
     const mine = members.filter((member) => member.userId === user?.id);
     const rest = members.filter((member) => member.userId !== user?.id);
     return [...mine, ...rest];
   }, [members, user?.id]);
-
-  const toggleExpanded = (userId: string) => {
-    setExpanded((current) => {
-      const copy = new Set(current);
-      if (copy.has(userId)) {
-        copy.delete(userId);
-      } else {
-        copy.add(userId);
-      }
-      return copy;
-    });
-  };
 
   const changeRole = async (member: GroupMember, role: 'admin' | 'member') => {
     setSelected(null);
@@ -253,132 +178,30 @@ export default function GroupScreen({ navigation, route }: Props) {
     ]);
   };
 
-  const saveRename = async () => {
-    if (!group || busy) {
-      return;
-    }
-    setBusy(true);
-    setGearError(null);
-    try {
-      const next = await renameGroup(groupId, rename);
-      setGroup({ ...group, name: next });
-      setGear(null);
-    } catch (cause) {
-      setGearError(groupErrorMessage(cause, 'Could not rename the group.'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const toggleAdminsOnly = async (on: boolean) => {
-    if (!group || busy) {
-      return;
-    }
-    setBusy(true);
-    setGearError(null);
-    try {
-      await setChatAdminsOnly(groupId, on);
-      await load();
-    } catch (cause) {
-      setGearError(groupErrorMessage(cause, 'Could not update the group.'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const toggleMemberProgress = async (on: boolean) => {
-    if (!group || busy) {
-      return;
-    }
-    setBusy(true);
-    setGearError(null);
-    try {
-      await setShowMemberProgress(groupId, on);
-      await load();
-    } catch (cause) {
-      setGearError(groupErrorMessage(cause, 'Could not update the group.'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const toggleEveryone = async (on: boolean) => {
-    if (!group || busy) {
-      return;
-    }
-    setBusy(true);
-    setGearError(null);
-    try {
-      await setEveryoneAdmin(groupId, on);
-      await load();
-    } catch (cause) {
-      setGearError(groupErrorMessage(cause, 'Could not update the group.'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const resetCode = async () => {
-    if (busy) {
-      return;
-    }
-    setBusy(true);
-    setGearError(null);
-    try {
-      const next = await resetInviteCode(groupId);
-      setCode(next);
-      setGroup((current) => (current ? { ...current, inviteCode: next } : current));
-    } catch (cause) {
-      setGearError(groupErrorMessage(cause, 'Could not reset the invite code.'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const confirmDelete = async () => {
-    if (!group || busy || deleteText.trim() !== group.name) {
-      return;
-    }
-    setBusy(true);
-    setGearError(null);
-    try {
-      await deleteGroup(groupId);
-      navigation.goBack();
-    } catch (cause) {
-      setGearError(groupErrorMessage(cause, 'Could not delete the group.'));
-      setBusy(false);
-    }
-  };
+  if (section === 'chat') {
+    return (
+      <View style={styles.screen}>
+        <View style={styles.chatHost}>
+          <GroupChatPanel
+            groupId={groupId}
+            members={members}
+            active
+            tabBarHeight={tabBarHeight}
+            onUnreadCount={() => undefined}
+            chatAdminsOnly={group?.chatAdminsOnly === true}
+            viewerIsAdmin={group?.role === 'admin'}
+            blockedIds={blockedIds}
+            onBlocked={(userId) =>
+              setBlockedIds((current) => (current.includes(userId) ? current : [...current, userId]))
+            }
+          />
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.screen}>
-      <View style={styles.tabs}>
-        {TABS.map((item) => {
-          const selectedTab = tab === item.id;
-          return (
-            <Pressable
-              key={item.id}
-              onPress={() => setTab(item.id)}
-              style={styles.tab}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: selectedTab }}
-              accessibilityLabel={
-                item.id === 'chat' && chatUnread > 0 ? `Chat, ${chatUnread} unread` : item.label
-              }
-            >
-              <View style={styles.tabLabel}>
-                <Text style={[styles.tabText, selectedTab && styles.tabTextOn]}>{item.label}</Text>
-                {item.id === 'chat' && chatUnread > 0 ? (
-                  <View style={styles.unreadBadge}>
-                    <Text style={styles.unreadBadgeText}>{chatUnread > 99 ? '99+' : String(chatUnread)}</Text>
-                  </View>
-                ) : null}
-              </View>
-              <View style={[styles.tabLine, selectedTab && styles.tabLineOn]} />
-            </Pressable>
-          );
-        })}
-      </View>
       {loading && !group ? (
         <ActivityIndicator color="#007aff" style={styles.loading} />
       ) : error && !group ? (
@@ -388,34 +211,25 @@ export default function GroupScreen({ navigation, route }: Props) {
             <Text style={styles.link}>Retry</Text>
           </Pressable>
         </View>
-      ) : tab === 'members' ? (
+      ) : (
         <ScrollView style={styles.membersScroll} contentContainerStyle={{ paddingBottom: 32 + tabBarHeight }}>
           <View style={styles.card}>
             {orderedMembers.map((member, index) => {
               const mine = member.userId === user?.id;
-              const count = shareCounts.get(member.userId) ?? 0;
-              const open = expanded.has(member.userId);
               const name = mine ? 'You' : member.displayName;
               return (
                 <View key={member.userId}>
                   {index > 0 ? <View style={styles.separator} /> : null}
                   <View style={styles.memberBlock}>
                     <View style={styles.memberRow}>
-                      <Pressable
-                        onPress={() => toggleExpanded(member.userId)}
-                        style={({ pressed }) => [styles.memberText, pressed && styles.pressed]}
-                        accessibilityRole="button"
-                        accessibilityState={{ expanded: open }}
-                        accessibilityLabel={`${name}, ${count} shared goals`}
-                      >
+                      <View style={styles.memberText}>
                         <View style={styles.memberTitle}>
                           <Text style={styles.memberName} numberOfLines={1}>
                             {name}
                           </Text>
                           {member.role === 'admin' ? <Text style={styles.adminLabel}>Admin</Text> : null}
                         </View>
-                        <Text style={styles.sharedCount}>{count} shared goals</Text>
-                      </Pressable>
+                      </View>
                       {!mine && (group?.role === 'admin' || !blockedIds.includes(member.userId)) ? (
                         <Pressable
                           onPress={() => setSelected(member)}
@@ -428,37 +242,7 @@ export default function GroupScreen({ navigation, route }: Props) {
                         </Pressable>
                       ) : null}
                     </View>
-                    {mine ? (
-                      <Pressable
-                        onPress={() => setChooseOpen(true)}
-                        hitSlop={6}
-                        style={({ pressed }) => [styles.chooseHit, pressed && styles.pressed]}
-                        accessibilityRole="button"
-                        accessibilityLabel="Choose goals to share"
-                      >
-                        <Text style={styles.choose}>Choose goals to share</Text>
-                      </Pressable>
-                    ) : null}
                   </View>
-                  {open && !blockedIds.includes(member.userId) ? (
-                    <MemberSharedGoals
-                      key={`${member.userId}-${count}`}
-                      groupId={groupId}
-                      ownerId={member.userId}
-                      onOpen={(goal) => {
-                        if (mine) {
-                          navigation.navigate('Goal', { goalId: goal.id });
-                          return;
-                        }
-                        navigation.navigate('Goal', {
-                          goalId: goal.id,
-                          readOnly: true,
-                          ownerId: member.userId,
-                          sharedByName: member.displayName,
-                        });
-                      }}
-                    />
-                  ) : null}
                 </View>
               );
             })}
@@ -472,195 +256,7 @@ export default function GroupScreen({ navigation, route }: Props) {
             <Text style={styles.leaveText}>Leave group</Text>
           </Pressable>
         </ScrollView>
-      ) : tab === 'progress' ? (
-        <GroupGoalsPanel
-          groupId={groupId}
-          groupName={group?.name ?? ''}
-          admin={group?.role === 'admin'}
-          showMemberProgress={group?.showMemberProgress === true}
-          blockedIds={blockedIds}
-        />
-      ) : null}
-      <View style={tab === 'chat' ? styles.chatHost : styles.chatHidden}>
-        <GroupChatPanel
-          groupId={groupId}
-          members={members}
-          active={tab === 'chat'}
-          tabBarHeight={tabBarHeight}
-          onUnreadCount={setChatUnread}
-          chatAdminsOnly={group?.chatAdminsOnly === true}
-          viewerIsAdmin={group?.role === 'admin'}
-          blockedIds={blockedIds}
-          onBlocked={(userId) =>
-            setBlockedIds((current) => (current.includes(userId) ? current : [...current, userId]))
-          }
-        />
-      </View>
-
-      <Modal visible={gear != null} transparent animationType="slide" onRequestClose={() => setGear(null)}>
-        <KeyboardSafe style={styles.overlay} keyboardVerticalOffset={0}>
-          <Pressable style={styles.dismiss} onPress={() => setGear(null)} accessibilityLabel="Close" />
-          <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
-            {gear === 'menu' ? (
-              <>
-                <Pressable
-                  onPress={() => {
-                    setGearError(null);
-                    setGear('rename');
-                  }}
-                  style={({ pressed }) => [styles.sheetRow, pressed && styles.pressed]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Rename group"
-                >
-                  <Text style={styles.sheetLabel}>Rename group</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => {
-                    setGearError(null);
-                    setGear('code');
-                  }}
-                  style={({ pressed }) => [styles.sheetRow, pressed && styles.pressed]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Invite code"
-                >
-                  <Text style={styles.sheetLabel}>Invite code</Text>
-                </Pressable>
-                <View style={styles.sheetRow}>
-                  <Text style={styles.sheetLabel}>Everyone is an admin</Text>
-                  <Switch
-                    value={group?.everyoneAdmin === true}
-                    onValueChange={(on) => void toggleEveryone(on)}
-                    disabled={busy}
-                    accessibilityLabel="Everyone is an admin"
-                  />
-                </View>
-                <View style={styles.sheetRow}>
-                  <View style={styles.sheetCopy}>
-                    <Text style={styles.sheetSwitchLabel}>Show each member's progress</Text>
-                    <Text style={styles.sheetHint}>
-                      Members can see each other's progress on group goals. When off, only group totals are shown.
-                    </Text>
-                  </View>
-                  <Switch
-                    value={group?.showMemberProgress === true}
-                    onValueChange={(on) => void toggleMemberProgress(on)}
-                    disabled={busy}
-                    accessibilityLabel="Show each member's progress"
-                  />
-                </View>
-                <View style={styles.sheetRow}>
-                  <Text style={styles.sheetLabel}>Only admins can post</Text>
-                  <Switch
-                    value={group?.chatAdminsOnly === true}
-                    onValueChange={(on) => void toggleAdminsOnly(on)}
-                    disabled={busy}
-                    accessibilityLabel="Only admins can post"
-                  />
-                </View>
-                <Pressable
-                  onPress={() => {
-                    setDeleteText('');
-                    setGearError(null);
-                    setGear('delete');
-                  }}
-                  style={({ pressed }) => [styles.sheetRow, pressed && styles.pressed]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Delete group"
-                >
-                  <Text style={styles.destructive}>Delete group</Text>
-                </Pressable>
-                {gearError ? <Text style={styles.error}>{gearError}</Text> : null}
-              </>
-            ) : null}
-            {gear === 'rename' ? (
-              <>
-                <Text style={styles.sheetTitle}>Rename group</Text>
-                <TextInput
-                  value={rename}
-                  onChangeText={setRename}
-                  maxLength={40}
-                  autoFocus
-                  style={styles.input}
-                />
-                {gearError ? <Text style={styles.error}>{gearError}</Text> : null}
-                <Pressable
-                  onPress={() => void saveRename()}
-                  disabled={busy || rename.trim().length === 0}
-                  style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Rename group"
-                >
-                  {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Rename group</Text>}
-                </Pressable>
-              </>
-            ) : null}
-            {gear === 'code' ? (
-              <>
-                <Text style={styles.sheetTitle}>Invite code</Text>
-                <Text style={styles.code}>{code ?? ''}</Text>
-                {gearError ? <Text style={styles.error}>{gearError}</Text> : null}
-                <Pressable
-                  onPress={() => {
-                    if (group && code) {
-                      void shareGroupInvite(group.name, code);
-                    }
-                  }}
-                  style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Share invite"
-                >
-                  <Text style={styles.primaryText}>Share invite</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => void resetCode()}
-                  disabled={busy}
-                  style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Reset code"
-                >
-                  <Text style={styles.secondaryText}>Reset code</Text>
-                </Pressable>
-              </>
-            ) : null}
-            {gear === 'delete' && group ? (
-              <>
-                <Text style={styles.sheetTitle}>Delete group</Text>
-                <Text style={styles.hint}>Type {group.name} to confirm.</Text>
-                <TextInput
-                  value={deleteText}
-                  onChangeText={setDeleteText}
-                  autoFocus
-                  autoCapitalize="none"
-                  style={styles.input}
-                />
-                {gearError ? <Text style={styles.error}>{gearError}</Text> : null}
-                <Pressable
-                  onPress={() => void confirmDelete()}
-                  disabled={busy || deleteText.trim() !== group.name}
-                  style={({ pressed }) => [
-                    styles.danger,
-                    (busy || deleteText.trim() !== group.name) && styles.disabled,
-                    pressed && styles.pressed,
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Delete group"
-                >
-                  {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Delete group</Text>}
-                </Pressable>
-              </>
-            ) : null}
-          </View>
-        </KeyboardSafe>
-      </Modal>
-
-      <ChooseGoalsSheet
-        groupId={groupId}
-        visible={chooseOpen}
-        onClose={() => {
-          setChooseOpen(false);
-          void load();
-        }}
-      />
+      )}
 
       <Modal visible={selected != null} transparent animationType="fade" onRequestClose={() => setSelected(null)}>
         <Pressable style={styles.overlay} onPress={() => setSelected(null)}>

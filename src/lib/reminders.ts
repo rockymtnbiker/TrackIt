@@ -227,7 +227,7 @@ function openFromPush(data: PushData): void {
       params: { connectionId, name: otherName, partnerId: otherId },
     };
   } else if (data.open === 'group' && groupId) {
-    params = { screen: 'Group', initial: false, params: { groupId } };
+    params = { screen: 'GroupSection', initial: false, params: { groupId, section: 'chat' } };
   }
   navigationRef.dispatch(CommonActions.navigate({ name: 'Community', params }));
 }

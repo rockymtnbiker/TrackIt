@@ -17,6 +17,8 @@ export const colors = {
   blueBorder: '#C5D8FB',
   /** Person avatars (People and Partner boards). */
   avatar: '#CFE0FD',
+  /** Your own row on Who did what (board GroupWho). */
+  youTint: '#EEF4FF',
 
   green: '#1E9E5A',
   greenText: '#167A47',

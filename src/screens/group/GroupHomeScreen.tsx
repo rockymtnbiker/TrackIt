@@ -16,7 +16,7 @@ import { startOfWeek } from '../../lib/week';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
 import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import { colors, fonts, radius, space, tap } from '../../theme';
-import { CircleButton, NavRow, PacePill, ProgressBar, parts } from './groupParts';
+import { CircleButton, NavRow, Pace, ProgressBar, parts } from './groupParts';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'Group'>;
 
@@ -134,7 +134,7 @@ export default function GroupHomeScreen({ navigation, route }: Props) {
                 tall
                 title={goal.title}
                 subtitle={`${formatAmount(goal.totalDone)} of ${formatAmount(goal.totalTarget)} · ${goal.pct}%`}
-                right={goal.totalTarget > 0 ? <PacePill onPace={isOnPace(goal, weekStart)} /> : null}
+                right={<Pace onPace={isOnPace(goal, weekStart)} />}
                 onPress={() => navigation.navigate('GroupGoal', { groupId, groupGoalId: goal.groupGoalId })}
                 label={`${goal.title}, ${countText(goal)}`}
               />

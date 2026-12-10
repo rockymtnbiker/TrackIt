@@ -32,7 +32,7 @@ import { startOfWeek } from '../../lib/week';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
 import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import { colors, fonts, radius, space, tap } from '../../theme';
-import { CircleButton, Initial, NavRow, PacePill, ProgressBar, parts } from './groupParts';
+import { CircleButton, Initial, NavRow, Pace, ProgressBar, parts } from './groupParts';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'GroupGoal'>;
 
@@ -137,7 +137,7 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
             <View style={[parts.card, styles.firstCard]}>
               <View style={parts.cardHead}>
                 <Text style={parts.eyebrow}>THIS WEEK</Text>
-                {goal.totalTarget > 0 ? <PacePill onPace={isOnPace(goal, weekStart)} /> : null}
+                <Pace onPace={isOnPace(goal, weekStart)} />
               </View>
               <View style={parts.bigRow}>
                 <Text style={parts.big}>{`${goal.pct}%`}</Text>

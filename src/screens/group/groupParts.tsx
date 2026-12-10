@@ -35,6 +35,11 @@ export function PacePill({ onPace }: { onPace: boolean }) {
   );
 }
 
+/** The pace pill, or nothing when the goal has no pace. */
+export function Pace({ onPace }: { onPace: boolean | null }) {
+  return onPace == null ? null : <PacePill onPace={onPace} />;
+}
+
 export function ProgressBar({ pct }: { pct: number }) {
   return (
     <View style={parts.track}>

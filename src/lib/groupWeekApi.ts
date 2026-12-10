@@ -1,5 +1,6 @@
 import { formatAmount } from './goalDetailText';
-import { parseLocalDate } from './localDate';
+import { parseLocalDate, todayLocal } from './localDate';
+import { addDays } from '../utils/date';
 import { supabase } from './supabase';
 
 /**
@@ -160,13 +161,26 @@ export function countText(goal: GroupWeekGoal): string {
 }
 
 /**
- * Pace for the current week: On pace when the group's count so far is at least the share of
- * the week gone by times the week's total target, rounded down.
+ * Pace for the current week, by planned days. Expected so far = the planned days that have
+ * started this week (today counts) x (target / planned days), summed over members, rounded
+ * down; with every member's target in totalTarget that is floor(started / planned x total).
+ * On pace when the group's count is at least that. Null (no pill) when the goal has no planned
+ * days or no target. today is the phone's own date (the person's time zone).
  */
-export function isOnPace(goal: GroupWeekGoal, weekStart: string, now: Date = new Date()): boolean {
-  const start = parseLocalDate(weekStart).getTime();
-  const share = Math.max(0, Math.min(1, (now.getTime() - start) / (7 * 24 * 60 * 60 * 1000)));
-  return goal.totalDone >= Math.floor(share * goal.totalTarget);
+export function isOnPace(goal: GroupWeekGoal, weekStart: string, today: string = todayLocal()): boolean | null {
+  const planned = new Set(goal.plannedDays ?? []);
+  if (planned.size === 0 || goal.totalTarget <= 0) {
+    return null;
+  }
+  let started = 0;
+  for (let offset = 0; offset < 7; offset += 1) {
+    const date = addDays(weekStart, offset);
+    if (date <= today && planned.has(parseLocalDate(date).getDay())) {
+      started += 1;
+    }
+  }
+  const expected = Math.floor((started * goal.totalTarget) / planned.size);
+  return goal.totalDone >= expected;
 }
 
 /** "Each person aims for 3 a week." */

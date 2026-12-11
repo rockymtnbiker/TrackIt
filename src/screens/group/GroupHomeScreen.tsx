@@ -4,7 +4,6 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GroupGearSheet } from '../../components/GroupGearSheet';
 import { GroupGoalEditorSheet } from '../../components/GroupGoalsPanel';
 import { useSettings } from '../../context/SettingsContext';
 import { formatAmount } from '../../lib/goalDetailText';
@@ -35,7 +34,6 @@ export default function GroupHomeScreen({ navigation, route }: Props) {
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [gearOpen, setGearOpen] = useState(false);
   const [adding, setAdding] = useState(false);
 
   const weekStart = startOfWeek(todayLocal(), settings.weekStart);
@@ -77,7 +75,7 @@ export default function GroupHomeScreen({ navigation, route }: Props) {
         <CircleButton icon="chevron-back" label="Back" onPress={() => navigation.goBack()} />
         <View style={parts.headerSpacer} />
         {memberCount > 0 ? <Text style={parts.headerNote}>{plural(memberCount, 'member', 'members')}</Text> : null}
-        {admin ? <CircleButton icon="settings-outline" label="Group settings" onPress={() => setGearOpen(true)} /> : null}
+        {admin ? <CircleButton icon="settings-outline" label="Group settings" onPress={() => navigation.navigate('GroupSettings', { groupId })} /> : null}
       </View>
       <ScrollView contentContainerStyle={[parts.content, { paddingBottom: tabBarHeight + space.xl }]}>
         <Text style={parts.title} accessibilityRole="header">
@@ -159,24 +157,12 @@ export default function GroupHomeScreen({ navigation, route }: Props) {
               }
               title="Members"
               subtitle={others === 0 ? 'Just you so far' : `You and ${plural(others, 'other', 'others')}`}
-              onPress={() => navigation.navigate('GroupSection', { groupId, section: 'members' })}
+              onPress={() => navigation.navigate('GroupMembers', { groupId })}
             />
           </>
         )}
       </ScrollView>
 
-      <GroupGearSheet
-        group={group}
-        visible={gearOpen}
-        onClose={() => setGearOpen(false)}
-        onChanged={(next) => {
-          if (next && group) {
-            setGroup({ ...group, ...next });
-          }
-          void load();
-        }}
-        onDeleted={() => navigation.goBack()}
-      />
       <GroupGoalEditorSheet
         groupId={groupId}
         groupName={group?.name ?? ''}

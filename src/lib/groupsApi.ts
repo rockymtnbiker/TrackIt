@@ -4,7 +4,6 @@ import { todayLocal } from './localDate';
 import { supabase } from './supabase';
 
 export const GROUP_BAD_CODE = "That code didn't work. Check it and try again.";
-export const GROUP_LAST_ADMIN = 'Make someone else an admin before you leave.';
 export const GROUP_UNDER_13 = 'Groups are for ages 13 and up.';
 
 export type MyGroup = {
@@ -19,10 +18,9 @@ export type GroupRole = 'admin' | 'member';
 export type GroupDetail = {
   id: string;
   name: string;
-  description: string | null;
   everyoneAdmin: boolean;
   showMemberProgress: boolean;
-  chatAdminsOnly: boolean;
+  /** Only admins get the code. */
   inviteCode: string | null;
   role: GroupRole;
   memberCount: number;
@@ -53,7 +51,9 @@ export type GroupWeekProgress = {
 
 export type GroupMember = {
   userId: string;
+  /** The screen name (slice 14b), else the display name, else "Member". */
   displayName: string;
+  iconLetters: string | null;
   role: GroupRole;
   joinedAt: string;
 };
@@ -154,10 +154,8 @@ export async function getGroup(groupId: string): Promise<GroupDetail> {
   return {
     id: row.id,
     name: row.name,
-    description: typeof row.description === 'string' ? row.description : null,
     everyoneAdmin: row.everyone_admin === true,
     showMemberProgress: row.show_member_progress === true,
-    chatAdminsOnly: row.chat_admins_only === true,
     inviteCode: typeof row.invite_code === 'string' ? row.invite_code : null,
     role: asRole(row.role),
     memberCount: asCount(row.member_count),
@@ -178,11 +176,14 @@ export async function listGroupMembers(groupId: string): Promise<GroupMember[]> 
     if (!row || typeof row.user_id !== 'string') {
       continue;
     }
+    const name = [row.screen_name, row.display_name].find(
+      (value): value is string => typeof value === 'string' && value.trim() !== '',
+    );
     members.push({
       userId: row.user_id,
-      displayName: typeof row.display_name === 'string' && row.display_name.trim()
-        ? row.display_name
-        : 'Member',
+      displayName: name?.trim() ?? 'Member',
+      iconLetters:
+        typeof row.icon_letters === 'string' && row.icon_letters.trim() ? row.icon_letters.trim() : null,
       role: asRole(row.role),
       joinedAt: typeof row.joined_at === 'string' ? row.joined_at : '',
     });
@@ -238,10 +239,19 @@ async function lookupGroupCode(code: string, join: boolean): Promise<GroupPrevie
   };
 }
 
-export async function leaveGroup(groupId: string, keepCopies = true): Promise<boolean> {
+/**
+ * Leaves the group; true when that deleted it (the last member left). Never refused for being the
+ * last admin: newAdminId becomes admin, or without one the longest-standing member does.
+ */
+export async function leaveGroup(
+  groupId: string,
+  keepCopies = true,
+  newAdminId: string | null = null,
+): Promise<boolean> {
   const { data, error } = await supabase.rpc('leave_group', {
     p_group_id: groupId,
     p_keep_copies: keepCopies,
+    ...(newAdminId ? { p_new_admin: newAdminId } : {}),
   });
   if (error) {
     throw error;
@@ -273,17 +283,6 @@ export async function removeMember(groupId: string, userId: string): Promise<voi
   if (error) {
     throw error;
   }
-}
-
-export async function resetInviteCode(groupId: string): Promise<string> {
-  const { data, error } = await supabase.rpc('reset_invite_code', { p_group_id: groupId });
-  if (error) {
-    throw error;
-  }
-  if (typeof data !== 'string' || !data.trim()) {
-    throw new Error('Could not reset the invite code.');
-  }
-  return data;
 }
 
 export async function renameGroup(groupId: string, name: string): Promise<string> {
@@ -363,16 +362,6 @@ export async function getGroupProgress(groupId: string, weekStart: string): Prom
   };
 }
 
-export async function setChatAdminsOnly(groupId: string, on: boolean): Promise<void> {
-  const { error } = await supabase.rpc('set_chat_admins_only', {
-    p_group_id: groupId,
-    p_on: on,
-  });
-  if (error) {
-    throw error;
-  }
-}
-
 export async function setShowMemberProgress(groupId: string, on: boolean): Promise<void> {
   const { error } = await supabase.rpc('set_show_member_progress', {
     p_group_id: groupId,
@@ -395,67 +384,6 @@ export async function setEveryoneAdmin(groupId: string, on: boolean): Promise<vo
 
 export async function deleteGroup(groupId: string): Promise<void> {
   const { error } = await supabase.rpc('delete_group', { p_group_id: groupId });
-  if (error) {
-    throw error;
-  }
-}
-
-export type GroupGoalShare = {
-  goalId: string;
-  ownerId: string;
-  groupId: string;
-};
-
-export async function listGroupGoalShares(groupId: string): Promise<GroupGoalShare[]> {
-  const { data, error } = await supabase
-    .from('group_goal_shares')
-    .select('goal_id, owner_id, group_id')
-    .eq('group_id', groupId);
-
-  if (error) {
-    throw error;
-  }
-
-  const shares: GroupGoalShare[] = [];
-  for (const item of (data ?? []) as { goal_id?: string; owner_id?: string; group_id?: string }[]) {
-    if (!item.goal_id || !item.owner_id || !item.group_id) {
-      continue;
-    }
-    shares.push({ goalId: item.goal_id, ownerId: item.owner_id, groupId: item.group_id });
-  }
-  return shares;
-}
-
-export async function listGroupsSharingGoal(goalId: string): Promise<string[]> {
-  const userId = (await supabase.auth.getUser()).data.user?.id;
-  if (!userId) {
-    throw new Error('You must be signed in.');
-  }
-  const { data, error } = await supabase
-    .from('group_goal_shares')
-    .select('group_id')
-    .eq('goal_id', goalId)
-    .eq('owner_id', userId);
-
-  if (error) {
-    throw error;
-  }
-
-  return ((data ?? []) as { group_id?: string }[])
-    .map((row) => row.group_id)
-    .filter((id): id is string => typeof id === 'string');
-}
-
-export async function shareGoalWithGroup(goalId: string, groupId: string): Promise<void> {
-  const userId = (await supabase.auth.getUser()).data.user?.id;
-  if (!userId) {
-    throw new Error('You must be signed in.');
-  }
-  const { error } = await supabase.from('group_goal_shares').insert({
-    goal_id: goalId,
-    owner_id: userId,
-    group_id: groupId,
-  });
   if (error) {
     throw error;
   }
@@ -695,20 +623,4 @@ export async function loadGroupGoalLabels(ids: string[]): Promise<Map<string, Gr
     }
   }
   return labels;
-}
-
-export async function unshareGoalWithGroup(goalId: string, groupId: string): Promise<void> {
-  const userId = (await supabase.auth.getUser()).data.user?.id;
-  if (!userId) {
-    throw new Error('You must be signed in.');
-  }
-  const { error } = await supabase
-    .from('group_goal_shares')
-    .delete()
-    .eq('goal_id', goalId)
-    .eq('owner_id', userId)
-    .eq('group_id', groupId);
-  if (error) {
-    throw error;
-  }
 }

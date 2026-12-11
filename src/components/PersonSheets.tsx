@@ -19,17 +19,19 @@ export function BlockedPill() {
   );
 }
 
-/** Board PartnerBlock. Unblocking needs no sheet. */
+/** Board PartnerBlock. Unblocking needs no sheet. `subtitle` replaces the partner wording (groups, 14b). */
 export function BlockPersonSheet({
   visible,
   name,
   busy,
+  subtitle,
   onBlock,
   onClose,
 }: {
   visible: boolean;
   name: string;
   busy: boolean;
+  subtitle?: string;
   onBlock: () => void;
   onClose: () => void;
 }) {
@@ -38,7 +40,10 @@ export function BlockPersonSheet({
       visible={visible}
       people
       title={`Block ${name}?`}
-      subtitle={`Messages, kudos and shared goals pause for both of you. You stay partners until one of you ends it. ${name} won't get a notification, and only you can unblock.`}
+      subtitle={
+        subtitle ??
+        `Messages, kudos and shared goals pause for both of you. You stay partners until one of you ends it. ${name} won't get a notification, and only you can unblock.`
+      }
       onClose={() => (busy ? undefined : onClose())}
     >
       <SheetPrimaryButton large label={`Block ${name}`} onPress={onBlock} disabled={busy} />

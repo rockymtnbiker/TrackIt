@@ -56,8 +56,8 @@ type Props = {
   active: boolean;
   tabBarHeight: number;
   onUnreadCount: (count: number) => void;
-  chatAdminsOnly: boolean;
   viewerIsAdmin: boolean;
+  /** People I blocked: their posts still show (slice 14b); only the Block offer is skipped. */
   blockedIds: string[];
   onBlocked: (userId: string) => void;
 };
@@ -74,8 +74,6 @@ type ChatRow =
     };
 
 const DELETED_LABEL = 'Message deleted';
-const BLOCKED_LABEL = 'Message from a blocked member';
-const ADMINS_ONLY = 'Only admins can post in this group right now.';
 
 function messageDay(iso: string): string | null {
   const date = new Date(iso);
@@ -184,7 +182,6 @@ export function GroupChatPanel({
   active,
   tabBarHeight,
   onUnreadCount,
-  chatAdminsOnly,
   viewerIsAdmin,
   blockedIds,
   onBlocked,
@@ -265,8 +262,7 @@ export function GroupChatPanel({
   }, [members, senderNames]);
   const blockedSet = useMemo(() => new Set(blockedIds), [blockedIds]);
   const rows = useMemo(() => buildRows(messages, names, myId), [messages, names, myId]);
-  const adminsLocked = chatAdminsOnly && !viewerIsAdmin;
-  const canSend = draft.trim().length > 0 && !sending && guidelinesAgreed === true && !adminsLocked;
+  const canSend = draft.trim().length > 0 && !sending && guidelinesAgreed === true;
 
   const distanceFromBottom = (event: {
     contentOffset: { y: number };
@@ -604,15 +600,7 @@ export function GroupChatPanel({
   const isBlockedSender = (message: GroupChatMessage) =>
     !sameUser(message.senderId, myId) && blockedSet.has(message.senderId);
 
-  const visibleBody = (message: GroupChatMessage) => {
-    if (message.deleted) {
-      return DELETED_LABEL;
-    }
-    if (isBlockedSender(message)) {
-      return BLOCKED_LABEL;
-    }
-    return message.body;
-  };
+  const visibleBody = (message: GroupChatMessage) => (message.deleted ? DELETED_LABEL : message.body);
 
   const agree = async () => {
     setAgreeing(true);
@@ -774,10 +762,9 @@ export function GroupChatPanel({
             }
             const message = item.message;
             const mine = sameUser(message.senderId, myId);
-            const blocked = isBlockedSender(message);
-            const placeholder = message.deleted || blocked;
+            const placeholder = message.deleted;
             const chips = placeholder ? [] : chipsFor(message.id);
-            const canOpenMenu = !message.deleted && (!blocked || viewerIsAdmin);
+            const canOpenMenu = !message.deleted;
             return (
               <View style={[styles.messageLine, mine ? styles.messageLineMine : styles.messageLineTheirs]}>
                 <Pressable
@@ -811,7 +798,6 @@ export function GroupChatPanel({
         />
       </View>
       {sendError ? <Text style={styles.sendError}>{sendError}</Text> : null}
-      {adminsLocked ? <Text style={styles.locked}>{ADMINS_ONLY}</Text> : null}
       <View
         style={[styles.composer, { paddingBottom: composerInset }]}
       >
@@ -829,7 +815,7 @@ export function GroupChatPanel({
           maxLength={1000}
           multiline
           blurOnSubmit={false}
-          editable={guidelinesAgreed === true && !adminsLocked}
+          editable={guidelinesAgreed === true}
           onBlur={() => {
             if (holdFocus.current) {
               inputRef.current?.focus();
@@ -865,7 +851,7 @@ export function GroupChatPanel({
       >
         <Pressable style={styles.overlay} onPress={() => setMenuMessage(null)} accessibilityLabel="Close">
           <Pressable style={styles.sheet} onPress={() => undefined}>
-            {menuMessage && !isBlockedSender(menuMessage) ? (
+            {menuMessage ? (
               <View style={styles.reactionBar}>
                 {GROUP_REACTION_EMOJIS.map((emoji) => (
                   <Pressable
@@ -888,7 +874,7 @@ export function GroupChatPanel({
                 ))}
               </View>
             ) : null}
-            {menuMessage && !isBlockedSender(menuMessage) ? (
+            {menuMessage ? (
               <Pressable
                 onPress={() => {
                   const message = menuMessage;
@@ -905,7 +891,7 @@ export function GroupChatPanel({
                 <Text style={styles.menuLabel}>Copy</Text>
               </Pressable>
             ) : null}
-            {menuMessage && !sameUser(menuMessage.senderId, myId) && !isBlockedSender(menuMessage) ? (
+            {menuMessage && !sameUser(menuMessage.senderId, myId) ? (
               <Pressable
                 onPress={() => {
                   setReportMessage(menuMessage);

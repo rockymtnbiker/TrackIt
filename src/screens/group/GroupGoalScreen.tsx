@@ -5,7 +5,6 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
-import { GroupGoalEditorSheet } from '../../components/GroupGoalsPanel';
 import { formatAmount } from '../../lib/goalDetailText';
 import {
   addGroupGoalToMyGoals,
@@ -49,7 +48,6 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
   const [week, setWeek] = useState<GroupWeek | null>(null);
   const [bars, setBars] = useState<GroupGoalWeekBar[]>([]);
   const [template, setTemplate] = useState<GroupGoalTemplate | null>(null);
-  const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -211,7 +209,13 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
             )}
             {template ? (
               <Pressable
-                onPress={() => setEditing(true)}
+                onPress={() =>
+                  navigation.navigate('GroupGoalForm', {
+                    groupId,
+                    groupName: group?.name ?? '',
+                    groupGoalId,
+                  })
+                }
                 style={({ pressed }) => [styles.edit, pressed && parts.pressed]}
                 accessibilityRole="button"
                 accessibilityLabel="Edit group goal"
@@ -223,16 +227,6 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
         )}
       </ScrollView>
 
-      <GroupGoalEditorSheet
-        groupId={groupId}
-        groupName={group?.name ?? ''}
-        goal={editing ? template : undefined}
-        onClose={() => setEditing(false)}
-        onSaved={async () => {
-          setEditing(false);
-          await load();
-        }}
-      />
     </View>
   );
 }

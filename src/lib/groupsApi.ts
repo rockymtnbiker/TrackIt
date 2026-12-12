@@ -209,6 +209,19 @@ export async function createGroup(name: string, description: string): Promise<Cr
   };
 }
 
+/** Start a group (board 22, slice 14d): a name only. No description and no invite code. */
+export async function startGroup(name: string): Promise<{ id: string; name: string }> {
+  const { data, error } = await supabase.rpc('start_group', { p_name: name });
+  if (error) {
+    throw error;
+  }
+  const row = asRecord(data);
+  if (!row || typeof row.id !== 'string') {
+    throw new Error('Could not create the group.');
+  }
+  return { id: row.id, name: typeof row.name === 'string' ? row.name : name.trim() };
+}
+
 export async function previewGroupCode(code: string): Promise<GroupPreview> {
   return lookupGroupCode(code, false);
 }
@@ -406,6 +419,8 @@ export type GroupGoalTemplate = GroupGoalInput & {
 export type GroupGoalLabel = {
   groupId: string;
   name: string;
+  /** The admin closed the group goal (slice 14d). */
+  closed: boolean;
 };
 
 type GroupGoalRow = {
@@ -593,13 +608,14 @@ export async function loadGroupGoalLabels(ids: string[]): Promise<Map<string, Gr
   }
   const { data, error } = await supabase
     .from('group_goals')
-    .select('id, group_id')
+    .select('id, group_id, archived_at')
     .in('id', ids);
   if (error || !data) {
     return labels;
   }
-  const rows = (data as { id?: string; group_id?: string }[]).filter(
-    (row): row is { id: string; group_id: string } => Boolean(row.id && row.group_id),
+  const rows = (data as { id?: string; group_id?: string; archived_at?: string | null }[]).filter(
+    (row): row is { id: string; group_id: string; archived_at?: string | null } =>
+      Boolean(row.id && row.group_id),
   );
   const groupIds = [...new Set(rows.map((row) => row.group_id))];
   if (groupIds.length === 0) {
@@ -617,7 +633,7 @@ export async function loadGroupGoalLabels(ids: string[]): Promise<Map<string, Gr
   for (const row of rows) {
     const name = names.get(row.group_id);
     if (name) {
-      labels.set(row.id, { groupId: row.group_id, name });
+      labels.set(row.id, { groupId: row.group_id, name, closed: row.archived_at != null });
     }
   }
   return labels;

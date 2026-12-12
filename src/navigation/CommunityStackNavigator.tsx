@@ -13,10 +13,13 @@ import GroupScreen from '../screens/GroupScreen';
 import GroupGoalScreen from '../screens/group/GroupGoalScreen';
 import GroupHomeScreen from '../screens/group/GroupHomeScreen';
 import GroupInviteScreen from '../screens/group/GroupInviteScreen';
+import GroupGoalFormScreen from '../screens/group/GroupGoalFormScreen';
 import GroupJoinScreen from '../screens/group/GroupJoinScreen';
 import GroupMembersScreen from '../screens/group/GroupMembersScreen';
+import GroupReadyScreen from '../screens/group/GroupReadyScreen';
 import GroupSettingsScreen from '../screens/group/GroupSettingsScreen';
 import GroupWhoScreen from '../screens/group/GroupWhoScreen';
+import StartGroupScreen from '../screens/group/StartGroupScreen';
 import PartnerScreen from '../screens/PartnerScreen';
 import InviteAcceptScreen from '../screens/InviteAcceptScreen';
 import InviteCodeScreen from '../screens/InviteCodeScreen';
@@ -91,6 +94,15 @@ export type CommunityStackParamList = {
   GroupInvite: { groupId: string; groupName: string };
   /** Board 47c: a group code that looked up as ok (slice 14c). Task screen. */
   GroupJoin: { code: string; group: GroupInviteInfo };
+  /** Board 22: Start a group (slice 14d). Task screen. */
+  StartGroup: undefined;
+  /** Board 22b: the new group is ready (slice 14d). No back. */
+  GroupReady: { groupId: string; groupName: string };
+  /**
+   * Add a group goal (boards 10 to 43b with group wording), or edit one when groupGoalId is set
+   * (slice 14d). Admins only. after 'home': the group home replaces this screen when it is done.
+   */
+  GroupGoalForm: { groupId: string; groupName: string; groupGoalId?: string; after?: 'home' };
 };
 
 const Stack = createNativeStackNavigator<CommunityStackParamList>();
@@ -135,6 +147,13 @@ export default function CommunityStackNavigator() {
         component={GroupJoinScreen}
         options={{ headerShown: false, gestureEnabled: false }}
       />
+      <Stack.Screen name="StartGroup" component={StartGroupScreen} options={{ headerShown: false }} />
+      <Stack.Screen
+        name="GroupReady"
+        component={GroupReadyScreen}
+        options={{ headerShown: false, gestureEnabled: false }}
+      />
+      <Stack.Screen name="GroupGoalForm" component={GroupGoalFormScreen} options={{ headerShown: false }} />
       <Stack.Screen
         name="GroupSection"
         component={GroupScreen}

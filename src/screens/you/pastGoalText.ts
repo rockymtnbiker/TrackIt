@@ -66,6 +66,20 @@ export function endedLine(goal: Goal, today: string): string {
     : `Finished ${shortDate(end, today)} · took ${span(goal, end)}`;
 }
 
+/**
+ * The line under a closed group copy's title (slice 14d): "Closed by <group> · <date>", or
+ * "Closed · <date>" once the group's name can't be read (the member left the group).
+ */
+export function groupClosedLine(goal: Goal, today: string, groupName: string | null): string {
+  const day = shortDate(endDay(goal) ?? today, today);
+  return groupName ? `Closed by ${groupName} · ${day}` : `Closed · ${day}`;
+}
+
+/** A Closed copy of a group goal the admin closed: reopening makes it the member's own goal. */
+export function isClosedGroupCopy(goal: Goal): boolean {
+  return goal.status === 'closed' && goal.groupGoalId != null && goal.groupLink !== 'connected';
+}
+
 export function reasonText(goal: Goal): string {
   return CLOSE_REASONS.find((row) => row.reason === goal.closeReason)?.label ?? '—';
 }

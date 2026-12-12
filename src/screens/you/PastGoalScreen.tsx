@@ -28,8 +28,15 @@ import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import type { YouStackParamList } from '../../navigation/YouStackNavigator';
 import { colors, fonts, radius, space, tap } from '../../theme';
 import type { Goal, GoalEntry } from '../../types/goal';
+import { useGroupGoalLabels } from '../../components/GroupGoalTag';
 import { PastGoalBadge } from './PastGoalBadge';
-import { achievedProgress, endedLine, reasonText } from './pastGoalText';
+import {
+  achievedProgress,
+  endedLine,
+  groupClosedLine,
+  isClosedGroupCopy,
+  reasonText,
+} from './pastGoalText';
 
 type Props = NativeStackScreenProps<YouStackParamList, 'PastGoal'>;
 
@@ -99,6 +106,13 @@ export default function PastGoalScreen({ route }: Props) {
       };
     }, [goalId, user?.id]),
   );
+
+  // A copy of a group goal the admin closed (slice 14d). With no readable label the member has
+  // left the group: the line drops the group's name.
+  const labels = useGroupGoalLabels([goal && isClosedGroupCopy(goal) ? goal.groupGoalId : null]);
+  const label = goal?.groupGoalId ? labels.get(goal.groupGoalId) : undefined;
+  const groupCopy = goal != null && isClosedGroupCopy(goal) && (label == null || label.closed);
+  const groupName = label?.closed ? label.name : null;
 
   const reopen = () => {
     if (!goal || busy) {
@@ -172,7 +186,9 @@ export default function PastGoalScreen({ route }: Props) {
           </Text>
           <PastGoalBadge goal={goal} />
         </View>
-        <Text style={styles.ended}>{endedLine(goal, today)}</Text>
+        <Text style={styles.ended}>
+          {groupCopy ? groupClosedLine(goal, today, groupName) : endedLine(goal, today)}
+        </Text>
 
         <View style={styles.card}>
           {rows.map((row, index) => (
@@ -222,7 +238,11 @@ export default function PastGoalScreen({ route }: Props) {
           )}
         </Pressable>
         <Text style={styles.caption}>
-          It comes back as Active with your steps as you left them.
+          {groupCopy
+            ? groupName
+              ? `It comes back as your own goal, no longer part of ${groupName}.`
+              : 'It comes back as your own goal.'
+            : 'It comes back as Active with your steps as you left them.'}
         </Text>
       </ScrollView>
     </View>

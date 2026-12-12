@@ -13,7 +13,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CreateGroupSheet, GroupAgeSheet } from '../components/GroupSheets';
+import { GroupAgeSheet } from '../components/GroupSheets';
 import { InviteCodeSheet } from '../components/InviteCodeSheet';
 import {
   KudosBanner,
@@ -101,7 +101,6 @@ export default function PeopleScreen({ navigation, route }: Props) {
     goalId?: string;
     goalTitle?: string;
   } | null>(null);
-  const [createGroupOpen, setCreateGroupOpen] = useState(false);
   const [ageOpen, setAgeOpen] = useState(false);
   const afterAge = useRef<(() => void) | null>(null);
 
@@ -539,7 +538,7 @@ export default function PeopleScreen({ navigation, route }: Props) {
           label="GROUPS"
           action="+ Start a group"
           actionLabel="Start a group"
-          onAction={() => startGroupAction(() => setCreateGroupOpen(true))}
+          onAction={() => startGroupAction(() => navigation.navigate('StartGroup'))}
         />
         {groupsError ? <Text style={styles.error}>{groupsError}</Text> : null}
         {groups.map((group) => (
@@ -632,18 +631,6 @@ export default function PeopleScreen({ navigation, route }: Props) {
           afterAge.current = null;
           setAgeOpen(false);
           next?.();
-        }}
-      />
-      <CreateGroupSheet
-        visible={createGroupOpen}
-        onClose={() => {
-          setCreateGroupOpen(false);
-          void loadGroups();
-        }}
-        onDone={(group) => {
-          setCreateGroupOpen(false);
-          void loadGroups();
-          navigation.navigate('Group', { groupId: group.id });
         }}
       />
     </View>

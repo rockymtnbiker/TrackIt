@@ -4,7 +4,6 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GroupGoalEditorSheet } from '../../components/GroupGoalsPanel';
 import { useSettings } from '../../context/SettingsContext';
 import { formatAmount } from '../../lib/goalDetailText';
 import { groupUnreadCount } from '../../lib/groupChatApi';
@@ -34,7 +33,6 @@ export default function GroupHomeScreen({ navigation, route }: Props) {
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
 
   const weekStart = startOfWeek(todayLocal(), settings.weekStart);
 
@@ -116,7 +114,9 @@ export default function GroupHomeScreen({ navigation, route }: Props) {
               <Text style={styles.section}>GROUP GOALS</Text>
               {admin ? (
                 <Pressable
-                  onPress={() => setAdding(true)}
+                  onPress={() =>
+                    navigation.navigate('GroupGoalForm', { groupId, groupName: group?.name ?? '' })
+                  }
                   style={({ pressed }) => [styles.addHit, pressed && parts.pressed]}
                   accessibilityRole="button"
                   accessibilityLabel="Add goal"
@@ -163,16 +163,6 @@ export default function GroupHomeScreen({ navigation, route }: Props) {
         )}
       </ScrollView>
 
-      <GroupGoalEditorSheet
-        groupId={groupId}
-        groupName={group?.name ?? ''}
-        goal={adding ? null : undefined}
-        onClose={() => setAdding(false)}
-        onSaved={async () => {
-          setAdding(false);
-          await load();
-        }}
-      />
     </View>
   );
 }

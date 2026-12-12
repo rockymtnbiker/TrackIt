@@ -50,6 +50,8 @@ type PushData = {
   otherId?: unknown;
   otherName?: unknown;
   groupId?: unknown;
+  /** 'home': open the group home, not its chat (slice 14d, "<group> has an updated goal"). */
+  show?: unknown;
 };
 
 function text(value: unknown): string | null {
@@ -66,7 +68,7 @@ function chatKeyFor(data: PushData | undefined): string | null {
     return chatKey(connectionId);
   }
   const groupId = text(data.groupId);
-  if (data.open === 'group' && groupId) {
+  if (data.open === 'group' && groupId && data.show !== 'home') {
     return groupChatKey(groupId);
   }
   return null;
@@ -226,6 +228,8 @@ function openFromPush(data: PushData): void {
       initial: false,
       params: { connectionId, name: otherName, partnerId: otherId },
     };
+  } else if (data.open === 'group' && groupId && data.show === 'home') {
+    params = { screen: 'Group', initial: false, params: { groupId } };
   } else if (data.open === 'group' && groupId) {
     params = { screen: 'GroupSection', initial: false, params: { groupId, section: 'chat' } };
   }

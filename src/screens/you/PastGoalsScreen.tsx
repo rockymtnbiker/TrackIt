@@ -4,6 +4,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useGroupGoalLabels } from '../../components/GroupGoalTag';
 import { PillTabs } from '../../components/PillTabs';
 import { useAuth } from '../../context/AuthContext';
 import { getAllGoals } from '../../lib/goalTreeApi';
@@ -12,7 +13,7 @@ import type { YouStackParamList } from '../../navigation/YouStackNavigator';
 import { colors, fonts, radius, space, tap } from '../../theme';
 import type { Goal } from '../../types/goal';
 import { PastGoalBadge } from './PastGoalBadge';
-import { endDay, monthYear, pastGoals } from './pastGoalText';
+import { endDay, isClosedGroupCopy, monthYear, pastGoals } from './pastGoalText';
 
 type Props = NativeStackScreenProps<YouStackParamList, 'PastGoals'>;
 
@@ -65,6 +66,9 @@ export default function PastGoalsScreen({ navigation }: Props) {
   );
 
   const shown = (goals ?? []).filter((goal) => filter === 'all' || goal.status === filter);
+  const labels = useGroupGoalLabels(
+    (goals ?? []).map((goal) => (isClosedGroupCopy(goal) ? goal.groupGoalId : null)),
+  );
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + space.sm }]}>
@@ -95,12 +99,15 @@ export default function PastGoalsScreen({ navigation }: Props) {
           contentContainerStyle={[styles.list, { paddingBottom: tabBarHeight + space.xl }]}
         >
           {shown.length === 0 ? <Text style={styles.empty}>{EMPTY[filter]}</Text> : null}
-          {shown.map((goal) => (
+          {shown.map((goal) => {
+            const group = goal.groupGoalId ? labels.get(goal.groupGoalId) : undefined;
+            const groupName = group?.closed && isClosedGroupCopy(goal) ? group.name : null;
+            return (
             <Pressable
               key={goal.id}
               onPress={() => navigation.navigate('PastGoal', { goalId: goal.id })}
               accessibilityRole="button"
-              accessibilityLabel={`${goal.title || 'Untitled'}, ${goal.status === 'achieved' ? 'Achieved' : 'Closed'}`}
+              accessibilityLabel={`${goal.title || 'Untitled'}, ${goal.status === 'achieved' ? 'Achieved' : 'Closed'}${groupName ? `, group goal, ${groupName}` : ''}`}
               style={({ pressed }) => [styles.card, pressed && styles.pressed]}
             >
               <View style={styles.cardText}>
@@ -108,10 +115,16 @@ export default function PastGoalsScreen({ navigation }: Props) {
                   {goal.title || 'Untitled'}
                 </Text>
                 <Text style={styles.cardSub}>{monthYear(endDay(goal))}</Text>
+                {groupName ? (
+                  <View style={styles.tagRow}>
+                    <Text style={styles.tag} numberOfLines={1}>{`Group goal · ${groupName}`}</Text>
+                  </View>
+                ) : null}
               </View>
               <PastGoalBadge goal={goal} />
             </Pressable>
-          ))}
+            );
+          })}
         </ScrollView>
       )}
     </View>
@@ -152,7 +165,8 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   card: {
-    height: 64,
+    minHeight: 64,
+    paddingVertical: space.md,
     borderRadius: radius.card,
     backgroundColor: colors.card,
     paddingHorizontal: space.lg,
@@ -172,6 +186,22 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.muted,
     marginTop: 2,
+  },
+  tagRow: {
+    flexDirection: 'row',
+    marginTop: 6,
+  },
+  tag: {
+    height: 24,
+    lineHeight: 24,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: colors.blueTint,
+    color: colors.blueText,
+    fontSize: 12,
+    fontWeight: fonts.semibold,
+    flexShrink: 1,
   },
   empty: {
     fontSize: 14,

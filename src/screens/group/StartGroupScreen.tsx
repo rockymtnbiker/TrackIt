@@ -3,8 +3,9 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackCircle, PINNED_BOTTOM, PRIMARY_HEIGHT, PrimaryButton } from '../../components/InviteParts';
+import { GroupAgeSheet } from '../../components/GroupSheets';
 import { KeyboardSafe } from '../../components/KeyboardSafe';
-import { groupErrorMessage, startGroup } from '../../lib/groupsApi';
+import { groupErrorMessage, isAgeRangeMissing, startGroup } from '../../lib/groupsApi';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
 import { colors, fonts, space } from '../../theme';
 
@@ -23,6 +24,7 @@ export default function StartGroupScreen({ navigation }: Props) {
   const [focused, setFocused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [ageOpen, setAgeOpen] = useState(false);
   const trimmed = name.trim();
 
   const create = async () => {
@@ -35,6 +37,12 @@ export default function StartGroupScreen({ navigation }: Props) {
       const group = await startGroup(trimmed);
       navigation.replace('GroupReady', { groupId: group.id, groupName: group.name });
     } catch (cause) {
+      if (isAgeRangeMissing(cause)) {
+        // People asks first; this covers an age range cleared since then.
+        setAgeOpen(true);
+        setBusy(false);
+        return;
+      }
       setError(groupErrorMessage(cause, 'Could not create the group. Check your connection and try again.'));
       setBusy(false);
     }
@@ -79,6 +87,14 @@ export default function StartGroupScreen({ navigation }: Props) {
       <View style={[styles.footer, { paddingBottom: bottom }]}>
         <PrimaryButton label="Create group" onPress={() => void create()} disabled={!trimmed} busy={busy} />
       </View>
+      <GroupAgeSheet
+        visible={ageOpen}
+        onClose={() => setAgeOpen(false)}
+        onSaved={() => {
+          setAgeOpen(false);
+          void create();
+        }}
+      />
     </KeyboardSafe>
   );
 }

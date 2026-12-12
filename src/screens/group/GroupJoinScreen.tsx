@@ -3,6 +3,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GroupAgeSheet } from '../../components/GroupSheets';
 import {
   groupInviteError,
   PINNED_BOTTOM,
@@ -10,7 +11,13 @@ import {
   PrimaryButton,
   TextLinkButton,
 } from '../../components/InviteParts';
-import { acceptGroupInvite, groupErrorMessage } from '../../lib/groupsApi';
+import {
+  acceptGroupInvite,
+  GROUP_UNDER_13,
+  groupErrorMessage,
+  isAgeRangeMissing,
+} from '../../lib/groupsApi';
+import { getStoredAgeRange, isUnder13 } from '../../lib/profileApi';
 import type { GroupInviteInfo } from '../../lib/invitesApi';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
 import { colors, fonts, radius, space } from '../../theme';
@@ -61,18 +68,33 @@ export function GroupJoinView({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [closed, setClosed] = useState(false);
+  const [ageOpen, setAgeOpen] = useState(false);
   const inviter = group.inviterName?.trim();
   const title = inviter
     ? `${inviter} invited you to ${group.groupName}`
     : `You're invited to ${group.groupName}`;
 
-  const join = async () => {
+  // Groups are 13+ and the server needs an age range (assert_group_age). Ask for it here, the way
+  // People does before Start a group, and join as soon as it is saved.
+  const join = async (ageChecked = false) => {
     if (busy || closed) {
       return;
     }
     setBusy(true);
     setMessage(null);
     try {
+      if (!ageChecked) {
+        const age = await getStoredAgeRange();
+        if (isUnder13(age)) {
+          setMessage(GROUP_UNDER_13);
+          setClosed(true);
+          return;
+        }
+        if (!age) {
+          setAgeOpen(true);
+          return;
+        }
+      }
       const result = await acceptGroupInvite(code, group.legacy);
       if (result.status === 'ok' && result.groupId) {
         await onJoined(result.groupId);
@@ -86,6 +108,13 @@ export function GroupJoinView({
       setMessage(groupInviteError(result.status));
       setClosed(true);
     } catch (cause) {
+      if (isAgeRangeMissing(cause)) {
+        setAgeOpen(true);
+        return;
+      }
+      if (groupErrorMessage(cause, '') === GROUP_UNDER_13) {
+        setClosed(true);
+      }
       setMessage(groupErrorMessage(cause, 'Could not join the group. Check your connection and try again.'));
     } finally {
       setBusy(false);
@@ -123,6 +152,15 @@ export function GroupJoinView({
         <View style={styles.footerGap} />
         <PrimaryButton label="Join group" onPress={() => void join()} disabled={closed} busy={busy} />
       </View>
+
+      <GroupAgeSheet
+        visible={ageOpen}
+        onClose={() => setAgeOpen(false)}
+        onSaved={() => {
+          setAgeOpen(false);
+          void join(true);
+        }}
+      />
     </View>
   );
 }

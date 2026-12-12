@@ -103,6 +103,11 @@ export function groupErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+/** The server's assert_group_age refusal when profiles.age_range is empty. */
+export function isAgeRangeMissing(error: unknown): boolean {
+  return groupErrorMessage(error, '').startsWith('Tell us your age range first');
+}
+
 export function groupShareMessage(name: string, code: string): string {
   const message = `Join my group ${name} on TrackIt with code ${code}.`;
   const link = APP_DOWNLOAD_LINK.trim();

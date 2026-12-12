@@ -13,7 +13,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CreateGroupSheet, GroupAgeSheet, JoinGroupSheet } from '../components/GroupSheets';
+import { CreateGroupSheet, GroupAgeSheet } from '../components/GroupSheets';
 import { InviteCodeSheet } from '../components/InviteCodeSheet';
 import {
   KudosBanner,
@@ -102,7 +102,6 @@ export default function PeopleScreen({ navigation, route }: Props) {
     goalTitle?: string;
   } | null>(null);
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
-  const [joinGroupOpen, setJoinGroupOpen] = useState(false);
   const [ageOpen, setAgeOpen] = useState(false);
   const afterAge = useRef<(() => void) | null>(null);
 
@@ -570,10 +569,6 @@ export default function PeopleScreen({ navigation, route }: Props) {
             <Ionicons name="chevron-forward" size={18} color={colors.muted} />
           </Pressable>
         ))}
-        <TextLink
-          label="Have a group code?"
-          onPress={() => startGroupAction(() => setJoinGroupOpen(true))}
-        />
       </ScrollView>
 
       {codeSheet ? (
@@ -649,18 +644,6 @@ export default function PeopleScreen({ navigation, route }: Props) {
           setCreateGroupOpen(false);
           void loadGroups();
           navigation.navigate('Group', { groupId: group.id });
-        }}
-      />
-      <JoinGroupSheet
-        visible={joinGroupOpen}
-        onClose={() => {
-          setJoinGroupOpen(false);
-          void loadGroups();
-        }}
-        onOpen={(groupId) => {
-          setJoinGroupOpen(false);
-          void loadGroups();
-          navigation.navigate('Group', { groupId });
         }}
       />
     </View>

@@ -290,3 +290,77 @@ export async function canCancelPartnerInvites(): Promise<boolean> {
     return false;
   }
 }
+
+// Slice 14c: one code field for partner and group codes (lookup_invite).
+
+export type GroupInviteStatus = 'ok' | 'invalid' | 'already' | 'used' | 'expired' | 'full';
+
+/** A group code that looked up. legacy: an old reusable code, before the 14c migration has run. */
+export type GroupInviteInfo = {
+  status: GroupInviteStatus;
+  inviterName: string | null;
+  inviterLetters: string | null;
+  groupId: string | null;
+  groupName: string;
+  memberCount: number;
+  /** The Share individual progress setting when the code was looked up; null when unknown. */
+  showMemberProgress: boolean | null;
+  legacy: boolean;
+};
+
+export type AnyInviteLookup =
+  | { kind: 'partner'; lookup: InviteLookup }
+  | { kind: 'group'; group: GroupInviteInfo };
+
+const GROUP_STATUSES: GroupInviteStatus[] = ['ok', 'invalid', 'already', 'used', 'expired', 'full'];
+
+/** Thrown when lookup_invite is not in the database yet (before the 14c migration). */
+export class InviteLookupMissing extends Error {
+  constructor() {
+    super('The shared invite look-up is not set up yet.');
+  }
+}
+
+function countOf(value: unknown): number {
+  const count = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(count) ? count : 0;
+}
+
+/** No side effects. Tells a partner code from a group code. */
+export async function lookupInvite(code: string): Promise<AnyInviteLookup> {
+  const { data, error } = await supabase.rpc('lookup_invite', {
+    p_code: normalizeInviteCode(code),
+  });
+  if (error) {
+    if (isMissingFunction(error)) {
+      throw new InviteLookupMissing();
+    }
+    throw error;
+  }
+  const row = payloadOf(data);
+  if (row.kind === 'group') {
+    return {
+      kind: 'group',
+      group: {
+        status: GROUP_STATUSES.find((status) => status === row.status) ?? 'invalid',
+        inviterName: textOf(row.inviter_name),
+        inviterLetters: textOf(row.inviter_letters),
+        groupId: textOf(row.group_id),
+        groupName: textOf(row.group_name) ?? 'the group',
+        memberCount: countOf(row.member_count),
+        showMemberProgress:
+          typeof row.show_member_progress === 'boolean' ? row.show_member_progress : null,
+        legacy: false,
+      },
+    };
+  }
+  return {
+    kind: 'partner',
+    lookup: {
+      status: lookupStatusOf(row.status),
+      inviterName: textOf(row.inviter_name),
+      inviterLetters: textOf(row.inviter_letters),
+      inviterId: textOf(row.inviter_id),
+    },
+  };
+}

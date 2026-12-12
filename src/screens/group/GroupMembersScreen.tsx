@@ -16,15 +16,18 @@ import { BlockedPill, BlockPersonSheet, ReportPersonSheet } from '../../componen
 import { useAuth } from '../../context/AuthContext';
 import { blockMember, listBlockedMembers, unblockMember } from '../../lib/blocksApi';
 import {
+  cancelGroupInvite,
   countMyGroupCopies,
   getGroup,
   groupErrorMessage,
   leaveGroup,
+  listGroupInvites,
   listGroupMembers,
   removeMember,
+  resendGroupInvite,
   setMemberRole,
-  shareGroupInvite,
   type GroupDetail,
+  type GroupInvite,
   type GroupMember,
 } from '../../lib/groupsApi';
 import { initials } from '../../lib/groupWeekApi';
@@ -40,7 +43,8 @@ type Sheet =
   | { kind: 'member'; member: GroupMember }
   | { kind: 'remove'; member: GroupMember }
   | { kind: 'pick' }
-  | { kind: 'leave' };
+  | { kind: 'leave' }
+  | { kind: 'invite'; invite: GroupInvite };
 
 /** Block and Report open their own sheets; they wait for the shared one to finish closing. */
 const SHEET_SWAP_MS = 400;
@@ -59,6 +63,28 @@ function memberSince(iso: string): string | null {
     return null;
   }
   return `Member since ${date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Slice 14c: the second line of a pending invite row. */
+function inviteLine(invite: GroupInvite, now: number = Date.now()): string {
+  if (invite.state === 'joined') {
+    return 'Joined';
+  }
+  if (invite.state === 'expired') {
+    return 'No response';
+  }
+  const expires = Date.parse(invite.expiresAt);
+  const days = Number.isFinite(expires) ? Math.max(1, Math.ceil((expires - now) / DAY_MS)) : 14;
+  return `Invitation expires in ${plural(days, 'day', 'days')}`;
+}
+
+function inviteName(invite: GroupInvite): string {
+  if (invite.state === 'joined') {
+    return invite.joinedName ?? invite.inviteeName ?? 'New member';
+  }
+  return invite.inviteeName ?? 'Invitation';
 }
 
 /** The member who has been in the group longest, leaving me out. */
@@ -82,6 +108,7 @@ export default function GroupMembersScreen({ navigation, route }: Props) {
   const [group, setGroup] = useState<GroupDetail | null>(null);
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
+  const [invites, setInvites] = useState<GroupInvite[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -121,6 +148,8 @@ export default function GroupMembersScreen({ navigation, route }: Props) {
       setGroup(nextGroup);
       setMembers(nextMembers);
       setBlockedIds(new Set(blocked.map((member) => member.userId)));
+      // Slice 14c: admins see the invitations. Before the 14c migration there are none to list.
+      setInvites(nextGroup.role === 'admin' ? await listGroupInvites(groupId).catch(() => []) : []);
     } catch (cause) {
       setError(groupErrorMessage(cause, 'Could not load the members.'));
     } finally {
@@ -218,6 +247,37 @@ export default function GroupMembersScreen({ navigation, route }: Props) {
     }
   };
 
+  const resend = (invite: GroupInvite) =>
+    run(async () => {
+      await resendGroupInvite(groupId, group?.name ?? 'the group', invite);
+      setSheet(null);
+      await load();
+    }, 'Could not resend the invite.');
+
+  /** The Resend pill on a row: no sheet open, so a failure shows as a toast. */
+  const resendFromRow = async (invite: GroupInvite) => {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await resendGroupInvite(groupId, group?.name ?? 'the group', invite);
+      await load();
+    } catch (cause) {
+      showToast(groupErrorMessage(cause, 'Could not resend the invite.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancelInvite = (invite: GroupInvite) =>
+    run(async () => {
+      await cancelGroupInvite(invite.id);
+      setSheet(null);
+      showToast('Invitation cancelled');
+      await load();
+    }, 'Could not cancel the invitation.');
+
   const startLeave = async () => {
     let count = 0;
     try {
@@ -303,6 +363,16 @@ export default function GroupMembersScreen({ navigation, route }: Props) {
         </>
       );
     }
+    if (sheet.kind === 'invite') {
+      return (
+        <>
+          <SheetPrimaryButton label="Resend" onPress={() => void resend(sheet.invite)} disabled={busy} />
+          <SheetSecondaryButton label="Cancel invitation" onPress={() => void cancelInvite(sheet.invite)} />
+          {sheetError ? <Text style={styles.sheetError}>{sheetError}</Text> : null}
+          <SheetQuietButton label="Close" onPress={closeSheet} />
+        </>
+      );
+    }
     if (sheet.kind === 'pick') {
       return (
         <>
@@ -356,22 +426,22 @@ export default function GroupMembersScreen({ navigation, route }: Props) {
   const groupName = group?.name ?? 'this group';
   const lastLine = "You're the last member, so leaving deletes the group and its chat.";
   const copiesLine = 'What should happen to your copies of the group goals?';
-  const sheetTitle =
-    sheet?.kind === 'remove'
-      ? `Remove ${sheet.member.displayName} from ${groupName}?`
-      : sheet?.kind === 'pick'
-        ? 'Pick a new admin'
-        : sheet?.kind === 'leave'
-          ? `Leave ${groupName}?`
-          : '';
-  const sheetSubtitle =
-    sheet?.kind === 'remove'
-      ? 'Their copies of the group goals stay with them as their own goals.'
-      : sheet?.kind === 'pick'
-        ? "You're the only admin. Choose who takes over when you leave."
-        : sheet?.kind === 'leave'
-          ? [lastMember ? lastLine : null, copies > 0 ? copiesLine : null].filter(Boolean).join(' ') || undefined
-          : undefined;
+  let sheetTitle = '';
+  let sheetSubtitle: string | undefined;
+  if (sheet?.kind === 'remove') {
+    sheetTitle = `Remove ${sheet.member.displayName} from ${groupName}?`;
+    sheetSubtitle = 'Their copies of the group goals stay with them as their own goals.';
+  } else if (sheet?.kind === 'pick') {
+    sheetTitle = 'Pick a new admin';
+    sheetSubtitle = "You're the only admin. Choose who takes over when you leave.";
+  } else if (sheet?.kind === 'leave') {
+    sheetTitle = `Leave ${groupName}?`;
+    sheetSubtitle =
+      [lastMember ? lastLine : null, copies > 0 ? copiesLine : null].filter(Boolean).join(' ') || undefined;
+  } else if (sheet?.kind === 'invite') {
+    sheetTitle = inviteName(sheet.invite);
+    sheetSubtitle = inviteLine(sheet.invite);
+  }
 
   return (
     <View style={[parts.screen, { paddingTop: insets.top + space.sm }]}>
@@ -403,9 +473,9 @@ export default function GroupMembersScreen({ navigation, route }: Props) {
 
             <View style={styles.sectionHead}>
               <Text style={styles.section}>MEMBERS</Text>
-              {admin && group?.inviteCode ? (
+              {admin && group ? (
                 <Pressable
-                  onPress={() => void shareGroupInvite(group.name, group.inviteCode ?? '')}
+                  onPress={() => navigation.navigate('GroupInvite', { groupId, groupName: group.name })}
                   style={({ pressed }) => [styles.inviteHit, pressed && parts.pressed]}
                   accessibilityRole="button"
                   accessibilityLabel="Invite"
@@ -448,6 +518,55 @@ export default function GroupMembersScreen({ navigation, route }: Props) {
                 >
                   {content}
                   <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+                </Pressable>
+              );
+            })}
+
+            {invites.map((invite) => {
+              const name = inviteName(invite);
+              const line = inviteLine(invite);
+              const circle = (
+                <View style={styles.inviteCircle}>
+                  <Text style={styles.inviteLetters}>{(name.trim()[0] ?? '?').toUpperCase()}</Text>
+                </View>
+              );
+              if (invite.state === 'joined') {
+                return (
+                  <View key={invite.id} style={parts.row}>
+                    {circle}
+                    <View style={parts.rowText}>
+                      <Text style={parts.rowTitle} numberOfLines={1}>
+                        {name}
+                      </Text>
+                      <Text style={parts.rowSub}>{line}</Text>
+                    </View>
+                  </View>
+                );
+              }
+              return (
+                <Pressable
+                  key={invite.id}
+                  onPress={() => openSheet({ kind: 'invite', invite })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${name}, ${line}`}
+                  style={({ pressed }) => [parts.row, pressed && parts.pressed]}
+                >
+                  {circle}
+                  <View style={parts.rowText}>
+                    <Text style={parts.rowTitle} numberOfLines={1}>
+                      {name}
+                    </Text>
+                    <Text style={parts.rowSub}>{line}</Text>
+                  </View>
+                  <Pressable
+                    onPress={() => void resendFromRow(invite)}
+                    disabled={busy}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Resend to ${name}`}
+                    style={({ pressed }) => [styles.inviteHit, pressed && parts.pressed]}
+                  >
+                    <Text style={styles.invitePill}>Resend</Text>
+                  </Pressable>
                 </Pressable>
               );
             })}
@@ -562,6 +681,19 @@ const styles = StyleSheet.create({
     color: colors.blueText,
     fontSize: 13,
     fontWeight: fonts.semibold,
+  },
+  inviteCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.fill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inviteLetters: {
+    fontSize: 15,
+    fontWeight: fonts.bold,
+    color: colors.muted,
   },
   you: {
     fontWeight: fonts.regular,

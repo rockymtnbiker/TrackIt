@@ -12,7 +12,10 @@ import { afterPartnerAccepted } from './InviteAcceptScreen';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'InviteCode'>;
 
-/** Board InviteCode, opened from People's "Have a code?". Task screen: no bar, back circle. */
+/**
+ * Board InviteCode, opened from People's "Have a code?". Task screen: no bar, back circle. A partner
+ * code goes on to Accept; a group code to board 47c (slice 14c).
+ */
 export default function InviteCodeScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const { refreshConnections } = useCommunity();
@@ -29,6 +32,15 @@ export default function InviteCodeScreen({ navigation }: Props) {
       <InviteCodeForm
         onNoCode={() => navigation.goBack()}
         onResult={(result) => {
+          if (result.kind === 'group') {
+            navigation.navigate('GroupJoin', { code: result.code, group: result.group });
+            return;
+          }
+          if (result.kind === 'groupMember') {
+            navigation.popTo('CommunityMain');
+            navigation.navigate('Group', { groupId: result.groupId });
+            return;
+          }
           if (result.kind === 'found') {
             navigation.navigate('InviteAccept', {
               code: result.code,

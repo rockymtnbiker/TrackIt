@@ -1,3 +1,5 @@
+import type { GroupInviteInfo } from '../lib/invitesApi';
+
 let pendingFreshGoalId: string | null = null;
 let onFinished: (() => void) | null = null;
 
@@ -15,7 +17,20 @@ export type PartnerLanding = {
   name: string;
 };
 
+/** A group code from onboarding (slice 14c), held until Join group (after Birthday). */
+export type PendingGroupInvite = {
+  code: string;
+  group: GroupInviteInfo;
+};
+
+/** The group a new user joined during onboarding: onboarding ends on its home. */
+export type GroupLanding = {
+  groupId: string;
+};
+
 let pendingInvite: PendingInvite | null = null;
+let pendingGroupInvite: PendingGroupInvite | null = null;
+let groupLanding: GroupLanding | null = null;
 let partnerLanding: PartnerLanding | null = null;
 let landingReady = false;
 
@@ -31,6 +46,35 @@ export function getPendingInvite(): PendingInvite | null {
   return pendingInvite;
 }
 
+export function setPendingGroupInvite(invite: PendingGroupInvite | null): void {
+  pendingGroupInvite = invite;
+}
+
+export function getPendingGroupInvite(): PendingGroupInvite | null {
+  return pendingGroupInvite;
+}
+
+export function setGroupLanding(landing: GroupLanding | null): void {
+  groupLanding = landing;
+  landingReady = false;
+}
+
+/** The group joined during onboarding, for the steps after Join. */
+export function getGroupLanding(): GroupLanding | null {
+  return groupLanding;
+}
+
+/** The group to open once the tabs show, if a new user joined one during onboarding. */
+export function takeGroupLanding(): GroupLanding | null {
+  if (!landingReady || !groupLanding) {
+    return null;
+  }
+  const landing = groupLanding;
+  groupLanding = null;
+  landingReady = false;
+  return landing;
+}
+
 export function setPartnerLanding(landing: PartnerLanding | null): void {
   partnerLanding = landing;
   landingReady = false;
@@ -39,7 +83,9 @@ export function setPartnerLanding(landing: PartnerLanding | null): void {
 /** Forget everything held for onboarding (sign-out, under 13). */
 export function clearOnboardingHandoff(): void {
   pendingInvite = null;
+  pendingGroupInvite = null;
   partnerLanding = null;
+  groupLanding = null;
   landingReady = false;
   pendingFreshGoalId = null;
 }
@@ -51,7 +97,7 @@ export function clearOnboardingHandoff(): void {
  */
 export function finishOnboarding(goalId: string | null): void {
   pendingFreshGoalId = goalId;
-  if (partnerLanding) {
+  if (partnerLanding || groupLanding) {
     landingReady = true;
   }
   onFinished?.();

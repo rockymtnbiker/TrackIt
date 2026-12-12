@@ -12,6 +12,8 @@ import GoalClosedScreen from '../screens/goal/GoalClosedScreen';
 import GroupScreen from '../screens/GroupScreen';
 import GroupGoalScreen from '../screens/group/GroupGoalScreen';
 import GroupHomeScreen from '../screens/group/GroupHomeScreen';
+import GroupInviteScreen from '../screens/group/GroupInviteScreen';
+import GroupJoinScreen from '../screens/group/GroupJoinScreen';
 import GroupMembersScreen from '../screens/group/GroupMembersScreen';
 import GroupSettingsScreen from '../screens/group/GroupSettingsScreen';
 import GroupWhoScreen from '../screens/group/GroupWhoScreen';
@@ -26,6 +28,7 @@ import MayaHomeScreen from '../screens/MayaHomeScreen';
 import { HowItWorksReplayScreen } from '../screens/onboarding/HowItWorksScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import type { LearnTab } from '../constants/learn';
+import type { GroupInviteInfo } from '../lib/invitesApi';
 import type {
   ChatParams,
   FinishParams,
@@ -84,6 +87,10 @@ export type CommunityStackParamList = {
   GroupMembers: { groupId: string };
   /** Board 21e, admins only (slice 14b). */
   GroupSettings: { groupId: string };
+  /** Invite one person to a group (board 20c with group wording; slice 14c). Admins only. */
+  GroupInvite: { groupId: string; groupName: string };
+  /** Board 47c: a group code that looked up as ok (slice 14c). Task screen. */
+  GroupJoin: { code: string; group: GroupInviteInfo };
 };
 
 const Stack = createNativeStackNavigator<CommunityStackParamList>();
@@ -122,6 +129,12 @@ export default function CommunityStackNavigator() {
       <Stack.Screen name="GroupWho" component={GroupWhoScreen} options={{ headerShown: false }} />
       <Stack.Screen name="GroupMembers" component={GroupMembersScreen} options={{ headerShown: false }} />
       <Stack.Screen name="GroupSettings" component={GroupSettingsScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="GroupInvite" component={GroupInviteScreen} options={{ headerShown: false }} />
+      <Stack.Screen
+        name="GroupJoin"
+        component={GroupJoinScreen}
+        options={{ headerShown: false, gestureEnabled: false }}
+      />
       <Stack.Screen
         name="GroupSection"
         component={GroupScreen}

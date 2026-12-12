@@ -5,14 +5,18 @@ import { InviteCodeForm } from '../../components/InviteCodeForm';
 import { BackCircle } from '../../components/InviteParts';
 import { KeyboardSafe } from '../../components/KeyboardSafe';
 import {
+  getPendingGroupInvite,
   getPendingInvite,
+  setGroupLanding,
   setPartnerLanding,
+  setPendingGroupInvite,
   setPendingInvite,
 } from '../../navigation/onboardingHandoff';
 import type { OnboardingStackParamList } from '../../navigation/OnboardingStackNavigator';
 import { colors, space } from '../../theme';
 import { InviteAcceptView } from '../InviteAcceptScreen';
 import { ShareGoalsView } from '../ShareGoalsScreen';
+import { GroupJoinView } from '../group/GroupJoinScreen';
 
 /**
  * The invited friend's onboarding steps (slice 4b/5): code (from "Have an invite code?"),
@@ -33,10 +37,16 @@ export function OnboardingInviteCodeScreen({
       <InviteCodeForm
         onNoCode={() => {
           setPendingInvite(null);
+          setPendingGroupInvite(null);
           navigation.navigate('Birthday');
         }}
         onResult={(result) => {
-          if (result.kind === 'found') {
+          setPendingGroupInvite(null);
+          if (result.kind === 'group') {
+            // Slice 14c: board 47c after Birthday, so the age rule applies first.
+            setPendingInvite(null);
+            setPendingGroupInvite({ code: result.code, group: result.group });
+          } else if (result.kind === 'found') {
             setPendingInvite({
               code: result.code,
               inviterId: result.lookup.inviterId,
@@ -79,6 +89,34 @@ export function OnboardingInviteAcceptScreen({
           partnerId: invite.inviterId,
           name: acceptedName?.trim() || invite.inviterName?.trim() || 'your partner',
         });
+        navigation.navigate('FirstGoal');
+      }}
+    />
+  );
+}
+
+/**
+ * Board 47c for a new user, after Birthday (slice 14c). Join group goes on to First goal, then the
+ * notification ask, then the group's home. "Not now" goes on to How it works.
+ */
+export function OnboardingGroupJoinScreen({
+  navigation,
+}: NativeStackScreenProps<OnboardingStackParamList, 'GroupJoin'>) {
+  const invite = getPendingGroupInvite();
+  if (!invite) {
+    return <View style={styles.screen} />;
+  }
+  return (
+    <GroupJoinView
+      code={invite.code}
+      group={invite.group}
+      onNotNow={() => {
+        setPendingGroupInvite(null);
+        navigation.navigate('HowItWorks');
+      }}
+      onJoined={(groupId) => {
+        setPendingGroupInvite(null);
+        setGroupLanding({ groupId });
         navigation.navigate('FirstGoal');
       }}
     />

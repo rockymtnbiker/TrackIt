@@ -98,6 +98,8 @@ const TOP_BARLESS_ROUTES: readonly string[] = [
   'InvitePartner',
   'InviteCode',
   'InviteAccept',
+  'GroupInvite',
+  'GroupJoin',
 ];
 /** You is a top-level tab; which of its screens keep the bar is set in YouStackNavigator. */
 const YOU_ROUTE = 'You';

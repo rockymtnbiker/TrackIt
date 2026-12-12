@@ -1,5 +1,6 @@
 import { Share } from 'react-native';
-import { APP_DOWNLOAD_LINK } from '../constants/appLinks';
+import { APP_DOWNLOAD_LINK, INVITE_LINK_BASE } from '../constants/appLinks';
+import { normalizeInviteCode, openInviteMessage, type GroupInviteStatus } from './invitesApi';
 import { todayLocal } from './localDate';
 import { supabase } from './supabase';
 
@@ -20,8 +21,6 @@ export type GroupDetail = {
   name: string;
   everyoneAdmin: boolean;
   showMemberProgress: boolean;
-  /** Only admins get the code. */
-  inviteCode: string | null;
   role: GroupRole;
   memberCount: number;
 };
@@ -156,7 +155,6 @@ export async function getGroup(groupId: string): Promise<GroupDetail> {
     name: row.name,
     everyoneAdmin: row.everyone_admin === true,
     showMemberProgress: row.show_member_progress === true,
-    inviteCode: typeof row.invite_code === 'string' ? row.invite_code : null,
     role: asRole(row.role),
     memberCount: asCount(row.member_count),
   };
@@ -623,4 +621,132 @@ export async function loadGroupGoalLabels(ids: string[]): Promise<Map<string, Gr
     }
   }
   return labels;
+}
+
+// Slice 14c: per-person group invites (group_invites) and joining by one.
+
+export type GroupInviteState = 'live' | 'expired' | 'joined';
+
+export type GroupInvite = {
+  id: string;
+  inviteeName: string | null;
+  code: string;
+  state: GroupInviteState;
+  createdAt: string;
+  expiresAt: string;
+  usedAt: string | null;
+  /** The screen name of the person who joined with it. */
+  joinedName: string | null;
+};
+
+/** Board 20c with group wording. The link line works the way the partner invite's does. */
+export function groupInviteText(name: string, groupName: string, code: string): string {
+  const trimmed = name.trim();
+  const greeting = trimmed ? `Hey ${trimmed}!` : 'Hey!';
+  const base = INVITE_LINK_BASE?.trim().replace(/\/+$/, '');
+  const link = base ? `\n${base}/${code}` : '';
+  return `${greeting} I'm using TrackIt to work on goals with ${groupName}. Want to join? Copy this invite code and then click the link to install the app.\n${code}${link}`;
+}
+
+export async function createGroupInvite(
+  groupId: string,
+  name: string,
+): Promise<{ id: string; code: string; expiresAt: string }> {
+  const { data, error } = await supabase.rpc('create_group_invite', {
+    p_group_id: groupId,
+    p_name: name.trim(),
+  });
+  if (error) {
+    throw error;
+  }
+  const row = asRecord(data);
+  if (!row || typeof row.id !== 'string' || typeof row.code !== 'string') {
+    throw new Error('Could not create an invite code.');
+  }
+  return {
+    id: row.id,
+    code: row.code,
+    expiresAt: typeof row.expires_at === 'string' ? row.expires_at : '',
+  };
+}
+
+/** Live and expired invites first, then the ones accepted in the last 14 days. */
+export async function listGroupInvites(groupId: string): Promise<GroupInvite[]> {
+  const { data, error } = await supabase.rpc('list_group_invites', { p_group_id: groupId });
+  if (error) {
+    throw error;
+  }
+  const rows = Array.isArray(data) ? data : [];
+  return rows.flatMap((value) => {
+    const row = asRecord(value);
+    if (!row || typeof row.id !== 'string' || typeof row.code !== 'string') {
+      return [];
+    }
+    const state: GroupInviteState =
+      row.state === 'joined' ? 'joined' : row.state === 'expired' ? 'expired' : 'live';
+    const text = (field: unknown) => (typeof field === 'string' && field.trim() ? field.trim() : null);
+    return [
+      {
+        id: row.id,
+        inviteeName: text(row.invitee_name),
+        code: row.code,
+        state,
+        createdAt: typeof row.created_at === 'string' ? row.created_at : '',
+        expiresAt: typeof row.expires_at === 'string' ? row.expires_at : '',
+        usedAt: text(row.used_at),
+        joinedName: text(row.joined_name),
+      },
+    ];
+  });
+}
+
+export async function cancelGroupInvite(id: string): Promise<'ok' | 'not_found'> {
+  const { data, error } = await supabase.rpc('cancel_group_invite', { p_id: id });
+  if (error) {
+    throw error;
+  }
+  return asRecord(data)?.status === 'ok' ? 'ok' : 'not_found';
+}
+
+/**
+ * Resend: the same code while it is live; an expired one is replaced with a new code for the same
+ * name and the old one is cancelled. Opens Messages with the invite text.
+ */
+export async function resendGroupInvite(
+  groupId: string,
+  groupName: string,
+  invite: GroupInvite,
+): Promise<void> {
+  let code = invite.code;
+  if (invite.state === 'expired') {
+    code = (await createGroupInvite(groupId, invite.inviteeName ?? '')).code;
+    await cancelGroupInvite(invite.id).catch(() => undefined);
+  }
+  await openInviteMessage(groupInviteText(invite.inviteeName ?? '', groupName, code));
+}
+
+/**
+ * Board 47c's Join group. legacy: an old reusable code before the 14c migration, joined the old
+ * way. Statuses other than ok mean the code changed since the look-up.
+ */
+export async function acceptGroupInvite(
+  code: string,
+  legacy: boolean,
+): Promise<{ status: GroupInviteStatus; groupId: string | null }> {
+  if (legacy) {
+    const joined = await joinGroupByCode(code);
+    return { status: 'ok', groupId: joined.groupId };
+  }
+  const { data, error } = await supabase.rpc('accept_group_invite', {
+    p_code: normalizeInviteCode(code),
+  });
+  if (error) {
+    throw error;
+  }
+  const row = asRecord(typeof data === 'string' ? JSON.parse(data) : data) ?? {};
+  const statuses: GroupInviteStatus[] = ['ok', 'invalid', 'already', 'used', 'expired', 'full'];
+  return {
+    status: statuses.find((status) => status === row.status) ?? 'invalid',
+    groupId: typeof row.group_id === 'string' ? row.group_id : null,
+  };
 }

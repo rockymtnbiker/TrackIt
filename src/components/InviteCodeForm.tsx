@@ -9,15 +9,25 @@ import {
   type TextInputInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GROUP_BAD_CODE, groupErrorMessage, previewGroupCode } from '../lib/groupsApi';
 import {
   InviteFunctionsMissing,
+  InviteLookupMissing,
+  lookupInvite,
   lookupPartnerInvite,
   normalizeInviteCode,
   redeemPartnerInvite,
+  type GroupInviteInfo,
   type InviteLookup,
 } from '../lib/invitesApi';
 import { colors, fonts, space } from '../theme';
-import { inviteCodeError, PINNED_BOTTOM, PrimaryButton, TextLinkButton } from './InviteParts';
+import {
+  groupInviteError,
+  inviteCodeError,
+  PINNED_BOTTOM,
+  PrimaryButton,
+  TextLinkButton,
+} from './InviteParts';
 
 /**
  * A failed check: a network failure reads as such; a server error shows its own reason, so a
@@ -38,10 +48,14 @@ export type InviteCodeResult =
   /** The code is good: show the accept screen. */
   | { kind: 'found'; code: string; lookup: InviteLookup }
   /** Before the 12d migration: the build 3 redeem already connected the two people. */
-  | { kind: 'connected'; inviterName: string | null };
+  | { kind: 'connected'; inviterName: string | null }
+  /** A group code that can be joined: show board 47c (slice 14c). */
+  | { kind: 'group'; code: string; group: GroupInviteInfo }
+  /** A group code for a group I am already in: open it. */
+  | { kind: 'groupMember'; groupId: string };
 
 /**
- * Board InviteCode: "Got an invite code?" with the code field, Paste, Continue and "I do not have
+ * Board InviteCode: "Got an invite code?" for partner and group codes (slice 14c), with the code field, Paste, Continue and "I do not have
  * a code". Reusable: People's code screen uses it now and the onboarding screen (slice 5) can too.
  * The parent draws the back circle (if any) above it and handles the result.
  */
@@ -81,6 +95,65 @@ export function InviteCodeForm({
     }
   };
 
+  /** Partner codes, before the 14c migration: the 12d look-up, or the build 3 redeem before that. */
+  const submitPartner = async (): Promise<boolean> => {
+    try {
+      const lookup = await lookupPartnerInvite(code);
+      if (lookup.status === 'ok') {
+        onResult({ kind: 'found', code, lookup });
+        return true;
+      }
+      if (lookup.status !== 'invalid') {
+        setMessage(inviteCodeError(lookup.status, lookup.inviterName));
+        return true;
+      }
+      return false;
+    } catch (cause) {
+      if (!(cause instanceof InviteFunctionsMissing)) {
+        throw cause;
+      }
+      // Before the 12d migration there is no look-up: the build 3 redeem connects at once.
+      const redeemed = await redeemPartnerInvite(code);
+      if (redeemed.status === 'ok') {
+        onResult({ kind: 'connected', inviterName: redeemed.inviterName ?? null });
+        return true;
+      }
+      if (redeemed.status !== 'invalid') {
+        setMessage(inviteCodeError(redeemed.status, redeemed.inviterName ?? null));
+        return true;
+      }
+      return false;
+    }
+  };
+
+  /** An old reusable group code, before the 14c migration runs. */
+  const submitLegacyGroup = async () => {
+    try {
+      const preview = await previewGroupCode(code);
+      if (preview.alreadyMember) {
+        onResult({ kind: 'groupMember', groupId: preview.groupId });
+        return;
+      }
+      onResult({
+        kind: 'group',
+        code,
+        group: {
+          status: 'ok',
+          inviterName: null,
+          inviterLetters: null,
+          groupId: preview.groupId,
+          groupName: preview.name,
+          memberCount: preview.memberCount,
+          showMemberProgress: null,
+          legacy: true,
+        },
+      });
+    } catch (cause) {
+      const text = groupErrorMessage(cause, GROUP_BAD_CODE);
+      setMessage(text.includes("didn't work") ? inviteCodeError('invalid', null) : text);
+    }
+  };
+
   const submit = async () => {
     if (!ready || busy) {
       return;
@@ -88,27 +161,35 @@ export function InviteCodeForm({
     setBusy(true);
     setMessage(null);
     try {
-      const lookup = await lookupPartnerInvite(code);
-      if (lookup.status === 'ok') {
-        onResult({ kind: 'found', code, lookup });
+      const found = await lookupInvite(code);
+      if (found.kind === 'partner') {
+        if (found.lookup.status === 'ok') {
+          onResult({ kind: 'found', code, lookup: found.lookup });
+        } else {
+          setMessage(inviteCodeError(found.lookup.status, found.lookup.inviterName));
+        }
+        return;
+      }
+      const group = found.group;
+      if (group.status === 'already' && group.groupId) {
+        onResult({ kind: 'groupMember', groupId: group.groupId });
+      } else if (group.status === 'ok') {
+        onResult({ kind: 'group', code, group });
       } else {
-        setMessage(inviteCodeError(lookup.status, lookup.inviterName));
+        setMessage(groupInviteError(group.status));
       }
     } catch (cause) {
-      if (cause instanceof InviteFunctionsMissing) {
-        // Before the 12d migration there is no look-up: the build 3 redeem connects at once.
-        try {
-          const redeemed = await redeemPartnerInvite(code);
-          if (redeemed.status === 'ok') {
-            onResult({ kind: 'connected', inviterName: redeemed.inviterName ?? null });
-          } else {
-            setMessage(inviteCodeError(redeemed.status, redeemed.inviterName ?? null));
-          }
-        } catch (redeemCause) {
-          setMessage(checkFailed(redeemCause));
-        }
-      } else {
+      if (!(cause instanceof InviteLookupMissing)) {
         setMessage(checkFailed(cause));
+        return;
+      }
+      // Before the 14c migration: a partner code first, then an old group code.
+      try {
+        if (!(await submitPartner())) {
+          await submitLegacyGroup();
+        }
+      } catch (fallbackCause) {
+        setMessage(checkFailed(fallbackCause));
       }
     } finally {
       setBusy(false);
@@ -121,7 +202,7 @@ export function InviteCodeForm({
         <Text style={styles.title} accessibilityRole="header">
           Got an invite code?
         </Text>
-        <Text style={styles.lead}>A friend invited you to be partners. Enter their code to connect.</Text>
+        <Text style={styles.lead}>A friend invited you. Enter their code to connect.</Text>
 
         <Text style={styles.label}>Invite code</Text>
         <Pressable

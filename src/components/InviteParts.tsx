@@ -7,7 +7,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import type { InviteLookupStatus } from '../lib/invitesApi';
+import type { GroupInviteStatus, InviteLookupStatus } from '../lib/invitesApi';
 import { colors, fonts, radius, tap } from '../theme';
 
 /** Shared pieces of the invite task screens (boards InviteSettings, InviteCode, InviteAccept). */
@@ -29,6 +29,24 @@ export function inviteCodeError(status: InviteLookupStatus, inviterName: string 
       return "That's your own code.";
     case 'already':
       return inviterName ? `You're already partners with ${inviterName}.` : "You're already partners.";
+    default:
+      return "That code doesn't look right. Check it and try again.";
+  }
+}
+
+/** The same calm wording for a group code (slice 14c). */
+export function groupInviteError(status: GroupInviteStatus): string | null {
+  switch (status) {
+    case 'ok':
+      return null;
+    case 'used':
+      return 'That code has already been used.';
+    case 'expired':
+      return 'That code has expired. Ask your friend for a new one.';
+    case 'full':
+      return 'This group is full.';
+    case 'already':
+      return "You're already in this group.";
     default:
       return "That code doesn't look right. Check it and try again.";
   }

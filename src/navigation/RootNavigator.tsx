@@ -11,6 +11,7 @@ import {
   clearOnboardingHandoff,
   setOnboardingFinishedHandler,
   takeFreshGoalId,
+  takeGroupLanding,
   takePartnerLanding,
   type PartnerLanding,
 } from './onboardingHandoff';
@@ -126,6 +127,13 @@ function OnboardedApp() {
       if (cancelled) {
         return;
       }
+      const group = takeGroupLanding();
+      if (group) {
+        // Slice 14c: a new user who joined a group ends onboarding on its home.
+        takeFreshGoalId();
+        openGroup(group.groupId);
+        return;
+      }
       const landing = takePartnerLanding();
       if (landing) {
         // An invited friend's onboarding ends on their new partner's screen.
@@ -145,6 +153,19 @@ function OnboardedApp() {
   }, []);
 
   return <TabNavigator />;
+}
+
+/** People, then the home of the group joined during onboarding. */
+function openGroup(groupId: string): void {
+  if (!navigationRef.isReady()) {
+    return;
+  }
+  navigationRef.dispatch(
+    CommonActions.navigate({
+      name: 'Community',
+      params: { screen: 'Group', initial: false, params: { groupId } },
+    }),
+  );
 }
 
 /** People, then the Partner screen for the partner accepted during onboarding. */

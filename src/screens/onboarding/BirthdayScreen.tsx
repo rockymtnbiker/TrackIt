@@ -15,7 +15,11 @@ import type { OnboardingStackParamList } from '../../navigation/OnboardingStackN
 import { colors, fonts, radius, space, tap } from '../../theme';
 import { toDateString } from '../../utils/date';
 import { OnboardingButton, OnboardingFrame } from './OnboardingFrame';
-import { clearOnboardingHandoff, getPendingInvite } from '../../navigation/onboardingHandoff';
+import {
+  clearOnboardingHandoff,
+  getPendingGroupInvite,
+  getPendingInvite,
+} from '../../navigation/onboardingHandoff';
 
 type Props = NativeStackScreenProps<OnboardingStackParamList, 'Birthday'>;
 
@@ -82,7 +86,9 @@ export default function BirthdayScreen({ navigation }: Props) {
         ageRangeForAge(age),
       );
       // An invited friend accepts next (How it works is skipped for them).
-      navigation.navigate(getPendingInvite() ? 'InviteAccept' : 'HowItWorks');
+      navigation.navigate(
+        getPendingInvite() ? 'InviteAccept' : getPendingGroupInvite() ? 'GroupJoin' : 'HowItWorks',
+      );
     } catch {
       setError(copy.saveError);
     } finally {

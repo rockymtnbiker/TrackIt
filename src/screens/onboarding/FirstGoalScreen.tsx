@@ -6,7 +6,7 @@ import { PrimaryButton, TextLinkButton } from '../../components/InviteParts';
 import { createGoal } from '../../lib/goalTreeApi';
 import { newGoalDraft, newGoalFields, WHY_START } from '../../lib/newGoal';
 import { markOnboarded } from '../../lib/profileApi';
-import { finishOnboarding, getPartnerLanding } from '../../navigation/onboardingHandoff';
+import { finishOnboarding, getGroupLanding, getPartnerLanding } from '../../navigation/onboardingHandoff';
 import type { OnboardingStackParamList } from '../../navigation/OnboardingStackNavigator';
 import { colors, fonts, space } from '../../theme';
 import { AuthFrame, authText } from '../auth/AuthParts';
@@ -24,6 +24,9 @@ const IDEAS = ['keep up with my kids', 'finish a 10K', 'feel strong and energize
  */
 export default function FirstGoalScreen({ navigation }: Props) {
   const partner = getPartnerLanding();
+  // Slice 14c: a new user who joined a group goes on to the notification ask, then its home.
+  const joinedGroup = getGroupLanding();
+  const invited = partner != null || joinedGroup != null;
   const [title, setTitle] = useState('');
   const [why, setWhy] = useState(WHY_START);
   const [whyFocused, setWhyFocused] = useState(false);
@@ -34,8 +37,8 @@ export default function FirstGoalScreen({ navigation }: Props) {
 
   useLayoutEffect(() => {
     // The invite is already accepted, so an invited friend can't swipe back to Accept either.
-    navigation.setOptions({ gestureEnabled: !partner });
-  }, [navigation, partner]);
+    navigation.setOptions({ gestureEnabled: !invited });
+  }, [navigation, invited]);
 
   const pickIdea = (idea: string) => {
     // An idea finishes the sentence: it replaces whatever follows the starting words.
@@ -78,6 +81,10 @@ export default function FirstGoalScreen({ navigation }: Props) {
     setMessage(null);
     try {
       await markOnboarded();
+      if (joinedGroup) {
+        navigation.reset({ index: 0, routes: [{ name: 'NotifyAsk', params: { goalId: null } }] });
+        return;
+      }
       finishOnboarding(null);
     } catch {
       setMessage('Could not continue. Check your connection and try again.');
@@ -92,7 +99,7 @@ export default function FirstGoalScreen({ navigation }: Props) {
   return (
     <AuthFrame
       // The invite is already accepted, so an invited friend can't go back to Accept.
-      onBack={!partner && navigation.canGoBack() ? () => navigation.goBack() : undefined}
+      onBack={!invited && navigation.canGoBack() ? () => navigation.goBack() : undefined}
       footer={
         <View>
           <TextLinkButton

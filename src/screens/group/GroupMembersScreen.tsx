@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useFocusEffect } from '@react-navigation/native';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import type {
+  NativeStackNavigationProp,
+  NativeStackScreenProps,
+} from '@react-navigation/native-stack';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BottomSheet,
   RadioRow,
@@ -32,9 +34,8 @@ import {
 } from '../../lib/groupsApi';
 import { initials } from '../../lib/groupWeekApi';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
-import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import { colors, fonts, radius, space, tap, text } from '../../theme';
-import { CircleButton, Initial, parts } from './groupParts';
+import { Initial, parts } from './groupParts';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'GroupMembers'>;
 
@@ -99,12 +100,25 @@ function longestStanding(members: GroupMember[], myId: string | undefined): Grou
   })[0];
 }
 
-/** Boards 21d (Members), 21g and 21g2 (member actions) and the leave sheets (slice 14b). */
+/**
+ * Slice 14g: the old Members route opens the Group screen on its Members tab instead, so any
+ * link that still points here keeps working.
+ */
 export default function GroupMembersScreen({ navigation, route }: Props) {
   const { groupId } = route.params;
+  useEffect(() => {
+    navigation.replace('Group', { groupId, tab: 'members' });
+  }, [navigation, groupId]);
+  return <View style={parts.screen} />;
+}
+
+/**
+ * The Members tab of the Group screen (slice 14g; boards 21d, 21g and 21g2 and the leave
+ * sheets from slice 14b). Loads when the tab opens and each time the screen comes back.
+ */
+export function GroupMembersPanel({ groupId, bottomPad }: { groupId: string; bottomPad: number }) {
+  const navigation = useNavigation<NativeStackNavigationProp<CommunityStackParamList>>();
   const { user } = useAuth();
-  const insets = useSafeAreaInsets();
-  const tabBarHeight = useFloatingTabBarHeight();
   const [group, setGroup] = useState<GroupDetail | null>(null);
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
@@ -451,17 +465,9 @@ export default function GroupMembersScreen({ navigation, route }: Props) {
   }
 
   return (
-    <View style={[parts.screen, { paddingTop: insets.top + space.sm }]}>
-      <View style={parts.header}>
-        <CircleButton icon="chevron-back" label="Back" onPress={() => navigation.goBack()} />
-      </View>
-      <ScrollView contentContainerStyle={[parts.content, { paddingBottom: tabBarHeight + space.xl }]}>
-        <Text style={parts.title} accessibilityRole="header">
-          Members
-        </Text>
-        {group ? (
-          <Text style={parts.subtitle}>{`${group.name} · ${plural(members.length, 'member', 'members')}`}</Text>
-        ) : null}
+    <View style={styles.panel}>
+      <ScrollView contentContainerStyle={[parts.content, { paddingBottom: bottomPad }]}>
+        {group ? <Text style={parts.subtitle}>{plural(members.length, 'member', 'members')}</Text> : null}
 
         {loading && !group ? (
           <ActivityIndicator color={colors.blue} style={styles.loading} />
@@ -646,6 +652,9 @@ function LinkButton({ label, onPress }: { label: string; onPress: () => void }) 
 }
 
 const styles = StyleSheet.create({
+  panel: {
+    flex: 1,
+  },
   loading: {
     marginTop: space.xxl,
   },

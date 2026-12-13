@@ -216,22 +216,24 @@ function openFromPush(data: PushData): void {
   const otherName = text(data.otherName) ?? 'Your partner';
   const groupId = text(data.groupId);
   let params: object = { screen: 'CommunityMain' };
+  // Slice 14g: messages open the Chat tab, everything else the Overview tab. The push data is
+  // unchanged, so app versions from before the tabs still open their own screens.
   if (data.open === 'chat' && connectionId) {
     params = {
-      screen: 'Chat',
+      screen: 'Partner',
       initial: false,
-      params: { connectionId, otherId, otherName, role: 'partner' },
+      params: { connectionId, name: otherName, partnerId: otherId, tab: 'chat' },
     };
   } else if (data.open === 'partner' && connectionId) {
     params = {
       screen: 'Partner',
       initial: false,
-      params: { connectionId, name: otherName, partnerId: otherId },
+      params: { connectionId, name: otherName, partnerId: otherId, tab: 'overview' },
     };
   } else if (data.open === 'group' && groupId && data.show === 'home') {
-    params = { screen: 'Group', initial: false, params: { groupId } };
+    params = { screen: 'Group', initial: false, params: { groupId, tab: 'overview' } };
   } else if (data.open === 'group' && groupId) {
-    params = { screen: 'GroupSection', initial: false, params: { groupId, section: 'chat' } };
+    params = { screen: 'Group', initial: false, params: { groupId, tab: 'chat' } };
   }
   navigationRef.dispatch(CommonActions.navigate({ name: 'Community', params }));
 }

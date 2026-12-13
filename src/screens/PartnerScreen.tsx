@@ -17,7 +17,9 @@ import {
   SheetPrimaryButton,
   SheetSecondaryButton,
 } from '../components/BottomSheet';
-import { PartnerWinBanner, Toast, useKudosSender } from '../components/Kudos';
+import { Toast, useKudosSender } from '../components/Kudos';
+import { PartnerChatPanel } from '../components/PartnerChatPanel';
+import { ScreenTabs } from '../components/ScreenTabs';
 import { BlockedPill, BlockPersonSheet, ReportPersonSheet } from '../components/PersonSheets';
 import { blockStateOf, useCommunity } from '../context/CommunityContext';
 import { blockMember, unblockMember } from '../lib/blocksApi';
@@ -28,9 +30,9 @@ import {
   getMySharesWith,
 } from '../lib/communityApi';
 import { getAllGoals } from '../lib/goalTreeApi';
-import { recentPartnerWins, type PartnerWin } from '../lib/kudosApi';
+import { recentPartnerWins, winText, type PartnerWin } from '../lib/kudosApi';
 import { todayLocal } from '../lib/localDate';
-import { avatarLetters, partnerName, partnersSince, partnerWeekResult } from '../lib/partners';
+import { partnerName, partnersSince, partnerWeekHero, partnerWeekResult } from '../lib/partners';
 import { shareableGoals } from '../lib/sharing';
 import type { CommunityStackParamList } from '../navigation/CommunityStackNavigator';
 import { useFloatingTabBarHeight } from '../navigation/FloatingTabBar';
@@ -39,6 +41,9 @@ import type { Connection } from '../types/community';
 import type { Goal, GoalEntry } from '../types/goal';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'Partner'>;
+
+/** The Partner screen's tabs (slice 14g). Kept on the route so pushes and the tab bar can read it. */
+type PartnerTab = 'overview' | 'chat';
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -55,10 +60,11 @@ const byOrder = (a: Goal, b: Goal) => a.sortOrder - b.sortOrder;
  */
 export default function PartnerScreen({ navigation, route }: Props) {
   const { connectionId, name, partnerId } = route.params;
+  const tab: PartnerTab = route.params.tab ?? 'overview';
   const insets = useSafeAreaInsets();
   const tabBarHeight = useFloatingTabBarHeight();
   const { settings } = useSettings();
-  const { refreshConnections, blockStates } = useCommunity();
+  const { refreshConnections, blockStates, summaries } = useCommunity();
   const [connection, setConnection] = useState<Connection | null>(null);
   const [theirGoals, setTheirGoals] = useState<Goal[]>([]);
   const [theirEntries, setTheirEntries] = useState<GoalEntry[]>([]);
@@ -174,6 +180,11 @@ export default function PartnerScreen({ navigation, route }: Props) {
         })),
     [theirGoals, theirEntries, today, settings.weekStart],
   );
+  const hero = useMemo(
+    () =>
+      partnerWeekHero({ goals: theirGoals, entries: theirEntries, today, weekStartsOn: settings.weekStart }),
+    [theirGoals, theirEntries, today, settings.weekStart],
+  );
   // The same goals the Sharing screens and People's count use: Active or Not started.
   const mySharedRows = useMemo(
     () => shareableGoals(myGoals).filter((goal) => sharedIds.has(goal.id)),
@@ -233,6 +244,9 @@ export default function PartnerScreen({ navigation, route }: Props) {
   const since = connection ? partnersSince(connection, new Date()) : null;
   const upper = name.toUpperCase();
 
+  const setTab = (next: PartnerTab) => navigation.setParams({ tab: next });
+  const chatUnread = !paused && summaries.get(connectionId)?.unread === true;
+
   return (
     <View style={[styles.screen, { paddingTop: insets.top + space.sm }]}>
       <View style={styles.header}>
@@ -244,24 +258,38 @@ export default function PartnerScreen({ navigation, route }: Props) {
         >
           <Ionicons name="chevron-back" size={22} color={colors.text} />
         </Pressable>
-      </View>
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + space.xl }]}>
-        <View style={styles.identity}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{avatarLetters(connection?.iconLetters, name)}</Text>
-          </View>
+        <View style={styles.headerText}>
           <View style={styles.nameRow}>
-            <Text style={styles.name} accessibilityRole="header">
+            <Text style={styles.name} numberOfLines={1} accessibilityRole="header">
               {name}
             </Text>
             {blockState === 'by_me' ? <BlockedPill /> : null}
           </View>
           {since ? <Text style={styles.since}>{since}</Text> : null}
         </View>
+      </View>
+      <ScreenTabs
+        tabs={[
+          { key: 'overview', label: 'Overview' },
+          { key: 'chat', label: 'Chat', dot: tab !== 'chat' && chatUnread },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
 
+      {tab === 'chat' ? (
+        <PartnerChatPanel
+          connectionId={connectionId}
+          otherId={partnerId}
+          otherName={connection ? partnerName(connection) : name}
+          otherLetters={connection?.iconLetters ?? null}
+          active
+        />
+      ) : (
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + space.xl }]}>
         {paused ? (
           <>
-            <View style={styles.pausedCard}>
+            <View style={[styles.pausedCard, styles.firstBlock]}>
               <Text style={styles.pausedTitle}>
                 {blockState === 'by_me' ? `You blocked ${name}` : `${name} isn't available`}
               </Text>
@@ -293,57 +321,37 @@ export default function PartnerScreen({ navigation, route }: Props) {
           </>
         ) : (
           <>
-            {kudosWin ? (
-              <PartnerWinBanner win={kudosWin} onPress={() => kudos.open(kudosWin)} />
+            {hero ? (
+              <View style={[styles.hero, styles.firstBlock]}>
+                <Text style={styles.heroEyebrow}>THIS WEEK</Text>
+                <Text style={styles.heroPct}>{`${hero.pct}%`}</Text>
+                <Text style={styles.heroLine}>
+                  {`${hero.onTrack} of ${hero.counted} ${hero.counted === 1 ? 'goal' : 'goals'} on track`}
+                </Text>
+                <View style={styles.heroTrack}>
+                  <View style={[styles.heroFill, { width: `${Math.max(0, Math.min(100, hero.pct))}%` }]} />
+                </View>
+              </View>
             ) : null}
-            <View style={[styles.buttons, kudosWin && styles.buttonsAfterWin]}>
-              <Pressable
-                onPress={() =>
-                  navigation.navigate('Chat', {
-                    connectionId,
-                    otherId: partnerId,
-                    otherName: connection ? partnerName(connection) : name,
-                    otherLetters: connection?.iconLetters ?? null,
-                    role: 'partner',
-                  })
-                }
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.message, pressed && styles.pressed]}
-              >
-                <Text style={styles.messageText}>Message</Text>
-              </Pressable>
-            </View>
+
+            {kudosWin ? (
+              <View style={hero ? undefined : styles.firstBlock}>
+                <Pressable
+                  onPress={() => kudos.open(kudosWin)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Send kudos. ${winText(kudosWin)}`}
+                  style={({ pressed }) => [styles.kudosButton, pressed && styles.pressed]}
+                >
+                  <Text style={styles.kudosText}>Send kudos</Text>
+                </Pressable>
+                <Text style={styles.kudosWin} numberOfLines={2}>
+                  {winText(kudosWin)}
+                </Text>
+              </View>
+            ) : null}
 
             {loading ? <ActivityIndicator color={colors.muted} style={styles.spinner} /> : null}
             {loadError ? <Text style={styles.empty}>{loadError}</Text> : null}
-
-            <Text style={styles.section}>YOUR SHARED GOALS</Text>
-            {!loading && mySharedRows.length === 0 ? (
-              <Text style={styles.empty}>You aren't sharing any goals with {name} yet.</Text>
-            ) : null}
-            {mySharedRows.map((goal) => (
-              <Pressable
-                key={goal.id}
-                onPress={() => navigation.navigate('Goal', { goalId: goal.id })}
-                accessibilityRole="button"
-                accessibilityLabel={`${goal.title}, shared`}
-                style={({ pressed }) => [styles.goalRow, pressed && styles.pressed]}
-              >
-                <Text style={styles.goalTitle} numberOfLines={2}>
-                  {goal.title || 'Untitled'}
-                </Text>
-                <Text style={styles.shared}>Shared</Text>
-              </Pressable>
-            ))}
-            <Pressable
-              onPress={() =>
-                partnerId ? navigation.navigate('ShareGoals', { partnerId, name }) : undefined
-              }
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.link, pressed && styles.pressed]}
-            >
-              <Text style={styles.linkText}>Change what you share with {name}</Text>
-            </Pressable>
 
             <Text style={styles.section}>{upper}'S SHARED GOALS</Text>
             {!loading && theirRows.length === 0 ? (
@@ -372,6 +380,34 @@ export default function PartnerScreen({ navigation, route }: Props) {
               </Pressable>
             ))}
 
+            <Text style={styles.section}>{`WHAT YOU SHARE WITH ${upper}`}</Text>
+            {!loading && mySharedRows.length === 0 ? (
+              <Text style={styles.empty}>You aren't sharing any goals with {name} yet.</Text>
+            ) : null}
+            {mySharedRows.map((goal) => (
+              <Pressable
+                key={goal.id}
+                onPress={() => navigation.navigate('Goal', { goalId: goal.id })}
+                accessibilityRole="button"
+                accessibilityLabel={`${goal.title}, shared`}
+                style={({ pressed }) => [styles.goalRow, pressed && styles.pressed]}
+              >
+                <Text style={styles.goalTitle} numberOfLines={2}>
+                  {goal.title || 'Untitled'}
+                </Text>
+                <Text style={styles.shared}>Shared</Text>
+              </Pressable>
+            ))}
+            <Pressable
+              onPress={() =>
+                partnerId ? navigation.navigate('ShareGoals', { partnerId, name }) : undefined
+              }
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+            >
+              <Text style={styles.linkText}>Change</Text>
+            </Pressable>
+
             <Pressable
               onPress={() => setEndOpen(true)}
               accessibilityRole="button"
@@ -386,6 +422,7 @@ export default function PartnerScreen({ navigation, route }: Props) {
           </>
         )}
       </ScrollView>
+      )}
 
       <BottomSheet
         visible={endOpen}
@@ -456,6 +493,69 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: space.lg,
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  headerText: {
+    flex: 1,
+  },
+  firstBlock: {
+    marginTop: space.lg,
+  },
+  hero: {
+    borderRadius: 24,
+    backgroundColor: colors.card,
+    padding: space.lg,
+  },
+  heroEyebrow: {
+    fontSize: 13,
+    fontWeight: fonts.semibold,
+    letterSpacing: 0.5,
+    color: colors.muted,
+  },
+  heroPct: {
+    fontSize: 40,
+    lineHeight: 44,
+    fontWeight: fonts.bold,
+    fontVariant: ['tabular-nums'],
+    color: colors.text,
+    marginTop: space.sm,
+  },
+  heroLine: {
+    fontSize: 15,
+    color: colors.muted,
+    marginTop: 2,
+  },
+  heroTrack: {
+    height: 8,
+    borderRadius: radius.pill,
+    backgroundColor: colors.fill,
+    marginTop: space.md,
+    overflow: 'hidden',
+  },
+  heroFill: {
+    height: 8,
+    borderRadius: radius.pill,
+    backgroundColor: colors.blue,
+  },
+  kudosButton: {
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.blue,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: space.md,
+  },
+  kudosText: {
+    fontSize: 15,
+    fontWeight: fonts.semibold,
+    color: colors.card,
+  },
+  kudosWin: {
+    fontSize: 13,
+    color: colors.muted,
+    textAlign: 'center',
+    marginTop: 6,
   },
   circle: {
     width: tap,
@@ -468,34 +568,16 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: space.lg,
   },
-  identity: {
-    alignItems: 'center',
-  },
-  avatar: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.avatar,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
-    fontSize: 24,
-    fontWeight: fonts.bold,
-    color: colors.text,
-  },
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     gap: space.sm,
-    marginTop: space.sm,
   },
   name: {
-    fontSize: 24,
-    fontWeight: fonts.bold,
+    flexShrink: 1,
+    fontSize: 17,
+    fontWeight: fonts.semibold,
     color: colors.text,
-    textAlign: 'center',
   },
   pausedCard: {
     marginTop: 20,
@@ -565,30 +647,9 @@ const styles = StyleSheet.create({
     color: colors.card,
   },
   since: {
-    fontSize: 14,
+    fontSize: 13,
     color: colors.muted,
-    marginTop: 2,
-  },
-  buttonsAfterWin: {
-    marginTop: space.sm,
-  },
-  buttons: {
-    flexDirection: 'row',
-    gap: space.sm,
-    marginTop: space.lg,
-  },
-  message: {
-    flex: 1,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.blue,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  messageText: {
-    fontSize: 15,
-    fontWeight: fonts.semibold,
-    color: colors.card,
+    marginTop: 1,
   },
   spinner: {
     marginTop: space.lg,

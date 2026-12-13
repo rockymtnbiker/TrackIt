@@ -1,10 +1,12 @@
 import type { Connection } from '../types/community';
 import type { Goal, GoalEntry } from '../types/goal';
-import { effectivePct } from './goalTree';
+import { effectivePct, weekTargetFor } from './goalTree';
 import { fallbackLetters } from './identity';
 import { parseLocalDate } from './localDate';
 import { getGoalReflection } from './reflect/goalReflect';
 import type { WeekStart } from './settingsApi';
+import { startOfWeek } from './week';
+import { addDays } from '../utils/date';
 
 /**
  * Words for the People and Partner screens (boards 5, 19). Pure, so the check script can print
@@ -135,4 +137,72 @@ export function partnerWeekResult(input: {
   }
   const pct = Math.round(effectivePct(goal, { nodes: goals, entries }) ?? 0);
   return { text: `${pct}%`, met: false };
+}
+
+export type PartnerWeekHero = {
+  /** The average of each counted goal's week percent, each capped at 100. */
+  pct: number;
+  onTrack: number;
+  counted: number;
+};
+
+/**
+ * Slice 14g: the Partner screen's hero card. Counts only shared goals with a weekly target (one
+ * or more repeating steps this week); one-time and percent-only goals are left out. A goal is on
+ * track when each of its repeating steps has done at least what was planned up to today (the
+ * group pace rule; with no planned days, the days of the week so far). Null when no shared goal
+ * has a weekly target. Uses the same week start as the rows.
+ */
+export function partnerWeekHero(input: {
+  goals: Goal[];
+  entries: GoalEntry[];
+  today: string;
+  weekStartsOn: WeekStart;
+}): PartnerWeekHero | null {
+  const { goals, entries, today, weekStartsOn } = input;
+  const weekStart = startOfWeek(today, weekStartsOn);
+  const byId = new Map(goals.map((goal) => [goal.id, goal]));
+  let pctSum = 0;
+  let counted = 0;
+  let onTrack = 0;
+  for (const goal of goals) {
+    if (goal.parentId != null) {
+      continue;
+    }
+    const week = getGoalReflection({ goal, goals, entries, weekStart: today, today, weekStartsOn });
+    const repeating = week.planned.filter((item) => item.kind === 'repeating');
+    if (repeating.length === 0) {
+      continue;
+    }
+    counted += 1;
+    const fractions = repeating.map((item) => Math.max(0, Math.min(1, item.fraction)));
+    pctSum += (fractions.reduce((sum, value) => sum + value, 0) / fractions.length) * 100;
+    const paced = repeating.every((item) => {
+      if (item.met) {
+        return true;
+      }
+      const node = byId.get(item.id);
+      const target = node ? weekTargetFor(node, weekStart, weekStartsOn).target : null;
+      if (!node || target == null || target <= 0) {
+        return item.fraction >= 1;
+      }
+      const planned = new Set(node.plannedDays ?? []);
+      let started = 0;
+      for (let offset = 0; offset < 7; offset += 1) {
+        const date = addDays(weekStart, offset);
+        if (date <= today && (planned.size === 0 || planned.has(parseLocalDate(date).getDay()))) {
+          started += 1;
+        }
+      }
+      const expected = Math.floor((started * target) / (planned.size === 0 ? 7 : planned.size));
+      return item.fraction * target + 1e-9 >= expected;
+    });
+    if (paced) {
+      onTrack += 1;
+    }
+  }
+  if (counted === 0) {
+    return null;
+  }
+  return { pct: Math.round(pctSum / counted), onTrack, counted };
 }

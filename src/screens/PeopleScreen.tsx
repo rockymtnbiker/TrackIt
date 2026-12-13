@@ -215,17 +215,17 @@ export default function PeopleScreen({ navigation, route }: Props) {
     setUnseenKudos((current) => current.filter((item) => !ids.has(item.id)));
     void markKudosSeen([...ids]);
   };
-  // The chat with the person who sent it; an ended partnership opens nothing.
+  // The Partner screen's Chat tab with the person who sent it (slice 14g); an ended partnership
+  // opens nothing.
   const openPerson = (item: ReceivedKudos) => {
     if (!item.connectionId) {
       return;
     }
-    navigation.navigate('Chat', {
+    navigation.navigate('Partner', {
       connectionId: item.connectionId,
-      otherId: item.senderId,
-      otherName: item.senderName,
-      otherLetters: item.senderLetters,
-      role: 'partner',
+      name: item.senderName,
+      partnerId: item.senderId,
+      tab: 'chat',
     });
   };
   const openKudosSheet = (items: ReceivedKudos[]) => {

@@ -113,7 +113,7 @@ export type DashboardStackParamList = {
   WeeklyReflection: { weekStart: string; readOnly?: boolean };
   GoalSetup: undefined;
   Maya: undefined;
-  Partner: { connectionId: string; name: string; partnerId: string | null };
+  Partner: { connectionId: string; name: string; partnerId: string | null; tab?: 'overview' | 'chat' };
   Goal: GoalRouteParams;
   GoalAchieved: FinishParams['GoalAchieved'];
   GoalClosed: FinishParams['GoalClosed'];
@@ -153,6 +153,14 @@ function SlidingPager({ state, navigation, descriptors }: Omit<BottomTabBarProps
     focused?.state && typeof focused.state.index === 'number'
       ? focused.state.routes[focused.state.index]?.name
       : undefined;
+  // Slice 14g: the Chat tab of the Group and Partner screens hides the bar, as the Chat screen does.
+  const nestedRoute =
+    focused?.state && typeof focused.state.index === 'number'
+      ? focused.state.routes[focused.state.index]
+      : undefined;
+  const onChatTab =
+    (nestedName === 'Group' || nestedName === 'Partner') &&
+    (nestedRoute?.params as { tab?: unknown } | undefined)?.tab === 'chat';
   const nestedIndexNow =
     focused?.state && typeof focused.state.index === 'number' ? focused.state.index : -1;
   const underBarless =
@@ -163,6 +171,7 @@ function SlidingPager({ state, navigation, descriptors }: Omit<BottomTabBarProps
     !FULL_SCREEN_ROUTES.includes(focused?.name ?? '') &&
     !underBarless &&
     !TOP_BARLESS_ROUTES.includes(nestedName ?? '') &&
+    !onChatTab &&
     (focused?.name !== YOU_ROUTE || youRouteShowsBar(nestedName));
 
   if (initialOffset.current == null && frame.width > 0) {

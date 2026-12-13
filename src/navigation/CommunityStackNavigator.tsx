@@ -50,7 +50,8 @@ export type CommunityStackParamList = {
   LearnArticle: { id: string };
   MayaHome: undefined;
   Maya: undefined;
-  Partner: { connectionId: string; name: string; partnerId: string | null };
+  /** Slice 14g: which tab opens; Overview when left out. */
+  Partner: { connectionId: string; name: string; partnerId: string | null; tab?: 'overview' | 'chat' };
   Chat: ChatParams;
   /** Board Sharing: every goal and who sees it (browse screen). */
   Sharing: undefined;
@@ -79,7 +80,8 @@ export type CommunityStackParamList = {
   DeleteAccount: undefined;
   HowItWorks: undefined;
   /** Group home (board Group). */
-  Group: { groupId: string };
+  /** Slice 14g: which tab opens; Overview when left out. */
+  Group: { groupId: string; tab?: 'overview' | 'chat' | 'members' };
   /** Board GroupGoal. */
   GroupGoal: { groupId: string; groupGoalId: string };
   /** Boards GroupWho and GroupWhoPrivate. */
@@ -139,7 +141,11 @@ export default function CommunityStackNavigator() {
       <Stack.Screen name="Group" component={GroupHomeScreen} options={{ headerShown: false }} />
       <Stack.Screen name="GroupGoal" component={GroupGoalScreen} options={{ headerShown: false }} />
       <Stack.Screen name="GroupWho" component={GroupWhoScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="GroupMembers" component={GroupMembersScreen} options={{ headerShown: false }} />
+      <Stack.Screen
+        name="GroupMembers"
+        component={GroupMembersScreen}
+        options={{ headerShown: false, animation: 'none' }}
+      />
       <Stack.Screen name="GroupSettings" component={GroupSettingsScreen} options={{ headerShown: false }} />
       <Stack.Screen name="GroupInvite" component={GroupInviteScreen} options={{ headerShown: false }} />
       <Stack.Screen
@@ -154,15 +160,7 @@ export default function CommunityStackNavigator() {
         options={{ headerShown: false, gestureEnabled: false }}
       />
       <Stack.Screen name="GroupGoalForm" component={GroupGoalFormScreen} options={{ headerShown: false }} />
-      <Stack.Screen
-        name="GroupSection"
-        component={GroupScreen}
-        options={{
-          title: '',
-          headerTitleAlign: 'center',
-          headerBackTitle: 'Group',
-        }}
-      />
+      <Stack.Screen name="GroupSection" component={GroupScreen} options={{ headerShown: false, animation: 'none' }} />
       <Stack.Screen
         name="MayaHome"
         component={MayaHomeScreen}

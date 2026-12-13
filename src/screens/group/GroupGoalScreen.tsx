@@ -2,13 +2,19 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ConnectPickSheet, DisconnectSheet } from '../../components/GroupConnectSheets';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
 import { formatAmount } from '../../lib/goalDetailText';
 import { formatTargetDate } from '../../lib/goalShape';
+import { getAllGoals } from '../../lib/goalTreeApi';
+import { connectableGoals } from '../../lib/groupGoalShape';
 import {
   addGroupGoalToMyGoals,
+  connectGoalToGroupGoal,
+  disconnectGoal,
   getGroup,
   groupErrorMessage,
   listGroupGoals,
@@ -34,6 +40,7 @@ import { startOfWeek } from '../../lib/week';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
 import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import { colors, fonts, radius, space, tap } from '../../theme';
+import type { Goal } from '../../types/goal';
 import { CircleButton, Initial, NavRow, Pace, ProgressBar, parts } from './groupParts';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'GroupGoal'>;
@@ -52,6 +59,11 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
   const [bars, setBars] = useState<GroupGoalWeekBar[]>([]);
   const [template, setTemplate] = useState<GroupGoalTemplate | null>(null);
   const [adding, setAdding] = useState(false);
+  const [myGoals, setMyGoals] = useState<Goal[]>([]);
+  const [connectOpen, setConnectOpen] = useState(false);
+  const [disconnectOpen, setDisconnectOpen] = useState(false);
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,6 +80,8 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
       setGroup(nextGroup);
       setWeek(nextWeek);
       setBars(nextBars);
+      // Slice 14e: my goals, to know whether one is connected and which ones can connect.
+      setMyGoals(await getAllGoals().catch(() => [] as Goal[]));
       if (nextGroup.role === 'admin') {
         const templates = await listGroupGoals(groupId).catch(() => [] as GroupGoalTemplate[]);
         setTemplate(templates.find((entry) => entry.id === groupGoalId) ?? null);
@@ -94,6 +108,61 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
   const currentTarget = goal?.totalTarget ?? 0;
   // One time (slice 14f): a Done card instead of the week, and bars of people finished by week.
   const once = goal?.kind === 'once';
+
+  // Slice 14e: my own goal connected to this group goal, or my copy of it.
+  const connected =
+    myGoals.find((entry) => entry.groupGoalId === groupGoalId && entry.groupLink === 'connected') ?? null;
+  const connectOptions = goal
+    ? connectableGoals({ kind: goal.kind, unit: goal.unit }, myGoals).map((entry) => ({
+        id: entry.id,
+        title: entry.title.trim() || 'Untitled',
+        sub: 'Your goal',
+      }))
+    : [];
+
+  const openConnect = () => {
+    setLinkError(null);
+    setConnectOpen(true);
+  };
+
+  const openDisconnect = () => {
+    setLinkError(null);
+    setDisconnectOpen(true);
+  };
+
+  const connect = async (goalId: string) => {
+    if (linkBusy) {
+      return;
+    }
+    setLinkBusy(true);
+    setLinkError(null);
+    try {
+      await connectGoalToGroupGoal(goalId, groupGoalId);
+      setConnectOpen(false);
+      await load();
+    } catch (cause) {
+      setLinkError(groupErrorMessage(cause, 'Could not connect the goal.'));
+    } finally {
+      setLinkBusy(false);
+    }
+  };
+
+  const disconnect = async () => {
+    if (linkBusy || !connected) {
+      return;
+    }
+    setLinkBusy(true);
+    setLinkError(null);
+    try {
+      await disconnectGoal(connected.id);
+      setDisconnectOpen(false);
+      await load();
+    } catch (cause) {
+      setLinkError(groupErrorMessage(cause, 'Could not disconnect the goal.'));
+    } finally {
+      setLinkBusy(false);
+    }
+  };
 
   const addMine = async () => {
     if (adding) {
@@ -132,9 +201,21 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
             <View style={styles.tagRow}>
               <Text style={styles.tag} numberOfLines={1}>{`Group goal · ${group?.name ?? ''}`}</Text>
             </View>
-            <Text style={[parts.title, styles.title]} accessibilityRole="header">
-              {goal.title}
-            </Text>
+            <View style={styles.titleRow}>
+              <Text style={[parts.title, styles.title, styles.titleText]} accessibilityRole="header">
+                {goal.title}
+              </Text>
+              {connected ? (
+                <Pressable
+                  onPress={openDisconnect}
+                  style={({ pressed }) => [styles.linkIcon, pressed && parts.pressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Connected: ${connected.title}. Disconnect`}
+                >
+                  <Ionicons name="link" size={24} color={colors.blue} />
+                </Pressable>
+              ) : null}
+            </View>
             {aim ? <Text style={parts.subtitle}>{aim}</Text> : null}
             {once && goal.targetEndDate ? (
               <Text style={parts.subtitle}>{`Target date ${formatTargetDate(goal.targetEndDate)}`}</Text>
@@ -213,7 +294,7 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
               subtitle="Day by day, by person"
               onPress={() => navigation.navigate('GroupWho', { groupId, groupGoalId })}
             />
-            {mine && mine.goalId ? (
+            {connected ? null : mine && mine.goalId ? (
               <NavRow
                 tall
                 left={<Initial letters={initials(mine)} size={40} />}
@@ -232,6 +313,15 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
                 subtitle="Get your own copy of this goal"
                 onPress={() => void addMine()}
               />
+            )}
+            {connected ? null : (
+              <Pressable
+                onPress={openConnect}
+                style={({ pressed }) => [styles.edit, pressed && parts.pressed]}
+                accessibilityRole="button"
+              >
+                <Text style={styles.editText}>Connect a goal you already have</Text>
+              </Pressable>
             )}
             {template ? (
               <Pressable
@@ -253,6 +343,27 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
         )}
       </ScrollView>
 
+      <ConnectPickSheet
+        visible={connectOpen}
+        title="Connect one of your goals"
+        lead={`New runs you log on it also count toward ${goal?.title ?? 'the group goal'}, so you only log once. Runs before today stay only on your goal. Nothing else is shared.`}
+        options={connectOptions}
+        confirmLabel={(picked) => (picked ? `Connect ${picked.title}` : 'Connect')}
+        emptyText="None of your goals can connect to this one yet."
+        busy={linkBusy}
+        error={linkError}
+        onConfirm={(id) => void connect(id)}
+        onClose={() => setConnectOpen(false)}
+      />
+      <DisconnectSheet
+        visible={disconnectOpen && connected != null}
+        goalTitle={connected?.title.trim() || 'this goal'}
+        groupGoalTitle={goal?.title ?? 'the group goal'}
+        busy={linkBusy}
+        error={linkError}
+        onDisconnect={() => void disconnect()}
+        onClose={() => setDisconnectOpen(false)}
+      />
     </View>
   );
 }
@@ -278,6 +389,21 @@ const styles = StyleSheet.create({
   },
   title: {
     marginTop: 10,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: space.xs,
+  },
+  titleText: {
+    flexShrink: 1,
+  },
+  linkIcon: {
+    width: tap,
+    height: tap,
+    marginTop: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   firstCard: {
     marginTop: space.lg,

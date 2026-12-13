@@ -82,3 +82,45 @@ export function connectCandidates(copy: Goal, goals: Goal[]): Goal[] {
     )
     .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title));
 }
+
+/** What a group goal counts, for connecting (slice 14e). */
+export type ConnectTarget = { kind: 'repeats' | 'addsUp' | 'once'; unit: string | null };
+
+function sameUnit(left: string | null | undefined, right: string | null | undefined): boolean {
+  return (left ?? '').trim().toLowerCase() === (right ?? '').trim().toLowerCase();
+}
+
+/**
+ * Slice 14e: one of my goals can connect to a group goal when it counts the same way, whatever its
+ * days: times to times (a repeating goal with no unit), the same unit to the same unit, one time
+ * to one time. It must be a top-level goal of mine that is not finished, not already linked and
+ * has no steps. The server checks the same rule.
+ */
+export function canConnect(goal: Goal, target: ConnectTarget, goals: Goal[]): boolean {
+  if (goal.parentId != null || goal.groupGoalId != null || isFinished(goal)) {
+    return false;
+  }
+  if (goals.some((other) => other.parentId === goal.id)) {
+    return false;
+  }
+  const unit = goal.unit?.trim() ? goal.unit : null;
+  if (target.kind === 'once') {
+    return goal.plannedDays == null && unit == null;
+  }
+  if (target.unit) {
+    return unit != null && sameUnit(unit, target.unit);
+  }
+  return goal.plannedDays != null && unit == null;
+}
+
+/** My goals that can connect to this group goal, in my order. */
+export function connectableGoals(target: ConnectTarget, goals: Goal[]): Goal[] {
+  return goals
+    .filter((goal) => canConnect(goal, target, goals))
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title));
+}
+
+/** A connected goal's unit can't change: "Disconnect first to change the unit." */
+export function unitChanged(before: string | null | undefined, after: string | null | undefined): boolean {
+  return !sameUnit(before, after);
+}

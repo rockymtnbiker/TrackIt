@@ -69,6 +69,7 @@ import { ReflectComment } from '../reflect/ReflectComment';
 import { ReflectPlanned } from '../reflect/ReflectPlanned';
 import { leaveGoalFlow } from '../../navigation/leaveGoalFlow';
 import { periodsOnTarget, summaryFor, type RingModel } from './goalSummary';
+import { disconnectGoal } from '../../lib/groupsApi';
 
 type Props = NativeStackScreenProps<GoalsStackParamList, 'Goal'>;
 
@@ -383,7 +384,13 @@ function GoalShell({ navigation, route }: Props) {
       {
         text: 'Delete',
         onPress: () => {
-          void deleteGoal(goal.id)
+          // Slice 14e: a connected goal disconnects first, so what it counted stays in the
+          // group totals and the member gets their copy back.
+          void (goal.groupGoalId != null && goal.groupLink === 'connected'
+            ? disconnectGoal(goal.id)
+            : Promise.resolve()
+          )
+            .then(() => deleteGoal(goal.id))
             .then(() => navigation.goBack())
             .catch((error) => {
               Alert.alert(

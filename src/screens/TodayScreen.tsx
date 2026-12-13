@@ -26,8 +26,6 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { GoalSetupChoiceSheet } from '../components/GoalSetupChoiceSheet';
 import { KudosChip, KudosWeekSheet } from '../components/Kudos';
 import { receivedKudos, type ReceivedKudos } from '../lib/kudosApi';
-import { ConnectGroupGoalCard, ConnectGroupGoalSheet, useDismissedGroupPrompts } from '../components/ConnectGroupGoal';
-import { connectCandidates } from '../lib/groupGoalShape';
 import { useGroupGoalLabels } from '../components/GroupGoalTag';
 import { KeyboardSafe } from '../components/KeyboardSafe';
 import { DatePickerModal } from '../components/DatePickerModal';
@@ -1489,24 +1487,6 @@ export default function TodayScreen() {
     [baseNodes, selectedDate, weekStartsOn],
   );
   const groupLabels = useGroupGoalLabels(nodes.map((node) => node.groupGoalId));
-  const { dismissed: dismissedPrompts, dismiss: dismissPrompt } = useDismissedGroupPrompts(user?.id);
-  const [connectCopyId, setConnectCopyId] = useState<string | null>(null);
-  const connectPrompts = useMemo(
-    () =>
-      nodes.filter((goal) => {
-        const name = goal.groupGoalId ? groupLabels.get(goal.groupGoalId)?.name : undefined;
-        return (
-          goal.parentId == null &&
-          goal.groupGoalId != null &&
-          goal.groupLink !== 'connected' &&
-          Boolean(name) &&
-          !dismissedPrompts.has(goal.groupGoalId) &&
-          connectCandidates(goal, nodes).length > 0
-        );
-      }),
-    [nodes, groupLabels, dismissedPrompts],
-  );
-  const connectCopy = nodes.find((goal) => goal.id === connectCopyId) ?? null;
   const [entries, setEntries] = useState<GoalEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -2861,19 +2841,6 @@ export default function TodayScreen() {
           onReview={() => setTargetSheetId(targetBannerGoal.id)}
         />
       ) : null}
-      {connectPrompts.map((goal) => (
-        <ConnectGroupGoalCard
-          key={goal.id}
-          groupName={groupLabels.get(goal.groupGoalId as string)?.name ?? ''}
-          title={goal.title || 'Untitled'}
-          onConnect={() => setConnectCopyId(goal.id)}
-          onKeepSeparate={() => {
-            if (goal.groupGoalId) {
-              void dismissPrompt(goal.groupGoalId);
-            }
-          }}
-        />
-      ))}
       {stepGroups.length > 0 ? (
         <>
         {stepGroups.map((group, groupIndex) => (
@@ -3113,19 +3080,6 @@ export default function TodayScreen() {
         </View>
       )}
     </ScrollView>
-      <ConnectGroupGoalSheet
-        visible={connectCopy != null}
-        copy={connectCopy}
-        goals={nodes}
-        groupName={
-          connectCopy?.groupGoalId ? (groupLabels.get(connectCopy.groupGoalId)?.name ?? '') : ''
-        }
-        onClose={() => setConnectCopyId(null)}
-        onConnected={() => {
-          setConnectCopyId(null);
-          void loadTodayData(visibleWeekStartRef.current);
-        }}
-      />
       {setupSheet}
       {cardMode ? (
         <View style={[styles.createdCard, { bottom: tabBarHeight + space.sm }]}>

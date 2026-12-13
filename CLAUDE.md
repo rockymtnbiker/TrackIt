@@ -21,10 +21,15 @@ The design canvas is online ("TrackIt — fresh-eyes layout and screens"). Rich 
 - Use the theme tokens in src/theme (colors, space, radius, tap, fonts, text) for all new UI. Do not hardcode colors in new code. Minimum tap target 44.
 - Fonts: Dec 3: the app uses the iOS system font (not Inter or Space Grotesk). The canvas boards still show Inter and Space Grotesk; follow the boards for size, weight and layout only.
 - Commit locally after each slice with a clear message. Do NOT push and do NOT run eas; Rich does that.
-- Do NOT run SQL against Supabase. Write migrations to supabase/migrations/ and show them to Rich; he runs them in the dashboard. Dev and hosted apps share one database, so be careful with anything that changes or deletes data. Check the live Table Editor, not only the migration files, when unsure of the schema.
+- Do NOT run SQL against Supabase. Write migrations to supabase/migrations/ and give Rich the link; he runs them in the dashboard. Dev and hosted apps share one database, so be careful with anything that changes or deletes data. Check the live Table Editor, not only the migration files, when unsure of the schema.
 - Native changes (new native libraries, Apple sign-in, Declared Age Range) need a new TestFlight build, not an OTA update. Say so when a slice needs one.
 - Windows PowerShell: run git commands on separate lines (no &&).
 - Never put API keys in the app. The OpenAI key lives only in a Supabase Edge Function secret.
+
+## Reporting to Rich
+- Never print SQL in the chat. Write it to the migration file, give Rich the link, say in one or two lines what it changes, and warn him if it deletes or overwrites data.
+- Don't print file contents or diffs unless Rich asks.
+- Keep end-of-task reports to 5 lines: what changed, the commit, what Rich needs to run, and what to test. Questions for Rich and errors don't count toward the 5 lines: list them separately below the report, each as short as possible.
 
 ## App copy rules
 - Never use the word "habit" in app copy. Say "reach your goals".

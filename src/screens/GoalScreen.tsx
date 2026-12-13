@@ -38,8 +38,6 @@ import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { KeyboardSafe } from '../components/KeyboardSafe';
 import { useReflectTheme } from '../constants/reflectTheme';
-import { ConnectGroupGoalCard, ConnectGroupGoalSheet, useDismissedGroupPrompts } from '../components/ConnectGroupGoal';
-import { connectCandidates } from '../lib/groupGoalShape';
 import { disconnectGoal, getGroup, updateGroupGoal, type GroupGoalInput } from '../lib/groupsApi';
 import { REFLECT_POINT, useReflectPoint } from '../lib/reflectPoint';
 import { showActionSheet } from '../components/showActionSheet';
@@ -491,8 +489,6 @@ export default function GoalScreen({ navigation, route, section }: Props) {
   const groupLabels = useGroupGoalLabels([node?.groupGoalId]);
   const groupLabel = node?.groupGoalId ? groupLabels.get(node.groupGoalId) : undefined;
   const [groupAdmin, setGroupAdmin] = useState(false);
-  const { dismissed, dismiss } = useDismissedGroupPrompts(user?.id);
-  const [connectOpen, setConnectOpen] = useState(false);
   const [nodes, setNodes] = useState<Goal[]>([]);
   const [entries, setEntries] = useState<GoalEntry[]>([]);
   const [stepSheetOpen, setStepSheetOpen] = useState(false);
@@ -1581,26 +1577,10 @@ export default function GoalScreen({ navigation, route, section }: Props) {
                     onChanged: () => {
                       void load();
                     },
-                    onConnect:
-                      node.groupLink === 'connected' ? undefined : () => setConnectOpen(true),
                   }
                 : null
             }
           />
-          {node.groupGoalId &&
-          node.groupLink !== 'connected' &&
-          groupLabel &&
-          !dismissed.has(node.groupGoalId) &&
-          connectCandidates(node, nodes).length > 0 ? (
-            <ConnectGroupGoalCard
-              groupName={groupLabel.name}
-              title={node.title || 'Untitled'}
-              onConnect={() => setConnectOpen(true)}
-              onKeepSeparate={() => {
-                void dismiss(node.groupGoalId as string);
-              }}
-            />
-          ) : null}
           {node.parentId == null ? <ShareWithSection goalId={node.id} /> : null}
           </>
         )}
@@ -1608,21 +1588,6 @@ export default function GoalScreen({ navigation, route, section }: Props) {
         )}
       </ScrollView>
 
-      <ConnectGroupGoalSheet
-        visible={connectOpen && node.groupLink !== 'connected'}
-        copy={node.groupLink === 'connected' ? null : node}
-        goals={nodes}
-        groupName={groupLabel?.name ?? ''}
-        onClose={() => setConnectOpen(false)}
-        onConnected={(personalGoalId) => {
-          setConnectOpen(false);
-          if (personalGoalId === goalId) {
-            void load();
-            return;
-          }
-          navigation.setParams({ goalId: personalGoalId });
-        }}
-      />
       {isStepNode ? (
         <StepStatusSheet
           step={node}

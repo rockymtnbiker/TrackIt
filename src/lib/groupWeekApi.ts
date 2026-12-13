@@ -24,6 +24,8 @@ export type GroupWeekMember = {
   doneOn: string | null;
   /** One-time goals: their copy's percent (100 once done); null when unset or no copy. */
   progressPct: number | null;
+  /** Slice 14e: how this member is linked now: their copy, their own goal connected, or neither. */
+  link: 'copy' | 'connected' | null;
 };
 
 /** repeats, adds up, or one time (slice 14f). */
@@ -102,6 +104,7 @@ function mapMember(row: Json): GroupWeekMember {
     days: Array.isArray(row.days) ? row.days.map(day).filter(Boolean) : [],
     doneOn: day(row.done_on) || null,
     progressPct: numOrNull(row.progress_pct),
+    link: row.link === 'copy' || row.link === 'connected' ? row.link : null,
   };
 }
 

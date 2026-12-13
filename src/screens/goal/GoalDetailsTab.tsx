@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { DatePickerModal } from '../../components/DatePickerModal';
 import { RepeatFields } from '../../components/goal/RepeatFields';
-import { useGroupGoalLabels } from '../../components/GroupGoalTag';
+import { GoalGroupLink } from '../../components/GoalGroupLink';
 import { KeyboardSafe } from '../../components/KeyboardSafe';
 import { TimeWheelSheet } from '../../components/TimeWheelSheet';
 import { dateAtClock, normalizeClock } from '../../lib/clock';
@@ -23,6 +23,7 @@ import {
   type GoalShape,
 } from '../../lib/goalShape';
 import { updateGoal, type GoalUpdates } from '../../lib/goalTreeApi';
+import { unitChanged } from '../../lib/groupGoalShape';
 import { parseLocalDate, toLocalDateString, todayLocal } from '../../lib/localDate';
 import {
   DEFAULT_REMINDER,
@@ -85,11 +86,10 @@ export function GoalDetailsTab({
   const [saving, setSaving] = useState(false);
   const [pickingDate, setPickingDate] = useState(false);
   const [pickingTime, setPickingTime] = useState(false);
-  const labels = useGroupGoalLabels([goal.groupGoalId]);
-  const groupLabel = goal.groupGoalId ? labels.get(goal.groupGoalId) : undefined;
-
-  // A group goal's plan comes from the group (version 1 rule); a group copy's name and why too.
-  const planLocked = goal.groupGoalId != null;
+  // A group copy's plan, name and why come from the group. Slice 14e: a connected goal's plan
+  // stays the member's own (only its unit is held while it is connected).
+  const connected = goal.groupGoalId != null && goal.groupLink === 'connected';
+  const planLocked = goal.groupGoalId != null && !connected;
   const nameLocked = goal.groupLink === 'copy';
 
   useEffect(() => {
@@ -139,7 +139,12 @@ export function GoalDetailsTab({
         updates.targetEndDate = draft.targetDate;
       }
       if (shapeDirty) {
-        Object.assign(updates, repeatFieldsFor(draft.shape));
+        const fields = repeatFieldsFor(draft.shape);
+        if (connected && unitChanged(goal.unit, fields.unit)) {
+          Alert.alert('Disconnect first to change the unit.');
+          return;
+        }
+        Object.assign(updates, fields);
       }
     }
     const reminderTime = draft.remindOn
@@ -307,17 +312,7 @@ export function GoalDetailsTab({
           </Pressable>
         </View>
 
-        {goal.groupGoalId ? (
-          <>
-            <Text style={styles.label}>Group goal</Text>
-            <View style={styles.row}>
-              <Text style={[styles.rowValue, styles.flex, styles.rowPadded]} numberOfLines={2}>
-                {groupLabel?.name ?? 'Group goal'}
-                {goal.groupLink === 'connected' ? ' · Connected' : ''}
-              </Text>
-            </View>
-          </>
-        ) : null}
+        <GoalGroupLink goal={goal} onChanged={onSaved} />
 
         <Pressable
           onPress={() => void save()}

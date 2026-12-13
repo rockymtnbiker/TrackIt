@@ -8,7 +8,7 @@ import { useSettings } from '../../context/SettingsContext';
 import { formatAmount } from '../../lib/goalDetailText';
 import { groupUnreadCount } from '../../lib/groupChatApi';
 import { getGroup, groupErrorMessage, type GroupDetail } from '../../lib/groupsApi';
-import { countText, getGroupWeek, isOnPace, type GroupWeek } from '../../lib/groupWeekApi';
+import { countText, doneCountText, getGroupWeek, isOnPace, type GroupWeek } from '../../lib/groupWeekApi';
 import { todayLocal } from '../../lib/localDate';
 import { startOfWeek } from '../../lib/week';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
@@ -62,6 +62,8 @@ export default function GroupHomeScreen({ navigation, route }: Props) {
 
   const admin = group?.role === 'admin';
   const goals = week?.goals ?? [];
+  // Only one-time goals (slice 14f): no weekly percent or streak, just the goal rows.
+  const onlyOnce = goals.length > 0 && goals.every((goal) => goal.kind === 'once');
   const single = goals.length === 1 ? goals[0] : null;
   const pct = single ? single.pct : (week?.overallPct ?? 0);
   const memberCount = week?.memberCount ?? group?.memberCount ?? 0;
@@ -91,6 +93,7 @@ export default function GroupHomeScreen({ navigation, route }: Props) {
           </>
         ) : (
           <>
+            {onlyOnce ? null : (
             <View style={parts.card}>
               <Text style={parts.eyebrow}>THIS WEEK</Text>
               <View style={parts.bigRow}>
@@ -109,6 +112,7 @@ export default function GroupHomeScreen({ navigation, route }: Props) {
                 </View>
               </View>
             </View>
+            )}
 
             <View style={styles.sectionHead}>
               <Text style={styles.section}>GROUP GOALS</Text>
@@ -131,7 +135,11 @@ export default function GroupHomeScreen({ navigation, route }: Props) {
                 key={goal.groupGoalId}
                 tall
                 title={goal.title}
-                subtitle={`${formatAmount(goal.totalDone)} of ${formatAmount(goal.totalTarget)} · ${goal.pct}%`}
+                subtitle={
+                  goal.kind === 'once'
+                    ? doneCountText(goal)
+                    : `${formatAmount(goal.totalDone)} of ${formatAmount(goal.totalTarget)} · ${goal.pct}%`
+                }
                 right={<Pace onPace={isOnPace(goal, weekStart)} />}
                 onPress={() => navigation.navigate('GroupGoal', { groupId, groupGoalId: goal.groupGoalId })}
                 label={`${goal.title}, ${countText(goal)}`}

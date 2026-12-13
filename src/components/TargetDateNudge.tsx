@@ -6,6 +6,8 @@ import { BottomSheet, SheetPrimaryButton, SheetSecondaryButton } from './BottomS
 
 /**
  * Active top-level goals whose target date has been reached, earliest target date first.
+ * Group copies are left out (slice 14f): only the admin changes a group goal's date, so "Not yet"
+ * could not set a new one. A member's own goal connected to a group keeps the banner.
  * Home shows a banner for the first one only; the next shows once that one is answered
  * (achieved, or given a new date through "Not yet").
  */
@@ -13,7 +15,14 @@ export function targetDateReached(nodes: Goal[], today: string): Goal[] {
   return nodes
     .filter((goal) => {
       const target = goal.targetEndDate?.slice(0, 10);
-      return goal.parentId == null && goal.status === 'active' && target != null && target <= today;
+      const groupCopy = goal.groupGoalId != null && goal.groupLink !== 'connected';
+      return (
+        goal.parentId == null &&
+        goal.status === 'active' &&
+        !groupCopy &&
+        target != null &&
+        target <= today
+      );
     })
     .sort(
       (a, b) =>

@@ -75,6 +75,11 @@ export function groupClosedLine(goal: Goal, today: string, groupName: string | n
   return groupName ? `Closed by ${groupName} · ${day}` : `Closed · ${day}`;
 }
 
+/** An Achieved copy of a group goal (slice 14f): it keeps the group tag in Past goals. */
+export function isAchievedGroupCopy(goal: Goal): boolean {
+  return goal.status === 'achieved' && goal.groupGoalId != null && goal.groupLink !== 'connected';
+}
+
 /** A Closed copy of a group goal the admin closed: reopening makes it the member's own goal. */
 export function isClosedGroupCopy(goal: Goal): boolean {
   return goal.status === 'closed' && goal.groupGoalId != null && goal.groupLink !== 'connected';

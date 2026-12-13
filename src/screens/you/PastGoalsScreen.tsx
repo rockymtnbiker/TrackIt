@@ -13,7 +13,7 @@ import type { YouStackParamList } from '../../navigation/YouStackNavigator';
 import { colors, fonts, radius, space, tap } from '../../theme';
 import type { Goal } from '../../types/goal';
 import { PastGoalBadge } from './PastGoalBadge';
-import { endDay, isClosedGroupCopy, monthYear, pastGoals } from './pastGoalText';
+import { endDay, isAchievedGroupCopy, isClosedGroupCopy, monthYear, pastGoals } from './pastGoalText';
 
 type Props = NativeStackScreenProps<YouStackParamList, 'PastGoals'>;
 
@@ -67,7 +67,9 @@ export default function PastGoalsScreen({ navigation }: Props) {
 
   const shown = (goals ?? []).filter((goal) => filter === 'all' || goal.status === filter);
   const labels = useGroupGoalLabels(
-    (goals ?? []).map((goal) => (isClosedGroupCopy(goal) ? goal.groupGoalId : null)),
+    (goals ?? []).map((goal) =>
+      isClosedGroupCopy(goal) || isAchievedGroupCopy(goal) ? goal.groupGoalId : null,
+    ),
   );
 
   return (
@@ -101,7 +103,11 @@ export default function PastGoalsScreen({ navigation }: Props) {
           {shown.length === 0 ? <Text style={styles.empty}>{EMPTY[filter]}</Text> : null}
           {shown.map((goal) => {
             const group = goal.groupGoalId ? labels.get(goal.groupGoalId) : undefined;
-            const groupName = group?.closed && isClosedGroupCopy(goal) ? group.name : null;
+            // Closed: only when the admin closed the group goal. Achieved: always (slice 14f).
+            const groupName =
+              group && ((group.closed && isClosedGroupCopy(goal)) || isAchievedGroupCopy(goal))
+                ? group.name
+                : null;
             return (
             <Pressable
               key={goal.id}

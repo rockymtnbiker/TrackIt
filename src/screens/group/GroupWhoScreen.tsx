@@ -10,6 +10,7 @@ import { getGroup, groupErrorMessage } from '../../lib/groupsApi';
 import {
   countText,
   daysText,
+  memberDoneText,
   getGroupWeek,
   initials,
   weekRangeText,
@@ -85,6 +86,14 @@ export default function GroupWhoScreen({ navigation, route }: Props) {
   const canGoBack = goal != null && goal.firstWeek !== '' && weekStart > goal.firstWeek;
   const privateView = week != null && !week.showMemberProgress;
   const members = goal?.members ?? [];
+  // One time (slice 14f): done or not, with no weeks to page through; always as of now.
+  const once = goal?.kind === 'once';
+
+  useEffect(() => {
+    if (once && weekStart !== currentWeek) {
+      setWeekStart(currentWeek);
+    }
+  }, [once, weekStart, currentWeek]);
 
   return (
     <View style={[parts.screen, { paddingTop: insets.top + space.sm }]}>
@@ -119,6 +128,7 @@ export default function GroupWhoScreen({ navigation, route }: Props) {
           </ScrollView>
         ) : null}
 
+        {once ? null : (
         <View style={styles.weekRow}>
           <Pressable
             onPress={() => setWeekStart((value) => addDays(value, -7))}
@@ -144,6 +154,7 @@ export default function GroupWhoScreen({ navigation, route }: Props) {
             <Ionicons name="chevron-forward" size={20} color={colors.text} />
           </Pressable>
         </View>
+        )}
 
         {loading && !week ? (
           <ActivityIndicator color={colors.blue} style={styles.loading} />
@@ -176,7 +187,11 @@ export default function GroupWhoScreen({ navigation, route }: Props) {
                           <Text style={styles.memberName} numberOfLines={1}>
                             {me ? 'You' : member.screenName}
                           </Text>
-                          {member.hit ? (
+                          {once ? (
+                            <Text style={member.hit ? styles.done : styles.count}>
+                              {member.hit ? memberDoneText(member) : 'Not done yet'}
+                            </Text>
+                          ) : member.hit ? (
                             <Text style={styles.done}>Done</Text>
                           ) : (
                             <Text style={styles.count}>
@@ -186,8 +201,12 @@ export default function GroupWhoScreen({ navigation, route }: Props) {
                             </Text>
                           )}
                         </View>
-                        <MemberBar member={member} />
-                        <Text style={styles.days}>{daysText(member.days, isCurrent)}</Text>
+                        {once ? null : (
+                          <>
+                            <MemberBar member={member} />
+                            <Text style={styles.days}>{daysText(member.days, isCurrent)}</Text>
+                          </>
+                        )}
                       </View>
                     </View>
                   );

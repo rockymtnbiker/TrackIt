@@ -47,8 +47,8 @@ import { colors, radius, space, tap, text } from '../../theme';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'GroupGoalForm'>;
 
-/** One time comes to groups in slice 14f. */
-const GROUP_KINDS = KINDS.filter((kind) => kind.value !== 'once');
+/** Repeats, One time (slice 14f) and Adds up, as on the Create goal sheet. */
+const GROUP_KINDS = KINDS;
 
 type AddDraft = GoalShape & { title: string; why: string; targetDate: string | null };
 
@@ -158,6 +158,8 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
   const [template, setTemplate] = useState<GroupGoalTemplate | null>(null);
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
+  /** Edit, one time only: the target date being set. */
+  const [editDate, setEditDate] = useState<string | null>(null);
   const [loading, setLoading] = useState(editing);
   const [pickingDate, setPickingDate] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -180,6 +182,7 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
         if (found) {
           setName(found.title);
           setAmount(shapeOf(found).amount);
+          setEditDate(found.targetEndDate);
         } else {
           setError('This group goal is no longer here.');
         }
@@ -213,7 +216,7 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
   const canSave = editing
     ? template != null &&
       name.trim().length > 0 &&
-      (!shape || !targetEditable(shape) || parseAmount(amount) != null) &&
+      (!shape || shape.kind === 'once' || !targetEditable(shape) || parseAmount(amount) != null) &&
       !saving
     : draft.title.trim().length > 0 && !saving;
 
@@ -229,11 +232,15 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
           title: name.trim(),
           why: template.why,
           unit: template.unit,
-          targetAmount: targetEditable(shape) ? storedTarget(shape, amount) : template.targetAmount,
+          targetAmount:
+            shape.kind !== 'once' && targetEditable(shape)
+              ? storedTarget(shape, amount)
+              : template.targetAmount,
           repeatPeriod: template.repeatPeriod,
           plannedDays: template.plannedDays,
           timesPerDay: template.timesPerDay,
-          targetEndDate: template.targetEndDate,
+          // Only a one-time goal's date can change (slice 14f).
+          targetEndDate: shape.kind === 'once' ? editDate : template.targetEndDate,
         };
         await updateGroupGoal(template.id, input);
       } else {
@@ -241,7 +248,8 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
         const why = draft.why.trim();
         await createGroupGoal(groupId, {
           title: draft.title.trim(),
-          why: why && why !== WHY_START.trim() ? why : null,
+          // One time has no why (slice 14f).
+          why: draft.kind !== 'once' && why && why !== WHY_START.trim() ? why : null,
           unit: fields.unit,
           targetAmount: fields.targetAmount,
           repeatPeriod: fields.repeatPeriod,
@@ -275,6 +283,44 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
 
   const title = editing ? 'Edit group goal' : 'Add a group goal';
   const monthly = shape?.kind === 'repeats' && shape.cadence === 'monthly';
+  const once = editing ? shape?.kind === 'once' : draft.kind === 'once';
+  const pickedDate = editing ? editDate : draft.targetDate;
+  const setPickedDate = (value: string | null) => {
+    if (editing) {
+      setEditDate(value);
+    } else {
+      update({ targetDate: value });
+    }
+  };
+
+  const dateRow = (
+    <View style={styles.dateRow}>
+      <Pressable
+        onPress={() => setPickingDate(true)}
+        accessibilityRole="button"
+        accessibilityLabel={
+          pickedDate
+            ? `Target date (optional), ${formatTargetDate(pickedDate)}`
+            : 'Target date (optional)'
+        }
+        style={({ pressed }) => [styles.dateButton, pressed && styles.pressed]}
+      >
+        <Ionicons name="calendar-outline" size={18} color={colors.muted} />
+        <Text style={styles.dateLabel}>Target date (optional)</Text>
+        {pickedDate ? <Text style={styles.dateValue}>{formatTargetDate(pickedDate)}</Text> : null}
+      </Pressable>
+      {pickedDate ? (
+        <Pressable
+          onPress={() => setPickedDate(null)}
+          accessibilityRole="button"
+          accessibilityLabel="Clear target date"
+          style={({ pressed }) => [styles.clearButton, pressed && styles.pressed]}
+        >
+          <Ionicons name="close-circle" size={20} color={colors.muted} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
 
   return (
     <KeyboardSafe style={styles.screen} keyboardVerticalOffset={0}>
@@ -313,7 +359,17 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
                 accessibilityLabel="Goal name"
               />
 
-              {targetEditable(shape) ? (
+              {once ? (
+                <>
+                  {dateRow}
+                  <View style={styles.locked}>
+                    <LockedRow label="Kind of goal" value="One time" last />
+                  </View>
+                  <Text style={styles.note}>Name and target date changes show right away.</Text>
+                </>
+              ) : null}
+
+              {once ? null : targetEditable(shape) ? (
                 <>
                   <Text style={styles.label}>{targetLabel(shape)}</Text>
                   <View style={styles.amountRow}>
@@ -330,6 +386,8 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
                 </>
               ) : null}
 
+              {once ? null : (
+              <>
               <View style={styles.locked}>
                 <LockedRow
                   label="Kind of goal"
@@ -368,6 +426,8 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
                   ? 'Name changes show right away. A new target starts next month.'
                   : 'Name changes show right away. A new target starts next week.'}
               </Text>
+              </>
+              )}
             </>
           ) : null
         ) : (
@@ -384,14 +444,18 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
               accessibilityLabel="Goal name"
             />
 
-            <Text style={styles.label}>Why does this matter? Finish this sentence</Text>
-            <TextInput
-              value={draft.why}
-              onChangeText={(why) => update({ why })}
-              style={[styles.input, styles.multiline]}
-              multiline
-              accessibilityLabel="Why it matters"
-            />
+            {once ? null : (
+              <>
+                <Text style={styles.label}>Why does this matter? Finish this sentence</Text>
+                <TextInput
+                  value={draft.why}
+                  onChangeText={(why) => update({ why })}
+                  style={[styles.input, styles.multiline]}
+                  multiline
+                  accessibilityLabel="Why it matters"
+                />
+              </>
+            )}
 
             <Text style={styles.label}>What kind of goal?</Text>
             <View style={styles.segments} accessibilityRole="radiogroup">
@@ -413,36 +477,9 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
               })}
             </View>
 
-            <RepeatFields shape={draft} onChange={update} />
+            {once ? null : <RepeatFields shape={draft} onChange={update} />}
 
-            <View style={styles.dateRow}>
-              <Pressable
-                onPress={() => setPickingDate(true)}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  draft.targetDate
-                    ? `Target date (optional), ${formatTargetDate(draft.targetDate)}`
-                    : 'Target date (optional)'
-                }
-                style={({ pressed }) => [styles.dateButton, pressed && styles.pressed]}
-              >
-                <Ionicons name="calendar-outline" size={18} color={colors.muted} />
-                <Text style={styles.dateLabel}>Target date (optional)</Text>
-                {draft.targetDate ? (
-                  <Text style={styles.dateValue}>{formatTargetDate(draft.targetDate)}</Text>
-                ) : null}
-              </Pressable>
-              {draft.targetDate ? (
-                <Pressable
-                  onPress={() => update({ targetDate: null })}
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear target date"
-                  style={({ pressed }) => [styles.clearButton, pressed && styles.pressed]}
-                >
-                  <Ionicons name="close-circle" size={20} color={colors.muted} />
-                </Pressable>
-              ) : null}
-            </View>
+            {dateRow}
           </>
         )}
       </ScrollView>
@@ -484,11 +521,11 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
       {pickingDate ? (
         <DatePickerModal
           title="Target date"
-          value={draft.targetDate ? parseLocalDate(draft.targetDate) : null}
+          value={pickedDate ? parseLocalDate(pickedDate) : null}
           minimumDate={parseLocalDate(todayLocal())}
           rollForward
           onConfirm={(date) => {
-            update({ targetDate: toLocalDateString(date) });
+            setPickedDate(toLocalDateString(date));
             setPickingDate(false);
           }}
           onCancel={() => setPickingDate(false)}

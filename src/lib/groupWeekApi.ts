@@ -20,15 +20,25 @@ export type GroupWeekMember = {
   hit: boolean;
   /** Days logged this week, YYYY-MM-DD, oldest first. */
   days: string[];
+  /** One-time goals (slice 14f): the day they finished, when known. */
+  doneOn: string | null;
+  /** One-time goals: their copy's percent (100 once done); null when unset or no copy. */
+  progressPct: number | null;
 };
+
+/** repeats, adds up, or one time (slice 14f). */
+export type GroupGoalKind = 'repeats' | 'addsUp' | 'once';
 
 export type GroupWeekGoal = {
   groupGoalId: string;
+  kind: GroupGoalKind;
   title: string;
   unit: string | null;
   perPersonTarget: number | null;
   repeatPeriod: 'week' | 'month' | null;
   plannedDays: number[] | null;
+  targetEndDate: string | null;
+  /** One time: members done (as of the week's end) and every current member. */
   totalDone: number;
   totalTarget: number;
   pct: number;
@@ -90,18 +100,35 @@ function mapMember(row: Json): GroupWeekMember {
     pct: num(row.pct),
     hit: row.hit === true,
     days: Array.isArray(row.days) ? row.days.map(day).filter(Boolean) : [],
+    doneOn: day(row.done_on) || null,
+    progressPct: numOrNull(row.progress_pct),
   };
 }
 
 function mapGoal(row: Json): GroupWeekGoal {
   const period = row.repeat_period === 'week' || row.repeat_period === 'month' ? row.repeat_period : null;
+  const unit = typeof row.unit === 'string' && row.unit.trim() ? row.unit.trim() : null;
+  const plannedDays = Array.isArray(row.planned_days) ? row.planned_days.map(num) : null;
+  // Before the 14f migration there is no kind: read it from the shape.
+  const kind: GroupGoalKind =
+    row.kind === 'once' || row.kind === 'repeats'
+      ? row.kind
+      : row.kind === 'adds_up'
+        ? 'addsUp'
+        : plannedDays == null
+          ? unit == null
+            ? 'once'
+            : 'addsUp'
+          : 'repeats';
   return {
     groupGoalId: str(row.group_goal_id),
+    kind,
     title: str(row.title),
-    unit: typeof row.unit === 'string' && row.unit.trim() ? row.unit.trim() : null,
+    unit,
     perPersonTarget: numOrNull(row.per_person_target),
     repeatPeriod: period,
-    plannedDays: Array.isArray(row.planned_days) ? row.planned_days.map(num) : null,
+    plannedDays,
+    targetEndDate: day(row.target_end_date) || null,
     totalDone: num(row.total_done),
     totalTarget: num(row.total_target),
     pct: num(row.pct),
@@ -155,8 +182,25 @@ export function unitWord(goal: Pick<GroupWeekGoal, 'unit'>): string {
   return goal.unit ?? 'times';
 }
 
-/** "11 of 18 runs". */
+/** One time (slice 14f): "4 of 6 done". */
+export function doneCountText(goal: Pick<GroupWeekGoal, 'totalDone' | 'totalTarget'>): string {
+  return `${formatAmount(goal.totalDone)} of ${formatAmount(goal.totalTarget)} done`;
+}
+
+/** One time, one person: "Done Dec 12", "Done", "40% done" or "Not done yet". */
+export function memberDoneText(member: Pick<GroupWeekMember, 'hit' | 'doneOn' | 'progressPct'>): string {
+  if (member.hit) {
+    return member.doneOn ? `Done ${shortDate(member.doneOn)}` : 'Done';
+  }
+  const pct = member.progressPct ?? 0;
+  return pct > 0 ? `${Math.round(pct)}% done` : 'Not done yet';
+}
+
+/** "11 of 18 runs"; one time: "4 of 6 done". */
 export function countText(goal: GroupWeekGoal): string {
+  if (goal.kind === 'once') {
+    return doneCountText(goal);
+  }
   return `${formatAmount(goal.totalDone)} of ${formatAmount(goal.totalTarget)} ${unitWord(goal)}`;
 }
 

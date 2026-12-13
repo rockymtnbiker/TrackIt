@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
 import { formatAmount } from '../../lib/goalDetailText';
+import { formatTargetDate } from '../../lib/goalShape';
 import {
   addGroupGoalToMyGoals,
   getGroup,
@@ -16,10 +17,12 @@ import {
 } from '../../lib/groupsApi';
 import {
   countText,
+  doneCountText,
   getGroupGoalWeeks,
   getGroupWeek,
   initials,
   isOnPace,
+  memberDoneText,
   perPersonText,
   shortDate,
   unitWord,
@@ -89,6 +92,8 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
   const faces = (goal?.members ?? []).slice(0, 4);
   const aim = goal ? perPersonText(goal) : null;
   const currentTarget = goal?.totalTarget ?? 0;
+  // One time (slice 14f): a Done card instead of the week, and bars of people finished by week.
+  const once = goal?.kind === 'once';
 
   const addMine = async () => {
     if (adding) {
@@ -131,7 +136,21 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
               {goal.title}
             </Text>
             {aim ? <Text style={parts.subtitle}>{aim}</Text> : null}
+            {once && goal.targetEndDate ? (
+              <Text style={parts.subtitle}>{`Target date ${formatTargetDate(goal.targetEndDate)}`}</Text>
+            ) : null}
 
+            {once ? (
+              <View style={[parts.card, styles.firstCard]}>
+                <Text style={parts.eyebrow}>DONE</Text>
+                <View style={parts.bigRow}>
+                  <Text style={parts.big} numberOfLines={1} adjustsFontSizeToFit>
+                    {doneCountText(goal)}
+                  </Text>
+                </View>
+                <ProgressBar pct={goal.pct} />
+              </View>
+            ) : (
             <View style={[parts.card, styles.firstCard]}>
               <View style={parts.cardHead}>
                 <Text style={parts.eyebrow}>THIS WEEK</Text>
@@ -143,10 +162,13 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
               </View>
               <ProgressBar pct={goal.pct} />
             </View>
+            )}
 
             <View style={parts.card}>
               <Text style={parts.eyebrow}>
-                {`${unitWord(goal).toUpperCase()} PER WEEK, OUT OF ${formatAmount(currentTarget)}`}
+                {once
+                  ? `FINISHED BY WEEK, OUT OF ${formatAmount(currentTarget)}`
+                  : `${unitWord(goal).toUpperCase()} PER WEEK, OUT OF ${formatAmount(currentTarget)}`}
               </Text>
               <View style={styles.chart}>
                 {bars.map((bar, index) => {
@@ -191,12 +213,16 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
               subtitle="Day by day, by person"
               onPress={() => navigation.navigate('GroupWho', { groupId, groupGoalId })}
             />
-            {mine ? (
+            {mine && mine.goalId ? (
               <NavRow
                 tall
                 left={<Initial letters={initials(mine)} size={40} />}
                 title="Your copy"
-                subtitle={`${formatAmount(mine.done)} of ${formatAmount(mine.target ?? 0)} this week`}
+                subtitle={
+                  once
+                    ? memberDoneText(mine)
+                    : `${formatAmount(mine.done)} of ${formatAmount(mine.target ?? 0)} this week`
+                }
                 onPress={() => navigation.navigate('Goal', { goalId: mine.goalId })}
               />
             ) : (

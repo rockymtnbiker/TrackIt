@@ -1386,17 +1386,17 @@ function DoRow({
       </Pressable>
       <View style={styles.checklistContent}>
         <View style={styles.titleLine}>
-          <Text style={[styles.checklistTitle, done && styles.checklistTitleDone]}>
-            {title}
-          </Text>
           {groupName ? (
             <Ionicons
               name="people-outline"
               size={15}
-              color={colors.muted}
+              color={colors.blue}
               accessibilityLabel={`Group goal: ${groupName}`}
             />
           ) : null}
+          <Text style={[styles.checklistTitle, done && styles.checklistTitleDone]}>
+            {title}
+          </Text>
           {fresh ? (
             <View style={styles.newPill}>
               <Text style={styles.newPillText}>New</Text>

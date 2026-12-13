@@ -320,7 +320,7 @@ export default function GroupMembersScreen({ navigation, route }: Props) {
             </Text>
             {since ? <Text style={styles.sheetSince}>{since}</Text> : null}
           </View>
-          {blocked ? (
+          {blocked && !admin ? (
             <>
               <Text style={styles.sheetLine}>{`You blocked ${name}. One-on-one messages are off.`}</Text>
               <SheetPrimaryButton label="Unblock" onPress={() => void unblock(member)} disabled={busy} />
@@ -328,6 +328,9 @@ export default function GroupMembersScreen({ navigation, route }: Props) {
             </>
           ) : admin ? (
             <>
+              {blocked ? (
+                <Text style={styles.sheetLine}>{`You blocked ${name}. One-on-one messages are off.`}</Text>
+              ) : null}
               {member.role === 'member' ? (
                 <SheetPrimaryButton
                   label="Make admin"
@@ -340,7 +343,11 @@ export default function GroupMembersScreen({ navigation, route }: Props) {
               <SheetSecondaryButton label="Remove from group" onPress={() => openSheet({ kind: 'remove', member })} />
               <View style={styles.links}>
                 <LinkButton label="Report" onPress={() => swapTo(() => setReportTarget(member))} />
-                <LinkButton label="Block" onPress={() => swapTo(() => setBlockTarget(member))} />
+                {blocked ? (
+                  <LinkButton label="Unblock" onPress={() => void unblock(member)} />
+                ) : (
+                  <LinkButton label="Block" onPress={() => swapTo(() => setBlockTarget(member))} />
+                )}
               </View>
             </>
           ) : (

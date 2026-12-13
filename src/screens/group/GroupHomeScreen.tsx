@@ -75,7 +75,7 @@ export default function GroupHomeScreen({ navigation, route }: Props) {
         <CircleButton icon="chevron-back" label="Back" onPress={() => navigation.goBack()} />
         <View style={parts.headerSpacer} />
         {memberCount > 0 ? <Text style={parts.headerNote}>{plural(memberCount, 'member', 'members')}</Text> : null}
-        {admin ? <CircleButton icon="settings-outline" label="Group settings" onPress={() => navigation.navigate('GroupSettings', { groupId })} /> : null}
+        {admin ? <CircleButton icon="settings-outline" label="Group settings" tint={colors.blue} onPress={() => navigation.navigate('GroupSettings', { groupId })} /> : null}
       </View>
       <ScrollView contentContainerStyle={[parts.content, { paddingBottom: tabBarHeight + space.xl }]}>
         <Text style={parts.title} accessibilityRole="header">

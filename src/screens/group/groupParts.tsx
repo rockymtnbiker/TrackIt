@@ -10,11 +10,14 @@ export function CircleButton({
   label,
   onPress,
   disabled,
+  tint = colors.text,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  /** Icon color; the admin gear is blue. */
+  tint?: string;
 }) {
   return (
     <Pressable
@@ -24,7 +27,7 @@ export function CircleButton({
       accessibilityLabel={label}
       style={({ pressed }) => [parts.circle, pressed && parts.pressed]}
     >
-      <Ionicons name={icon} size={22} color={colors.text} />
+      <Ionicons name={icon} size={22} color={tint} />
     </Pressable>
   );
 }

@@ -5,6 +5,7 @@ import BadgesScreen from '../screens/you/BadgesScreen';
 import LearnVideosScreen from '../screens/you/LearnVideosScreen';
 import PastGoalScreen from '../screens/you/PastGoalScreen';
 import PastGoalsScreen from '../screens/you/PastGoalsScreen';
+import PastGroupGoalScreen from '../screens/you/PastGroupGoalScreen';
 import HelpFeedbackScreen from '../screens/you/HelpFeedbackScreen';
 import MayaLevelScreen from '../screens/you/MayaLevelScreen';
 import ScreenNameEditScreen from '../screens/you/ScreenNameEditScreen';
@@ -30,6 +31,8 @@ export type YouStackParamList = {
   CommunityGuidelines: undefined;
   PastGoals: undefined;
   PastGoal: { goalId: string };
+  /** Slice C: a group goal in Past goals. */
+  PastGroupGoal: { entryId: string };
 };
 
 /**
@@ -42,6 +45,7 @@ const YOU_ROUTE_SHOWS_BAR: Record<keyof YouStackParamList, boolean> = {
   YouMain: true,
   PastGoals: true,
   PastGoal: true,
+  PastGroupGoal: true,
   Badges: true,
   LearnVideos: true,
   Settings: true,
@@ -84,6 +88,7 @@ export default function YouStackNavigator() {
       />
       <Stack.Screen name="PastGoals" component={PastGoalsScreen} />
       <Stack.Screen name="PastGoal" component={PastGoalScreen} />
+      <Stack.Screen name="PastGroupGoal" component={PastGroupGoalScreen} />
     </Stack.Navigator>
   );
 }

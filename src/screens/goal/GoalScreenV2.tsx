@@ -385,9 +385,9 @@ function GoalShell({ navigation, route }: Props) {
         text: 'Delete',
         onPress: () => {
           // Slice 14e: a connected goal disconnects first, so what it counted stays in the
-          // group totals and the member gets their copy back.
+          // group totals. Slice C: the group goal goes to Past goals as deleted.
           void (goal.groupGoalId != null && goal.groupLink === 'connected'
-            ? disconnectGoal(goal.id)
+            ? disconnectGoal(goal.id, 'deleted')
             : Promise.resolve()
           )
             .then(() => deleteGoal(goal.id))

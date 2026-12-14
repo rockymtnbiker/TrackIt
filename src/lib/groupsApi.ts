@@ -543,8 +543,12 @@ export async function connectGoalToGroupGoal(personalGoalId: string, groupGoalId
   }
 }
 
-export async function disconnectGoal(goalId: string): Promise<void> {
-  const { error } = await supabase.rpc('disconnect_goal', { p_goal_id: goalId });
+/** Slice C: reason 'deleted' when the goal is being deleted, so its Past goals entry says so. */
+export async function disconnectGoal(goalId: string, reason?: 'deleted'): Promise<void> {
+  const { error } = await supabase.rpc(
+    'disconnect_goal',
+    reason ? { p_goal_id: goalId, p_reason: reason } : { p_goal_id: goalId },
+  );
   if (error) {
     throw error;
   }
@@ -770,4 +774,91 @@ export async function acceptGroupInvite(
     status: statuses.find((status) => status === row.status) ?? 'invalid',
     groupId: typeof row.group_id === 'string' ? row.group_id : null,
   };
+}
+
+/** Slice C: how a member's tie to a group goal ended. */
+export type PastGroupEnded =
+  | 'disconnected'
+  | 'achieved'
+  | 'closed'
+  | 'deleted'
+  | 'group_closed'
+  | 'left'
+  | 'removed';
+
+/** Slice C: a group goal in the member's Past goals, with only their own runs. */
+export type PastGroupEntry = {
+  id: string;
+  groupGoalId: string | null;
+  title: string;
+  groupName: string | null;
+  unit: string | null;
+  once: boolean;
+  firstFrom: string | null;
+  lastTo: string | null;
+  ended: PastGroupEnded;
+  doneOn: string | null;
+  runs: number;
+  amount: number;
+  /** The goal it came from, while that goal still exists. */
+  sourceGoalId: string | null;
+  sourceTitle: string | null;
+  sourceStatus: string | null;
+};
+
+type PastGroupRow = {
+  id?: string;
+  group_goal_id?: string | null;
+  title?: string;
+  group_name?: string | null;
+  unit?: string | null;
+  once?: boolean;
+  first_from?: string | null;
+  last_to?: string | null;
+  ended?: string;
+  done_on?: string | null;
+  runs?: number | string;
+  amount?: number | string;
+  source_goal_id?: string | null;
+  source_title?: string | null;
+  source_status?: string | null;
+};
+
+const PAST_ENDED: PastGroupEnded[] = [
+  'disconnected',
+  'achieved',
+  'closed',
+  'deleted',
+  'group_closed',
+  'left',
+  'removed',
+];
+
+/** The member's group goal entries for Past goals, newest first. Empty before the migration. */
+export async function listMyPastGroupGoals(): Promise<PastGroupEntry[]> {
+  const { data, error } = await supabase.rpc('list_my_past_group_goals');
+  if (error || !Array.isArray(data)) {
+    return [];
+  }
+  return (data as PastGroupRow[])
+    .filter((row): row is PastGroupRow & { id: string } => Boolean(row.id))
+    .map((row) => ({
+      id: row.id,
+      groupGoalId: row.group_goal_id ?? null,
+      title: row.title ?? '',
+      groupName: row.group_name ?? null,
+      unit: row.unit ?? null,
+      once: row.once === true,
+      firstFrom: row.first_from ?? null,
+      lastTo: row.last_to ?? null,
+      ended: PAST_ENDED.includes(row.ended as PastGroupEnded)
+        ? (row.ended as PastGroupEnded)
+        : 'disconnected',
+      doneOn: row.done_on ?? null,
+      runs: Number(row.runs ?? 0) || 0,
+      amount: Number(row.amount ?? 0) || 0,
+      sourceGoalId: row.source_goal_id ?? null,
+      sourceTitle: row.source_title ?? null,
+      sourceStatus: row.source_status ?? null,
+    }));
 }

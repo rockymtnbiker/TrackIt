@@ -3,6 +3,7 @@ import { formatAmount } from '../../lib/goalShape';
 import { isFinished } from '../../lib/goalStatus';
 import { goalStartDate, isRepeating, isTracked, rollupTotal } from '../../lib/goalTree';
 import { parseLocalDate, toLocalDateString } from '../../lib/localDate';
+import type { PastGroupEntry } from '../../lib/groupsApi';
 import type { WeekStart } from '../../lib/settingsApi';
 import type { Goal, GoalEntry } from '../../types/goal';
 import { periodsOnTarget } from '../goal/goalSummary';
@@ -117,4 +118,55 @@ export function achievedProgress(
       : withUnit(total, goal.unit);
   }
   return '100%';
+}
+
+/** Slice C: a group goal entry shows Achieved when a one-time goal was finished while it counted. */
+export function isAchievedGroupEntry(entry: PastGroupEntry): boolean {
+  return entry.doneOn != null;
+}
+
+/** Slice C: the line under a group goal entry's title, by how the tie ended. */
+export function groupEntryLine(entry: PastGroupEntry, today: string): string {
+  const day = shortDate(entry.lastTo ?? today, today);
+  const group = entry.groupName?.trim() || null;
+  switch (entry.ended) {
+    case 'achieved':
+      return `Your goal was achieved · ${day}`;
+    case 'closed':
+      return `Your goal was closed · ${day}`;
+    case 'deleted':
+      return `Your goal was deleted · ${day}`;
+    case 'group_closed':
+      return group ? `Closed by ${group} · ${day}` : `Closed · ${day}`;
+    case 'left':
+      return `Left ${group ?? 'the group'} · ${day}`;
+    case 'removed':
+      return `Removed from ${group ?? 'the group'} · ${day}`;
+    default:
+      return `Disconnected ${day}`;
+  }
+}
+
+/** Slice C: "Nov 30 – Dec 14" for a group goal entry. */
+export function groupEntryDates(entry: PastGroupEntry, today: string): string {
+  const from = entry.firstFrom;
+  const to = entry.lastTo;
+  if (!from && !to) {
+    return '—';
+  }
+  if (!from || !to || from === to) {
+    return shortDate((from ?? to) as string, today);
+  }
+  return `${shortDate(from, today)} – ${shortDate(to, today)}`;
+}
+
+/** Slice C: what the member counted toward the group goal: "9 times", "12 km", or Done. */
+export function groupEntryCounted(entry: PastGroupEntry): string {
+  if (entry.once) {
+    return entry.doneOn ? 'Done' : 'Not done';
+  }
+  if (entry.unit) {
+    return withUnit(entry.amount, entry.unit);
+  }
+  return `${entry.runs} ${entry.runs === 1 ? 'time' : 'times'}`;
 }

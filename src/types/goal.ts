@@ -52,6 +52,8 @@ export type Goal = {
   groupGoalId: string | null;
   /** copy = the automatic group copy. connected = a personal goal linked to the group. */
   groupLink: 'copy' | 'connected' | null;
+  /** Slice B: the member's own name, kept while the goal is connected (it shows the group's name). */
+  ownTitle?: string | null;
   /** Entries on or after this time count toward the group. Null when the goal is not linked. */
   connectedAt: string | null;
   /** When the goal was closed, and why (private to him). Null unless Closed. */

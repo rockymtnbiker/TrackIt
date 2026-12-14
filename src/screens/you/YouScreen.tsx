@@ -20,6 +20,7 @@ import type { YouStackParamList } from '../../navigation/YouStackNavigator';
 import { colors, fonts, radius, space, tap } from '../../theme';
 import { ComingSoonTag } from './ComingSoonTag';
 import { IconSheet } from './IconSheet';
+import { listMyPastGroupGoals } from '../../lib/groupsApi';
 import { pastGoals } from './pastGoalText';
 
 type Props = NativeStackScreenProps<YouStackParamList, 'YouMain'>;
@@ -54,10 +55,10 @@ export default function YouScreen({ navigation }: Props) {
           }
         })
         .catch(() => {});
-      void getAllGoals(userId)
-        .then((all) => {
+      void Promise.all([getAllGoals(userId), listMyPastGroupGoals()])
+        .then(([all, groupEntries]) => {
           if (live) {
-            setPastCount(pastGoals(all).length);
+            setPastCount(pastGoals(all).length + groupEntries.length);
           }
         })
         .catch(() => {});

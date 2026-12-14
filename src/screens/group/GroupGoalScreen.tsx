@@ -344,7 +344,7 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
       />
       <DisconnectSheet
         visible={disconnectOpen && connected != null}
-        goalTitle={connected?.title.trim() || 'this goal'}
+        goalTitle={connected?.ownTitle?.trim() || connected?.title.trim() || 'Untitled'}
         groupGoalTitle={goal?.title ?? 'the group goal'}
         busy={linkBusy}
         error={linkError}

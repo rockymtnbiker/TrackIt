@@ -52,6 +52,7 @@ type GoalRow = {
   progress_pct?: number | string | null;
   group_goal_id?: string | null;
   group_link?: string | null;
+  own_title?: string | null;
   connected_at?: string | null;
   /** Version 2 (migration 20261203120000): when a goal was closed, and why. */
   closed_at?: string | null;
@@ -161,6 +162,7 @@ function mapRowToNode(row: GoalRow): Goal {
     progressPct: mapProgressPct(row.progress_pct),
     groupGoalId: row.group_goal_id ?? null,
     groupLink: row.group_link === 'copy' || row.group_link === 'connected' ? row.group_link : null,
+    ownTitle: row.own_title ?? null,
     connectedAt: row.connected_at ?? null,
     closedAt: row.closed_at ?? null,
     closeReason: mapCloseReason(row.close_reason),

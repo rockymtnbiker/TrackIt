@@ -178,8 +178,8 @@ export function GoalGroupLink({ goal, onChanged }: { goal: Goal; onChanged: () =
         </View>
         <DisconnectSheet
           visible={disconnectOpen}
-          goalTitle={goalTitle}
-          groupGoalTitle={groupGoalTitle ?? 'the group goal'}
+          goalTitle={goal.ownTitle?.trim() || goalTitle}
+          groupGoalTitle={groupGoalTitle ?? goalTitle}
           busy={busy}
           error={error}
           onDisconnect={() => void disconnect()}

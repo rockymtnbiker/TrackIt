@@ -52,6 +52,7 @@ import { nextGoalStatus } from '../types';
 import { parseLocalDate, toLocalDateString, todayLocal } from '../lib/localDate';
 import { formatTime } from '../utils/formatTime';
 import { clockFromDate, dateAtClock, normalizeClock } from '../lib/clock';
+import { disconnectText } from './GroupConnectSheets';
 import {
   DEFAULT_REMINDER,
   ensureNotificationPermission,
@@ -607,11 +608,12 @@ const GoalEditForm = forwardRef<GoalEditFormHandle, Props>(function GoalEditForm
           updates.timesPerDay !== undefined ||
           updates.targetEndDate !== undefined);
       if (disconnecting && groupCopy) {
-        const goalTitle = source.title.trim() || 'Untitled';
+        const ownTitle = source.ownTitle?.trim() || source.title.trim() || 'Untitled';
+        const groupGoalTitle = source.title.trim() || groupCopy.groupName;
         const accepted = await new Promise<boolean>((resolve) => {
           Alert.alert(
-            `This will disconnect ${goalTitle} from ${groupCopy.groupName}. Your goal and its history stay yours.`,
-            undefined,
+            `Disconnect from ${groupGoalTitle}?`,
+            disconnectText(ownTitle, groupGoalTitle),
             [
               { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
               { text: 'Disconnect and save', onPress: () => resolve(true) },
@@ -870,12 +872,12 @@ const GoalEditForm = forwardRef<GoalEditFormHandle, Props>(function GoalEditForm
   const connectMatches = groupCopy?.link === 'copy' ? connectCandidates(goal, nodes) : [];
 
   const askDisconnect = () => {
-    const goalTitle = goal.title.trim() || 'Untitled';
-    const message = `${goalTitle} will go back to being just your goal. Your history stays, and it stops counting toward ${groupCopy?.groupName ?? ''}.`;
+    const ownTitle = goal.ownTitle?.trim() || goal.title.trim() || 'Untitled';
+    const groupGoalTitle = goal.title.trim() || groupCopy?.groupName || 'the group goal';
     return new Promise<boolean>((resolve) => {
       Alert.alert(
-        message,
-        undefined,
+        `Disconnect from ${groupGoalTitle}?`,
+        disconnectText(ownTitle, groupGoalTitle),
         [
           { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
           { text: 'Disconnect', onPress: () => resolve(true) },

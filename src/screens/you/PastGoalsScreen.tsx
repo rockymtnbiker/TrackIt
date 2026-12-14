@@ -8,12 +8,20 @@ import { useGroupGoalLabels } from '../../components/GroupGoalTag';
 import { PillTabs } from '../../components/PillTabs';
 import { useAuth } from '../../context/AuthContext';
 import { getAllGoals } from '../../lib/goalTreeApi';
+import { listMyPastGroupGoals, type PastGroupEntry } from '../../lib/groupsApi';
 import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import type { YouStackParamList } from '../../navigation/YouStackNavigator';
 import { colors, fonts, radius, space, tap } from '../../theme';
 import type { Goal } from '../../types/goal';
 import { PastGoalBadge } from './PastGoalBadge';
-import { endDay, isAchievedGroupCopy, isClosedGroupCopy, monthYear, pastGoals } from './pastGoalText';
+import {
+  endDay,
+  isAchievedGroupCopy,
+  isAchievedGroupEntry,
+  isClosedGroupCopy,
+  monthYear,
+  pastGoals,
+} from './pastGoalText';
 
 type Props = NativeStackScreenProps<YouStackParamList, 'PastGoals'>;
 
@@ -31,7 +39,14 @@ const EMPTY: Record<Filter, string> = {
   closed: 'No closed goals yet.',
 };
 
-/** Past goals (25): every Achieved and Closed top-level goal, newest first. */
+type Item =
+  | { kind: 'goal'; goal: Goal; day: string }
+  | { kind: 'group'; entry: PastGroupEntry; day: string };
+
+/**
+ * Past goals (25): every Achieved and Closed top-level goal, and (slice C) every group goal whose
+ * tie ended, newest first.
+ */
 export default function PastGoalsScreen({ navigation }: Props) {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
@@ -39,6 +54,7 @@ export default function PastGoalsScreen({ navigation }: Props) {
   const tabBarHeight = useFloatingTabBarHeight();
   const [filter, setFilter] = useState<Filter>('all');
   const [goals, setGoals] = useState<Goal[] | null>(null);
+  const [entries, setEntries] = useState<PastGroupEntry[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useFocusEffect(
@@ -47,10 +63,11 @@ export default function PastGoalsScreen({ navigation }: Props) {
         return;
       }
       let live = true;
-      void getAllGoals(user.id)
-        .then((all) => {
+      void Promise.all([getAllGoals(user.id), listMyPastGroupGoals()])
+        .then(([all, groupEntries]) => {
           if (live) {
             setGoals(pastGoals(all));
+            setEntries(groupEntries);
             setLoadError(null);
           }
         })
@@ -65,7 +82,18 @@ export default function PastGoalsScreen({ navigation }: Props) {
     }, [user?.id]),
   );
 
-  const shown = (goals ?? []).filter((goal) => filter === 'all' || goal.status === filter);
+  const items: Item[] = [
+    ...(goals ?? []).map((goal): Item => ({ kind: 'goal', goal, day: endDay(goal) ?? '' })),
+    ...entries.map((entry): Item => ({ kind: 'group', entry, day: entry.lastTo ?? '' })),
+  ].sort((a, b) => b.day.localeCompare(a.day));
+  const shown = items.filter((item) => {
+    if (filter === 'all') {
+      return true;
+    }
+    const achieved =
+      item.kind === 'goal' ? item.goal.status === 'achieved' : isAchievedGroupEntry(item.entry);
+    return filter === 'achieved' ? achieved : !achieved;
+  });
   const labels = useGroupGoalLabels(
     (goals ?? []).map((goal) =>
       isClosedGroupCopy(goal) || isAchievedGroupCopy(goal) ? goal.groupGoalId : null,
@@ -101,7 +129,32 @@ export default function PastGoalsScreen({ navigation }: Props) {
           contentContainerStyle={[styles.list, { paddingBottom: tabBarHeight + space.xl }]}
         >
           {shown.length === 0 ? <Text style={styles.empty}>{EMPTY[filter]}</Text> : null}
-          {shown.map((goal) => {
+          {shown.map((item) => {
+            if (item.kind === 'group') {
+              const { entry } = item;
+              const achieved = isAchievedGroupEntry(entry);
+              return (
+                <Pressable
+                  key={`group-${entry.id}`}
+                  onPress={() => navigation.navigate('PastGroupGoal', { entryId: entry.id })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${entry.title || 'Untitled'}, group goal, ${achieved ? 'Achieved' : 'Closed'}`}
+                  style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+                >
+                  <View style={styles.cardText}>
+                    <View style={styles.titleLine}>
+                      <Ionicons name="people-outline" size={15} color={colors.blue} />
+                      <Text style={[styles.cardTitle, styles.titleShrink]} numberOfLines={1}>
+                        {entry.title || 'Untitled'}
+                      </Text>
+                    </View>
+                    <Text style={styles.cardSub}>{monthYear(entry.lastTo)}</Text>
+                  </View>
+                  <PastGoalBadge achieved={achieved} />
+                </Pressable>
+              );
+            }
+            const { goal } = item;
             const group = goal.groupGoalId ? labels.get(goal.groupGoalId) : undefined;
             // Closed: only when the admin closed the group goal. Achieved: always (slice 14f).
             const groupName =
@@ -182,6 +235,14 @@ const styles = StyleSheet.create({
   },
   cardText: {
     flex: 1,
+  },
+  titleLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+  },
+  titleShrink: {
+    flexShrink: 1,
   },
   cardTitle: {
     fontSize: 15,

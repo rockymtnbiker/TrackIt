@@ -818,6 +818,8 @@ const GoalEditForm = forwardRef<GoalEditFormHandle, Props>(function GoalEditForm
   };
 
   const groupLocked = groupCopy?.link === 'copy' && !groupCopy.admin;
+  // Slice B: while connected, the name is the group goal's name.
+  const titleLocked = groupLocked || groupCopy?.link === 'connected';
   const groupDirty =
     groupCopy?.link === 'copy' &&
     Boolean(groupCopy.admin) &&
@@ -921,7 +923,7 @@ const GoalEditForm = forwardRef<GoalEditFormHandle, Props>(function GoalEditForm
   return (
     <>
       <View style={styles.page}>
-        {groupLocked ? (
+        {titleLocked ? (
           <Text style={styles.titleText}>{goal.title || 'Untitled'}</Text>
         ) : (
           mark(
@@ -948,6 +950,9 @@ const GoalEditForm = forwardRef<GoalEditFormHandle, Props>(function GoalEditForm
         {groupCopy?.groupName ? <GroupGoalTag name={groupCopy.groupName} /> : null}
         {groupLocked && groupCopy?.groupName ? (
           <Text style={styles.groupLock}>{`Set by ${groupCopy.groupName}. Only admins can change it.`}</Text>
+        ) : null}
+        {groupCopy?.link === 'connected' ? (
+          <Text style={styles.groupLock}>Disconnect to rename.</Text>
         ) : null}
         {groupCopy?.link === 'copy' && groupCopy.onConnect ? (
           <>

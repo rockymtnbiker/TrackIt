@@ -372,6 +372,14 @@ export default function PartnerScreen({ navigation, route }: Props) {
                 accessibilityLabel={`${goal.title}, ${result.text}`}
                 style={({ pressed }) => [styles.goalRow, pressed && styles.pressed]}
               >
+                {goal.groupGoalId ? (
+                  <Ionicons
+                    name="people-outline"
+                    size={15}
+                    color={colors.blue}
+                    accessibilityLabel="Group goal"
+                  />
+                ) : null}
                 <Text style={styles.goalTitle} numberOfLines={2}>
                   {goal.title || 'Untitled'}
                 </Text>
@@ -392,6 +400,14 @@ export default function PartnerScreen({ navigation, route }: Props) {
                 accessibilityLabel={`${goal.title}, shared`}
                 style={({ pressed }) => [styles.goalRow, pressed && styles.pressed]}
               >
+                {goal.groupGoalId ? (
+                  <Ionicons
+                    name="people-outline"
+                    size={15}
+                    color={colors.blue}
+                    accessibilityLabel="Group goal"
+                  />
+                ) : null}
                 <Text style={styles.goalTitle} numberOfLines={2}>
                   {goal.title || 'Untitled'}
                 </Text>

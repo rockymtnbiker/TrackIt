@@ -91,6 +91,8 @@ export function GoalDetailsTab({
   const connected = goal.groupGoalId != null && goal.groupLink === 'connected';
   const planLocked = goal.groupGoalId != null && !connected;
   const nameLocked = goal.groupLink === 'copy';
+  // Slice B: while connected, the name is the group goal's name.
+  const titleLocked = nameLocked || connected;
 
   useEffect(() => {
     if (!dirty) {
@@ -125,10 +127,10 @@ export function GoalDetailsTab({
       return;
     }
     const updates: GoalUpdates = {};
+    if (!titleLocked && title !== goal.title) {
+      updates.title = title;
+    }
     if (!nameLocked) {
-      if (title !== goal.title) {
-        updates.title = title;
-      }
       const why = draft.why.trim() || null;
       if (why !== (goal.why ?? null)) {
         updates.why = why;
@@ -211,10 +213,11 @@ export function GoalDetailsTab({
         <TextInput
           value={draft.title}
           onChangeText={(title) => update({ title })}
-          editable={!nameLocked}
-          style={[styles.input, nameLocked && styles.inputLocked]}
+          editable={!titleLocked}
+          style={[styles.input, titleLocked && styles.inputLocked]}
           accessibilityLabel="Name"
         />
+        {connected ? <Text style={styles.note}>Disconnect to rename.</Text> : null}
 
         <Text style={styles.label}>Why</Text>
         <TextInput

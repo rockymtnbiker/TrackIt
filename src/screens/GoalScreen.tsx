@@ -1479,6 +1479,13 @@ export default function GoalScreen({ navigation, route, section }: Props) {
               ) : null}
               <Text style={styles.title}>{node.title || 'Untitled'}</Text>
               {groupLabel ? <GroupGoalTag name={groupLabel.name} /> : null}
+              {/* Slice B: a partner sees that it is a group goal, never which group. */}
+              {readOnly && node.groupGoalId && !groupLabel ? (
+                <View style={styles.partnerGroupTag}>
+                  <Ionicons name="people-outline" size={15} color={colors.blue} />
+                  <Text style={styles.partnerGroupText}>Group goal</Text>
+                </View>
+              ) : null}
               {sharedByName ? (
                 <Text style={styles.sharedBy}>Shared by {sharedByName}</Text>
               ) : null}
@@ -2173,6 +2180,15 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#111',
     padding: 0,
+  },
+  partnerGroupTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+  },
+  partnerGroupText: {
+    fontSize: 13,
+    color: colors.muted,
   },
   sharedBy: {
     fontSize: 13,

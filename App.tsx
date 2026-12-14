@@ -5,6 +5,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BadgeCelebrationHost, BadgeStartup } from './src/components/BadgeCelebration';
 import { ReminderSync } from './src/components/ReminderSync';
+import { GoalNameNotices } from './src/components/GoalNameNotices';
 import { AuthProvider } from './src/context/AuthContext';
 import { CoachRequestProvider } from './src/context/CoachRequestContext';
 import { SettingsProvider } from './src/context/SettingsContext';
@@ -21,6 +22,7 @@ export default function App() {
               <NavigationContainer ref={navigationRef}>
                 <RootNavigator />
                 <ReminderSync />
+                <GoalNameNotices />
                 <BadgeStartup />
                 <BadgeCelebrationHost />
                 <StatusBar style="auto" />

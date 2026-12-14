@@ -1370,14 +1370,8 @@ const GoalEditForm = forwardRef<GoalEditFormHandle, Props>(function GoalEditForm
             );
             return;
           }
-          if (groupCopy?.link === 'connected') {
-            void disconnectFromGroup().then((disconnected) => {
-              if (disconnected) {
-                deleteThisGoal();
-              }
-            });
-            return;
-          }
+          // Slice C: a connected goal is deleted directly; the server records what it counted and
+          // its group goal goes to Past goals as deleted.
           deleteThisGoal();
         }}
         style={({ pressed }) => [styles.deleteButton, pressed && styles.pressed]}

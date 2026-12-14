@@ -783,6 +783,7 @@ export type PastGroupEnded =
   | 'closed'
   | 'deleted'
   | 'group_closed'
+  | 'group_deleted'
   | 'left'
   | 'removed';
 
@@ -830,6 +831,7 @@ const PAST_ENDED: PastGroupEnded[] = [
   'closed',
   'deleted',
   'group_closed',
+  'group_deleted',
   'left',
   'removed',
 ];

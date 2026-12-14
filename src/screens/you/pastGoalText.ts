@@ -138,6 +138,8 @@ export function groupEntryLine(entry: PastGroupEntry, today: string): string {
       return `Your goal was deleted · ${day}`;
     case 'group_closed':
       return group ? `Closed by ${group} · ${day}` : `Closed · ${day}`;
+    case 'group_deleted':
+      return `${group ?? 'The group'} was deleted · ${day}`;
     case 'left':
       return `Left ${group ?? 'the group'} · ${day}`;
     case 'removed':

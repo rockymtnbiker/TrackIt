@@ -28,7 +28,6 @@ import {
   getGroupWeek,
   initials,
   isOnPace,
-  memberDoneText,
   perPersonText,
   shortDate,
   unitWord,
@@ -294,19 +293,7 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
               subtitle="Day by day, by person"
               onPress={() => navigation.navigate('GroupWho', { groupId, groupGoalId })}
             />
-            {connected ? null : mine && mine.goalId ? (
-              <NavRow
-                tall
-                left={<Initial letters={initials(mine)} size={40} />}
-                title="Your copy"
-                subtitle={
-                  once
-                    ? memberDoneText(mine)
-                    : `${formatAmount(mine.done)} of ${formatAmount(mine.target ?? 0)} this week`
-                }
-                onPress={() => navigation.navigate('Goal', { goalId: mine.goalId })}
-              />
-            ) : (
+            {connected || (mine && mine.goalId) ? null : (
               <NavRow
                 tall
                 title="Add to my goals"

@@ -106,6 +106,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       console.warn('Failed to cancel reminders', error);
     }
+    const { signOutOfGoogle } = await import('../lib/socialSignIn');
+    await signOutOfGoogle();
     const { error } = await supabase.auth.signOut();
     return { error: error?.message ?? null };
   }, []);

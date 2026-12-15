@@ -4,12 +4,16 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { PrimaryButton } from '../../components/InviteParts';
 import { useAuth } from '../../context/AuthContext';
 import type { AuthStackParamList } from '../../navigation/AuthStackNavigator';
-import { colors, fonts, tap } from '../../theme';
+import { colors, fonts, space, tap } from '../../theme';
 import { AuthField, AuthFrame, authText } from './AuthParts';
+import { SocialSignInButtons } from './SocialSignInButtons';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
-/** Log in: styled to match board EmailSignUp (no board of its own). */
+/**
+ * Log in: styled to match board EmailSignUp (no board of its own). Apple and Google sit above the
+ * email fields, with a line pointing email sign-ups to the fields (Hide My Email makes a new account).
+ */
 export default function LoginScreen({ navigation }: Props) {
   const { signIn } = useAuth();
   const [email, setEmail] = useState('');
@@ -60,6 +64,12 @@ export default function LoginScreen({ navigation }: Props) {
         Log in
       </Text>
       <Text style={authText.lead}>Welcome back to TrackIt</Text>
+      <View style={styles.social}>
+        <SocialSignInButtons
+          mode="logIn"
+          separator={<Text style={styles.emailLine}>Signed up with email? Log in with email</Text>}
+        />
+      </View>
       <AuthField
         label="Email"
         value={email}
@@ -71,7 +81,6 @@ export default function LoginScreen({ navigation }: Props) {
         autoComplete="email"
         textContentType="emailAddress"
         returnKeyType="next"
-        autoFocus
       />
       <AuthField
         label="Password"
@@ -96,6 +105,16 @@ export default function LoginScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
+  social: {
+    marginTop: space.xl,
+  },
+  emailLine: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.muted,
+    textAlign: 'center',
+    marginTop: space.lg,
+  },
   switch: {
     height: tap,
     alignItems: 'center',

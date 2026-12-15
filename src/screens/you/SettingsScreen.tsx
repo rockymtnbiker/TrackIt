@@ -6,6 +6,7 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
+import { loginMethodLabel, loginMethodOf } from '../../lib/loginMethod';
 import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import type { YouStackParamList } from '../../navigation/YouStackNavigator';
 import { colors, fonts, radius, space, tap } from '../../theme';
@@ -15,21 +16,10 @@ type Props = NativeStackScreenProps<YouStackParamList, 'Settings'>;
 
 const APP_VERSION = Constants.expoConfig?.version ?? '';
 
-/** How he signs in, from the auth provider (Login row, 67 and 67a). */
-function loginMethod(provider: unknown): string {
-  if (provider === 'apple') {
-    return 'Apple';
-  }
-  if (provider === 'google') {
-    return 'Google';
-  }
-  return 'Email';
-}
-
 type Row = {
   title: string;
   value?: string;
-  /** No chevron and no tap (Login, until the Login screen exists). */
+  /** No chevron and no tap (Login for email sign-ins, until screen 67 exists). */
   onPress?: () => void;
 };
 
@@ -44,6 +34,7 @@ export default function SettingsScreen({ navigation }: Props) {
   const { user, signOut } = useAuth();
   const { settings } = useSettings();
   const [signingOut, setSigningOut] = useState(false);
+  const loginMethod = loginMethodOf(user);
 
   const comingSoon = (title: string) =>
     Alert.alert(title, 'Coming soon. It will open here once it is published.');
@@ -74,7 +65,12 @@ export default function SettingsScreen({ navigation }: Props) {
     {
       header: 'ACCOUNT',
       rows: [
-        { title: 'Login', value: loginMethod(user?.app_metadata?.provider) },
+        {
+          title: 'Login',
+          value: loginMethodLabel(loginMethod),
+          // 67a for Apple and Google; 67 (email and password) is not built yet.
+          onPress: loginMethod === 'email' ? undefined : () => navigation.navigate('Login'),
+        },
         { title: 'Blocked people', onPress: () => navigation.navigate('Blocked') },
       ],
     },

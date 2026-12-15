@@ -4,19 +4,12 @@ import { PrimaryButton } from '../../components/InviteParts';
 import type { AuthStackParamList } from '../../navigation/AuthStackNavigator';
 import { colors, fonts, space, tap } from '../../theme';
 import { AuthFrame, Wordmark } from './AuthParts';
+import { SocialSignInButtons } from './SocialSignInButtons';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'SignUp'>;
 
-/**
- * Apple and Google sign-in need native modules that arrive with the next native build (part b).
- * Until then only "Continue with email" shows; switching these on brings back the board's
- * Apple and Google buttons and the "or" divider with no redesign.
- */
-const SOCIAL_SIGN_IN = { apple: false, google: false } as const;
-
 /** Board SignUp: the first screen for someone signed out. */
 export default function SignUpScreen({ navigation }: Props) {
-  const social = SOCIAL_SIGN_IN.apple || SOCIAL_SIGN_IN.google;
   return (
     <AuthFrame
       footer={
@@ -42,50 +35,19 @@ export default function SignUpScreen({ navigation }: Props) {
       <Text style={styles.lead}>Create an account so your goals are always safe.</Text>
 
       <View style={styles.buttons}>
-        {SOCIAL_SIGN_IN.apple ? (
-          <SocialButton label="Continue with Apple" kind="apple" onPress={() => {}} />
-        ) : null}
-        {SOCIAL_SIGN_IN.google ? (
-          <SocialButton label="Continue with Google" kind="google" onPress={() => {}} />
-        ) : null}
-        {social ? (
-          <View style={styles.divider}>
-            <View style={styles.rule} />
-            <Text style={styles.or}>or</Text>
-            <View style={styles.rule} />
-          </View>
-        ) : null}
+        <SocialSignInButtons
+          mode="signUp"
+          separator={
+            <View style={styles.divider}>
+              <View style={styles.rule} />
+              <Text style={styles.or}>or</Text>
+              <View style={styles.rule} />
+            </View>
+          }
+        />
         <PrimaryButton label="Continue with email" onPress={() => navigation.navigate('EmailSignUp')} />
       </View>
     </AuthFrame>
-  );
-}
-
-/** Board SignUp's Apple (ink) and Google (white, outlined) buttons, for part b. */
-function SocialButton({
-  label,
-  kind,
-  onPress,
-}: {
-  label: string;
-  kind: 'apple' | 'google';
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => [
-        styles.social,
-        kind === 'apple' ? styles.apple : styles.google,
-        pressed && styles.pressed,
-      ]}
-    >
-      <Text style={[styles.socialText, { color: kind === 'apple' ? colors.card : colors.text }]}>
-        {label}
-      </Text>
-    </Pressable>
   );
 }
 
@@ -107,29 +69,11 @@ const styles = StyleSheet.create({
     marginTop: 36,
     gap: space.md,
   },
-  social: {
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  apple: {
-    backgroundColor: colors.text,
-  },
-  google: {
-    backgroundColor: colors.card,
-    borderWidth: 1.5,
-    borderColor: colors.outline,
-  },
-  socialText: {
-    fontSize: 16,
-    fontWeight: fonts.semibold,
-  },
   divider: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    marginTop: space.xs,
+    marginTop: space.md,
   },
   rule: {
     flex: 1,

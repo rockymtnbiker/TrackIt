@@ -2,6 +2,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import CommunityGuidelinesScreen from '../screens/CommunityGuidelinesScreen';
 import DeleteAccountScreen from '../screens/DeleteAccountScreen';
 import BadgesScreen from '../screens/you/BadgesScreen';
+import LoginMethodScreen from '../screens/you/LoginMethodScreen';
 import LearnVideosScreen from '../screens/you/LearnVideosScreen';
 import PastGoalScreen from '../screens/you/PastGoalScreen';
 import PastGoalsScreen from '../screens/you/PastGoalsScreen';
@@ -19,6 +20,8 @@ export type YouStackParamList = {
   YouMain: undefined;
   ScreenName: undefined;
   Settings: undefined;
+  /** Settings > Login for Apple and Google sign-ins (67a). */
+  Login: undefined;
   MayaLevel: undefined;
   HelpFeedback: undefined;
   Badges: undefined;
@@ -49,6 +52,7 @@ const YOU_ROUTE_SHOWS_BAR: Record<keyof YouStackParamList, boolean> = {
   Badges: true,
   LearnVideos: true,
   Settings: true,
+  Login: true,
   MayaLevel: true,
   ScreenName: false,
   HelpFeedback: false,
@@ -70,6 +74,7 @@ export default function YouStackNavigator() {
       <Stack.Screen name="YouMain" component={YouScreen} />
       <Stack.Screen name="ScreenName" component={ScreenNameEditScreen} />
       <Stack.Screen name="Settings" component={SettingsScreen} />
+      <Stack.Screen name="Login" component={LoginMethodScreen} />
       <Stack.Screen name="MayaLevel" component={MayaLevelScreen} />
       <Stack.Screen name="HelpFeedback" component={HelpFeedbackScreen} />
       <Stack.Screen name="Badges" component={BadgesScreen} />

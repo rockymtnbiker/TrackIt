@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CoachCard } from '../components/CoachCard';
 import { GroupAgeSheet } from '../components/GroupSheets';
 import { InviteCodeSheet } from '../components/InviteCodeSheet';
 import {
@@ -406,7 +407,7 @@ export default function PeopleScreen({ navigation, route }: Props) {
             onHide={() => hideWin(bannerWin)}
           />
         ) : null}
-        <PeopleCoachCardSlot />
+        <CoachCard onBook={() => navigation.navigate('CoachBooking')} />
 
         <SectionHeader
           label="ACCOUNTABILITY PARTNERS"
@@ -651,11 +652,6 @@ function SharingPill({ onPress }: { onPress: () => void }) {
       </View>
     </Pressable>
   );
-}
-
-/** Hidden slot: the compact amber coach card (slice 14). */
-function PeopleCoachCardSlot() {
-  return null;
 }
 
 function SectionHeader({

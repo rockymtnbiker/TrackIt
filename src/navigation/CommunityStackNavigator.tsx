@@ -1,6 +1,7 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import BlockedMembersScreen from '../screens/BlockedMembersScreen';
 import ChatScreen from '../screens/ChatScreen';
+import CoachBookingSoonScreen from '../screens/coach/CoachBookingSoonScreen';
 import CommunityGuidelinesScreen from '../screens/CommunityGuidelinesScreen';
 import PeopleScreen from '../screens/PeopleScreen';
 import DeleteAccountScreen from '../screens/DeleteAccountScreen';
@@ -55,6 +56,8 @@ export type CommunityStackParamList = {
   Chat: ChatParams;
   /** Board Sharing: every goal and who sees it (browse screen). */
   Sharing: undefined;
+  /** Coach card's Book a call. A coming-soon screen until coach booking step 4. */
+  CoachBooking: undefined;
   /**
    * Board ShareGoals: what I share with one partner (task screen). firstTime and
    * showShareNothing are for the first connection (slice 12d).
@@ -210,6 +213,11 @@ export default function CommunityStackNavigator() {
         options={{ headerShown: false }}
       />
       <Stack.Screen name="Sharing" component={SharingScreen} options={{ headerShown: false }} />
+      <Stack.Screen
+        name="CoachBooking"
+        component={CoachBookingSoonScreen}
+        options={{ headerShown: false }}
+      />
       <Stack.Screen
         name="InvitePartner"
         component={InvitePartnerScreen}

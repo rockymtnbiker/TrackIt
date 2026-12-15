@@ -107,6 +107,15 @@ export async function getStoredAgeRange(): Promise<string | null> {
   return value ? value : null;
 }
 
+/** Known adult age ranges. under_18, prefer_not, "Under 13" and empty are not adult. */
+const ADULT_AGE_RANGES: readonly AgeRange[] = ['18_24', '25_34', '35_49', '50_plus'];
+
+/** True only for a stored age_range that is a known adult value (coach card). */
+export function isAdultAgeRange(value: string | null | undefined): boolean {
+  const range = ageRangeFromStored(value?.trim());
+  return range !== null && ADULT_AGE_RANGES.includes(range);
+}
+
 export type SettingsAgeChoice = AgeRange | 'under_13';
 
 /** Maps a stored profiles.age_range onto the Settings row. */

@@ -39,6 +39,9 @@ module.exports = {
       'expo-status-bar',
       'expo-font',
       'expo-apple-authentication',
+      // TrackIt never asks for contacts permission (Apple's picker needs none), so this text is
+      // never shown. It stays because expo-contacts links the Contacts permission API, and App
+      // Store Connect rejects an upload that links it with no purpose string (ITMS-90683).
       [
         'expo-contacts',
         {

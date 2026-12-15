@@ -17,7 +17,8 @@ Research and options: docs/coach-booking-and-video-options.md. Screens: docs/scr
 - Nothing else in TrackIt. No chat between coach and user, no post-call note.
 
 ## Data flow
-- 23b creates a pending row in public.coach_bookings holding the snapshot and note (a function that refuses under_18 and allows one active booking per user; not built yet).
+- 23b (CoachGoalPickScreen) builds the snapshot on the phone (src/lib/coachBookingApi.ts) and calls create_pending_coach_booking, which refuses non-adults and anyone with a booked call that hasn't ended, and replaces the caller's earlier pending rows.
+- Snapshot: { name, why (max 1000 characters), progress, steps }. progress is the goal screen Summary's ring figure and first tile, e.g. "3/4 this week · Weeks on target 5 of 8" or "40% progress · Steps done 2 of 5". steps are titles in order, sub-steps indented two spaces per level, skipped steps left out, at most 30. "Not sure yet" sends no snapshot, only the note (max 500 characters).
 - The snapshot and note are never put in a URL. The booking page gets only the row id, as the hidden booking question `trackit_ref`.
 - The Cal.com webhook to the Edge Function `cal-webhook` is the source of truth. It finds the row by `trackit_ref` and sets status, Cal.com uid, times, the video link and the reschedule link. The WebView's navigation to the confirmed page only moves the app to screen 24 sooner.
 - On BOOKING_CREATED the function emails the snapshot to the coach (the organizer's email) with Resend.

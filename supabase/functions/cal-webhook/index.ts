@@ -116,11 +116,17 @@ function readSnapshot(value: unknown): Snapshot | null {
   }
   const progress =
     typeof raw.progress === 'number' ? `${raw.progress}%` : str(raw.progress);
+  // Sub-steps arrive indented with leading spaces (two per level); keep the indent.
   const steps = Array.isArray(raw.steps)
     ? raw.steps
-        .map((step) =>
-          typeof step === 'string' ? str(step) : str((step as { title?: unknown })?.title),
-        )
+        .map((step) => {
+          const value = typeof step === 'string' ? step : (step as { title?: unknown })?.title;
+          if (typeof value !== 'string' || !value.trim()) {
+            return null;
+          }
+          const indent = value.match(/^ */)?.[0] ?? '';
+          return `${indent}- ${value.trim()}`;
+        })
         .filter((step): step is string => step !== null)
     : [];
   return { name, why: str(raw.why), progress, steps };
@@ -155,7 +161,7 @@ function coachEmailText(row: BookingRow, startIso: string | null, timeZone?: str
     lines.push(`Progress: ${snapshot.progress ?? 'Not shared'}`);
     lines.push('Steps:');
     if (snapshot.steps.length) {
-      snapshot.steps.forEach((step) => lines.push(`- ${step}`));
+      snapshot.steps.forEach((step) => lines.push(step));
     } else {
       lines.push('- None yet');
     }

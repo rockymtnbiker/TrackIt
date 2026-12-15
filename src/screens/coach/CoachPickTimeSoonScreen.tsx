@@ -5,13 +5,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
 import { colors, fonts, radius, space, tap } from '../../theme';
 
-type Props = NativeStackScreenProps<CommunityStackParamList, 'CoachBooking'>;
+type Props = NativeStackScreenProps<CommunityStackParamList, 'CoachPickTime'>;
 
 /**
- * Temporary target of the coach card's Book a call (coach booking step 2). Step 4 replaces it
- * with the booking flow (docs/coach-booking.md). Only reachable while SHOW_COACH_CARD is on.
+ * Temporary screen after 23b's Continue (coach booking step 3). Step 4 replaces it with the
+ * Cal.com page, which gets route.params.bookingId as trackit_ref.
  */
-export default function CoachBookingSoonScreen({ navigation }: Props) {
+export default function CoachPickTimeSoonScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
 
   return (
@@ -25,7 +25,7 @@ export default function CoachBookingSoonScreen({ navigation }: Props) {
         <Ionicons name="chevron-back" size={22} color={colors.text} />
       </Pressable>
       <View style={styles.content}>
-        <Text style={styles.body}>Booking is coming soon.</Text>
+        <Text style={styles.body}>Pick a day and time is coming next.</Text>
       </View>
     </View>
   );

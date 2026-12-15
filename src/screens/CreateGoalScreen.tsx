@@ -66,7 +66,10 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
 
   // Only the name is required; everything else is optional.
   const canSave = draft.title.trim().length > 0 && !saving;
-  const keyboardOverlap = useKeyboardOverlap(sheetRef);
+  // iOS: the scroll view adds the keyboard's height itself (automaticallyAdjustKeyboardInsets),
+  // which also works inside this page sheet. Android: the sheet is padded by the measured overlap.
+  const measuredOverlap = useKeyboardOverlap(sheetRef);
+  const keyboardOverlap = Platform.OS === 'ios' ? 0 : measuredOverlap;
 
   const save = async (openDetails: boolean) => {
     if (!canSave) {
@@ -110,14 +113,13 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
       </View>
 
       {/* Create goal and Add more details are the last items in the scroll, never pinned. The
-          sheet covers the floating bar; while the keyboard is up the sheet's padding keeps the
-          whole scroll above it. */}
+          sheet covers the floating bar, so the padding clears the home indicator. With the
+          keyboard up, the scroll gets the keyboard's height as extra bottom space, so both
+          buttons can be scrolled fully above it. */}
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: (keyboardOverlap > 0 ? 0 : insets.bottom) + space.xl },
-        ]}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xl }]}
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >

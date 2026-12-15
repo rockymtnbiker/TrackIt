@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useLayoutEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomSheet } from '../components/BottomSheet';
 import { BackCircle, PrimaryButton, TextLinkButton } from '../components/InviteParts';
@@ -13,7 +13,9 @@ import {
   shareInviteText,
 } from '../lib/invitesApi';
 import { pickContact, type PickedContact } from '../lib/phoneContacts';
+import { useKeyboardOpen } from '../lib/useKeyboardOpen';
 import type { CommunityStackParamList } from '../navigation/CommunityStackNavigator';
+import { useFloatingTabBarHeight } from '../navigation/FloatingTabBar';
 import { colors, fonts, radius, space, tap } from '../theme';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'InvitePartner'>;
@@ -27,6 +29,12 @@ type Props = NativeStackScreenProps<CommunityStackParamList, 'InvitePartner'>;
  */
 export default function InvitePartnerScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
+  const tabBarHeight = useFloatingTabBarHeight();
+  const keyboardOpen = useKeyboardOpen();
+  // "Share an invite link instead" sits below Send invite: the padding clears the floating bar
+  // (hidden while the keyboard is open), and on iOS the scroll adds the keyboard's height.
+  const bottomPadding =
+    (keyboardOpen ? 0 : tabBarHeight > 0 ? tabBarHeight : insets.bottom) + space.xl;
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [focused, setFocused] = useState<'name' | 'phone' | null>(null);
@@ -84,13 +92,15 @@ export default function InvitePartnerScreen({ navigation, route }: Props) {
   };
 
   return (
-    <KeyboardSafe style={styles.screen} keyboardVerticalOffset={0}>
+    <KeyboardSafe style={styles.screen} keyboardVerticalOffset={0} enabled={Platform.OS !== 'ios'}>
       <View style={[styles.topBar, { paddingTop: insets.top + space.sm }]}>
         <BackCircle onPress={() => navigation.goBack()} />
       </View>
       <ScrollView
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xl }]}
+        keyboardDismissMode="interactive"
+        contentContainerStyle={[styles.content, { paddingBottom: bottomPadding }]}
       >
         <Text style={styles.title} accessibilityRole="header">
           Invite a partner

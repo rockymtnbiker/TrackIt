@@ -21,6 +21,8 @@ type Props = {
    */
   behavior?: 'height' | 'padding' | 'position';
   style?: StyleProp<ViewStyle>;
+  /** False leaves the keyboard to the screen (e.g. a ScrollView with automaticallyAdjustKeyboardInsets). */
+  enabled?: boolean;
 };
 
 export function KeyboardSafe({
@@ -28,6 +30,7 @@ export function KeyboardSafe({
   keyboardVerticalOffset,
   behavior,
   style,
+  enabled = true,
 }: Props) {
   const headerHeight = useContext(HeaderHeightContext);
   const offset = keyboardVerticalOffset ?? headerHeight ?? 0;
@@ -38,6 +41,7 @@ export function KeyboardSafe({
       style={[styles.fill, style]}
       behavior={resolved}
       keyboardVerticalOffset={offset}
+      enabled={enabled}
     >
       {children}
     </KeyboardAvoidingView>

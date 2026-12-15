@@ -3,6 +3,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -132,7 +133,9 @@ export default function CoachGoalPickScreen({ navigation }: Props) {
   ];
 
   return (
-    <KeyboardSafe style={styles.screen} keyboardVerticalOffset={0}>
+    // iOS: the scroll view adds the keyboard's height itself, so the note box and Continue can be
+    // scrolled fully above it. Android keeps the app's KeyboardSafe lift.
+    <KeyboardSafe style={styles.screen} keyboardVerticalOffset={0} enabled={Platform.OS !== 'ios'}>
       <View style={[styles.topBar, { paddingTop: insets.top + space.sm }]}>
         <Pressable
           onPress={() => navigation.goBack()}
@@ -144,6 +147,7 @@ export default function CoachGoalPickScreen({ navigation }: Props) {
         </Pressable>
       </View>
       <ScrollView
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
         contentContainerStyle={[styles.content, { paddingBottom: bottomPadding }]}

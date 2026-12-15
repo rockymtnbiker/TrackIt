@@ -25,7 +25,9 @@ import {
 import { isFinished } from '../../lib/goalStatus';
 import { getAllGoals, getEntries } from '../../lib/goalTreeApi';
 import { todayLocal } from '../../lib/localDate';
+import { useKeyboardOpen } from '../../lib/useKeyboardOpen';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
+import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import { colors, fonts, radius, space, tap, text } from '../../theme';
 import type { Goal } from '../../types/goal';
 
@@ -52,6 +54,14 @@ export default function CoachGoalPickScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { settings } = useSettings();
+  const tabBarHeight = useFloatingTabBarHeight();
+  const keyboardOpen = useKeyboardOpen();
+  // Continue is pinned above the floating bar; the bar hides while the keyboard is open.
+  const footerBottom = keyboardOpen
+    ? space.md
+    : tabBarHeight > 0
+      ? tabBarHeight
+      : Math.max(insets.bottom, space.md);
 
   const [goals, setGoals] = useState<Goal[] | null>(null);
   const [allNodes, setAllNodes] = useState<Goal[]>([]);
@@ -137,7 +147,7 @@ export default function CoachGoalPickScreen({ navigation }: Props) {
       </View>
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xl }]}
+        contentContainerStyle={[styles.content, { paddingBottom: space.xl }]}
       >
         <Text style={styles.title} accessibilityRole="header">
           Level up
@@ -211,9 +221,10 @@ export default function CoachGoalPickScreen({ navigation }: Props) {
           Your coach will see this goal (its why, progress and steps) and your note when you book.
           Nothing else in TrackIt.
         </Text>
-
+      </ScrollView>
+      <View style={[styles.footer, { paddingBottom: footerBottom }]}>
         {alreadyBooked || error ? (
-          <Text style={styles.errorText} accessibilityLiveRegion="polite">
+          <Text style={[styles.errorText, styles.footerError]} accessibilityLiveRegion="polite">
             {alreadyBooked ? 'You already have a call booked.' : error}
           </Text>
         ) : null}
@@ -234,7 +245,7 @@ export default function CoachGoalPickScreen({ navigation }: Props) {
             <Text style={styles.continueText}>Continue</Text>
           )}
         </Pressable>
-      </ScrollView>
+      </View>
     </KeyboardSafe>
   );
 }
@@ -339,13 +350,21 @@ const styles = StyleSheet.create({
     color: colors.amberText,
     marginTop: space.lg,
   },
+  footer: {
+    paddingHorizontal: space.lg,
+    paddingTop: space.sm,
+    backgroundColor: colors.bg,
+  },
+  footerError: {
+    marginTop: 0,
+    marginBottom: space.sm,
+  },
   continue: {
     height: 56,
     borderRadius: 28,
     backgroundColor: colors.blue,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: space.xl,
   },
   continueOff: {
     opacity: 0.4,

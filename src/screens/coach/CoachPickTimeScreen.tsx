@@ -8,7 +8,9 @@ import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTyp
 import { useAuth } from '../../context/AuthContext';
 import { calBookingUrl, isBookingConfirmedUrl, isCalHost } from '../../lib/calBooking';
 import { getMyProfile } from '../../lib/profileApi';
+import { useKeyboardOpen } from '../../lib/useKeyboardOpen';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
+import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import { colors, fonts, radius, space, tap, text } from '../../theme';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'CoachPickTime'>;
@@ -23,6 +25,10 @@ export default function CoachPickTimeScreen({ navigation, route }: Props) {
   const { bookingId } = route.params;
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const tabBarHeight = useFloatingTabBarHeight();
+  const keyboardOpen = useKeyboardOpen();
+  // The page ends above the floating bar; the bar hides while the keyboard is open.
+  const bottomSpace = keyboardOpen ? 0 : tabBarHeight > 0 ? tabBarHeight : insets.bottom;
 
   const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -104,7 +110,7 @@ export default function CoachPickTimeScreen({ navigation, route }: Props) {
         <View style={styles.headerSpacer} />
       </View>
 
-      <View style={styles.body}>
+      <View style={[styles.body, { marginBottom: bottomSpace }]}>
         {url && !failed ? (
           <WebView
             key={attempt}

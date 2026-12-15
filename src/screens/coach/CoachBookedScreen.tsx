@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { coachName } from '../../constants/coach';
 import { formatCallTime, getCoachBooking, type CoachBooking } from '../../lib/coachBookingApi';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
+import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import { colors, fonts, radius, space, text } from '../../theme';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'CoachBooked'>;
@@ -19,6 +20,9 @@ const POLL_FOR_MS = 15000;
 export default function CoachBookedScreen({ navigation, route }: Props) {
   const { bookingId } = route.params;
   const insets = useSafeAreaInsets();
+  const tabBarHeight = useFloatingTabBarHeight();
+  // Done sits above the floating bar.
+  const footerBottom = tabBarHeight > 0 ? tabBarHeight : insets.bottom + space.lg;
   const [booking, setBooking] = useState<CoachBooking | null>(null);
   const [polling, setPolling] = useState(true);
 
@@ -62,7 +66,7 @@ export default function CoachBookedScreen({ navigation, route }: Props) {
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + space.xxl }]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: space.xl }]}>
         {booked && booking ? (
           <>
             <Text style={styles.title} accessibilityRole="header">
@@ -82,7 +86,7 @@ export default function CoachBookedScreen({ navigation, route }: Props) {
         )}
       </ScrollView>
       {!polling || booked ? (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + space.lg }]}>
+        <View style={[styles.footer, { paddingBottom: footerBottom }]}>
           <Pressable
             onPress={done}
             accessibilityRole="button"

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { coachName, SHOW_COACH_CARD } from '../constants/coach';
 import {
@@ -67,59 +67,90 @@ export function CoachCard({
   if (state.kind === 'booked') {
     const { booking } = state;
     return (
-      <View style={styles.card}>
-        <View style={styles.copy}>
-          <Text style={styles.label}>ACHIEVEMENT COACH · CALL BOOKED</Text>
-          <Text style={styles.title}>{coachName(booking.coachSlug)}</Text>
-          {booking.startsAt ? (
-            <Text style={styles.time}>{formatCallTime(booking.startsAt)}</Text>
-          ) : null}
-          <Text style={styles.line}>About: {booking.goalName ?? 'Not sure yet'}</Text>
+      <Section>
+        <View style={styles.card}>
+          <View style={styles.copy}>
+            <Text style={styles.label}>CALL BOOKED</Text>
+            <Text style={styles.title}>{coachName(booking.coachSlug)}</Text>
+            {booking.startsAt ? (
+              <Text style={styles.time}>{formatCallTime(booking.startsAt)}</Text>
+            ) : null}
+            <Text style={styles.line}>About: {booking.goalName ?? 'Not sure yet'}</Text>
+          </View>
+          <Pressable
+            onPress={() => onChangeTime(booking.id)}
+            accessibilityRole="button"
+            accessibilityLabel="Change time"
+            style={({ pressed }) => [styles.grayButton, pressed && styles.pressed]}
+          >
+            <Text style={styles.grayButtonText}>Change time</Text>
+          </Pressable>
         </View>
-        <Pressable
-          onPress={() => onChangeTime(booking.id)}
-          accessibilityRole="button"
-          accessibilityLabel="Change time"
-          style={({ pressed }) => [styles.grayButton, pressed && styles.pressed]}
-        >
-          <Text style={styles.grayButtonText}>Change time</Text>
-        </Pressable>
-      </View>
+      </Section>
     );
   }
 
   return (
-    <View style={styles.card}>
-      <View style={styles.row}>
-        <View style={styles.icon}>
-          <Ionicons name="arrow-up" size={18} color={colors.card} />
+    <Section>
+      <View style={styles.card}>
+        <View style={styles.row}>
+          <View style={styles.icon}>
+            <Ionicons name="arrow-up" size={18} color={colors.card} />
+          </View>
+          <View style={styles.copy}>
+            <Text style={styles.title}>Stuck, slow or just curious? Level up.</Text>
+            <Text style={styles.line}>Talk through your next step with a trained achievement coach.</Text>
+          </View>
         </View>
-        <View style={styles.copy}>
-          <Text style={styles.title}>Stuck, slow or just curious? Level up.</Text>
-          <Text style={styles.line}>Talk through your next step with a trained achievement coach.</Text>
-        </View>
+        <Pressable
+          onPress={onBook}
+          accessibilityRole="button"
+          accessibilityLabel="Book a call"
+          style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+        >
+          <Text style={styles.buttonText}>Book a call</Text>
+        </Pressable>
       </View>
-      <Pressable
-        onPress={onBook}
-        accessibilityRole="button"
-        accessibilityLabel="Book a call"
-        style={({ pressed }) => [styles.button, pressed && styles.pressed]}
-      >
-        <Text style={styles.buttonText}>Book a call</Text>
-      </Pressable>
+    </Section>
+  );
+}
+
+/** "ACHIEVEMENT COACH" above the slot, styled like People's other section labels. */
+function Section({ children }: { children: ReactNode }) {
+  return (
+    <View style={styles.section}>
+      <View style={styles.sectionRow}>
+        <Text style={styles.sectionLabel} accessibilityRole="header">
+          ACHIEVEMENT COACH
+        </Text>
+      </View>
+      {children}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  section: {
+    marginTop: space.sm,
+    marginBottom: space.lg,
+  },
+  // Same as People's section rows and labels (PeopleScreen sectionRow, sectionLabel).
+  sectionRow: {
+    height: tap,
+    justifyContent: 'center',
+  },
+  sectionLabel: {
+    fontSize: 13,
+    fontWeight: fonts.semibold,
+    color: colors.muted,
+    letterSpacing: 13 * 0.04,
+  },
   card: {
     backgroundColor: colors.amberTint,
     borderColor: colors.amber,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.card,
     padding: space.lg,
-    marginTop: space.md,
-    marginBottom: space.sm,
     gap: space.md,
   },
   row: {

@@ -120,6 +120,32 @@ export async function createPendingCoachBooking(
   return data;
 }
 
+export type CoachBookingStatus = 'pending' | 'booked' | 'cancelled' | 'past';
+
+export type CoachBooking = {
+  id: string;
+  status: CoachBookingStatus;
+  startsAt: string | null;
+  videoUrl: string | null;
+};
+
+/** One of my coach_bookings rows (RLS: my own only). Null when it isn't there. */
+export async function getCoachBooking(id: string): Promise<CoachBooking | null> {
+  const { data, error } = await supabase
+    .from('coach_bookings')
+    .select('id, status, starts_at, video_url')
+    .eq('id', id)
+    .maybeSingle();
+  if (error) {
+    throw error;
+  }
+  if (!data) {
+    return null;
+  }
+  const row = data as { id: string; status: CoachBookingStatus; starts_at: string | null; video_url: string | null };
+  return { id: row.id, status: row.status, startsAt: row.starts_at, videoUrl: row.video_url };
+}
+
 const MESSAGES: Record<string, string> = {
   already_booked: 'You already have a call booked.',
   not_adult: 'Calls with an achievement coach are for adults.',

@@ -9,7 +9,9 @@ Research and options: docs/coach-booking-and-video-options.md. Screens: docs/scr
 
 ## Booking page
 - Cal.com: https://cal.com/coachbrittany/level-up (20 minutes, Cal Video).
-- Shown in a WebView for picking a day and time (screen 23). Everything else is native.
+- Shown in a WebView for picking a day and time (screen 23, CoachPickTimeScreen). Everything else is native.
+- URL: name, email, trackit_ref and metadata[trackit_ref] (src/lib/calBooking.ts). The WebView stays on cal.com hosts; anything else opens in Safari. The confirmed page is cal.com or app.cal.com with /booking/<uid> in the path (not go.cal.com/booking, the footer's marketing link).
+- react-native-webview is in Expo Go; TestFlight needs a new native build for it.
 
 ## What the coach sees
 - Only the one goal the person picks on 23b: its name, why, progress and steps, plus the optional note. It is a snapshot taken at booking, not live data.

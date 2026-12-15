@@ -2,7 +2,8 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import BlockedMembersScreen from '../screens/BlockedMembersScreen';
 import ChatScreen from '../screens/ChatScreen';
 import CoachGoalPickScreen from '../screens/coach/CoachGoalPickScreen';
-import CoachPickTimeSoonScreen from '../screens/coach/CoachPickTimeSoonScreen';
+import CoachBookedSoonScreen from '../screens/coach/CoachBookedSoonScreen';
+import CoachPickTimeScreen from '../screens/coach/CoachPickTimeScreen';
 import CommunityGuidelinesScreen from '../screens/CommunityGuidelinesScreen';
 import PeopleScreen from '../screens/PeopleScreen';
 import DeleteAccountScreen from '../screens/DeleteAccountScreen';
@@ -59,8 +60,10 @@ export type CommunityStackParamList = {
   Sharing: undefined;
   /** Coach card's Book a call: screen 23b, the goal and note for the achievement coach. */
   CoachBooking: undefined;
-  /** After 23b: pick a day and time (coming-soon screen until coach booking step 4). */
+  /** Screen 23: the Cal.com page for the pending booking (bookingId is sent as trackit_ref). */
   CoachPickTime: { bookingId: string };
+  /** After Cal.com confirms: a temporary booked screen until coach booking step 5 (24, 24a). */
+  CoachBooked: { bookingId: string };
   /**
    * Board ShareGoals: what I share with one partner (task screen). firstTime and
    * showShareNothing are for the first connection (slice 12d).
@@ -223,7 +226,12 @@ export default function CommunityStackNavigator() {
       />
       <Stack.Screen
         name="CoachPickTime"
-        component={CoachPickTimeSoonScreen}
+        component={CoachPickTimeScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="CoachBooked"
+        component={CoachBookedSoonScreen}
         options={{ headerShown: false }}
       />
       <Stack.Screen

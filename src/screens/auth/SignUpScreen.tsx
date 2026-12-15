@@ -2,7 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { PrimaryButton } from '../../components/InviteParts';
 import type { AuthStackParamList } from '../../navigation/AuthStackNavigator';
-import { colors, fonts, space, tap } from '../../theme';
+import { colors, fonts, space } from '../../theme';
 import { AuthFrame, Wordmark } from './AuthParts';
 import { SocialSignInButtons } from './SocialSignInButtons';
 
@@ -14,15 +14,14 @@ export default function SignUpScreen({ navigation }: Props) {
     <AuthFrame
       footer={
         <View>
+          <Text style={styles.loginLead}>Already have an account?</Text>
           <Pressable
             onPress={() => navigation.navigate('Login')}
             accessibilityRole="button"
-            accessibilityLabel="Already have an account? Log in"
+            accessibilityLabel="Log in"
             style={({ pressed }) => [styles.login, pressed && styles.pressed]}
           >
-            <Text style={styles.loginText}>
-              Already have an account? <Text style={styles.loginLink}>Log in</Text>
-            </Text>
+            <Text style={styles.loginText}>Log in</Text>
           </Pressable>
           <Text style={styles.terms}>By continuing you agree to the Terms and Privacy Policy.</Text>
         </View>
@@ -84,25 +83,33 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.muted,
   },
+  loginLead: {
+    fontSize: 13,
+    color: colors.muted,
+    textAlign: 'center',
+    marginBottom: space.sm,
+  },
+  /** Outlined, the same 56 pill as the Google button. */
   login: {
-    height: tap,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.card,
+    borderWidth: 1.5,
+    borderColor: colors.outline,
     alignItems: 'center',
     justifyContent: 'center',
   },
   loginText: {
-    fontSize: 15,
-    color: colors.muted,
-  },
-  loginLink: {
+    fontSize: 16,
     fontWeight: fonts.semibold,
-    color: colors.blue,
+    color: colors.text,
   },
   terms: {
     fontSize: 12,
     lineHeight: 18,
     color: colors.muted,
     textAlign: 'center',
-    marginTop: space.xs,
+    marginTop: space.md,
   },
   pressed: {
     opacity: 0.7,

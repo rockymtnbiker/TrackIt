@@ -20,7 +20,8 @@ The design canvas is online ("TrackIt — fresh-eyes layout and screens"). Rich 
 - One slice per prompt. Keep each slice small, leave the app working, and keep `npx tsc --noEmit` clean.
 - Use the theme tokens in src/theme (colors, space, radius, tap, fonts, text) for all new UI. Do not hardcode colors in new code. Minimum tap target 44.
 - Fonts: Dec 3: the app uses the iOS system font (not Inter or Space Grotesk). The canvas boards still show Inter and Space Grotesk; follow the boards for size, weight and layout only.
-- Commit locally after each slice with a clear message. Do NOT push and do NOT run eas; Rich does that.
+- End each prompt with a local commit (clear message) and a push of main to origin. Never run eas; Rich does that.
+- Per-feature decisions live in docs/ (for example docs/coach-booking.md); read the one for the feature before changing it.
 - Do NOT run SQL against Supabase. Write migrations to supabase/migrations/ and give Rich the link; he runs them in the dashboard. Dev and hosted apps share one database, so be careful with anything that changes or deletes data. Check the live Table Editor, not only the migration files, when unsure of the schema.
 - Native changes (new native libraries, Apple sign-in, Declared Age Range) need a new TestFlight build, not an OTA update. Say so when a slice needs one.
 - Windows PowerShell: run git commands on separate lines (no &&).

@@ -30,7 +30,7 @@ Research and options: docs/coach-booking-and-video-options.md. Screens: docs/scr
 - The coach slot on People (CoachCard) shows only for 18_24, 25_34, 35_49 and 50_plus (hidden for under_18, prefer_not and no answer), and only while SHOW_COACH_CARD (src/constants/coach.ts, now `__DEV__`) is on.
 - The slot sits under a People section label "ACHIEVEMENT COACH" (same style as "ACCOUNTABILITY PARTNERS"), shown in both states and only when the slot shows.
 - The slot is the coach card (5) unless the user has a booked call that hasn't ended (ends_at, else start + 20 minutes); then it is the booked card (24a, its own label "CALL BOOKED"), and Book a call can't be reached.
-- Coach screens keep buttons and the Cal.com page above the floating bar (useFloatingTabBarHeight; the bar hides while the keyboard is open, see useKeyboardOpen). 23b also keeps Continue off when a call is booked. Re-read on each People focus.
+- Continue (23b) and Done (24) are the last items in their scroll content, with bottom padding that clears the floating bar (none needed while the keyboard is open, when the bar hides; see useKeyboardOpen). The Cal.com page ends above the bar. 23b also keeps Continue off when a call is booked. Re-read on each People focus.
 - Screen 24 (CoachBookedScreen) and 24a show the coach's name (COACH_NAMES by coach_slug; the name appears only after booking), the time in the phone's time zone ("Wed, Dec 16 · 7:00 PM MST") and "About: <goal name or Not sure yet>". The app reads only the snapshot's name.
 - Join call (10 minutes before) opens the Cal Video link in Safari with `Linking.openURL`, not in the WebView.
 - Change time opens the reschedule link (step 7; a coming-soon screen until then).

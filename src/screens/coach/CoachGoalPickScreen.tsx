@@ -56,12 +56,10 @@ export default function CoachGoalPickScreen({ navigation }: Props) {
   const { settings } = useSettings();
   const tabBarHeight = useFloatingTabBarHeight();
   const keyboardOpen = useKeyboardOpen();
-  // Continue is pinned above the floating bar; the bar hides while the keyboard is open.
-  const footerBottom = keyboardOpen
-    ? space.md
-    : tabBarHeight > 0
-      ? tabBarHeight
-      : Math.max(insets.bottom, space.md);
+  // Continue is the last item in the scroll; the padding clears the floating bar, which hides
+  // while the keyboard is open.
+  const bottomPadding =
+    (keyboardOpen ? 0 : tabBarHeight > 0 ? tabBarHeight : insets.bottom) + space.xl;
 
   const [goals, setGoals] = useState<Goal[] | null>(null);
   const [allNodes, setAllNodes] = useState<Goal[]>([]);
@@ -147,7 +145,8 @@ export default function CoachGoalPickScreen({ navigation }: Props) {
       </View>
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.content, { paddingBottom: space.xl }]}
+        keyboardDismissMode="interactive"
+        contentContainerStyle={[styles.content, { paddingBottom: bottomPadding }]}
       >
         <Text style={styles.title} accessibilityRole="header">
           Level up
@@ -221,10 +220,8 @@ export default function CoachGoalPickScreen({ navigation }: Props) {
           Your coach will see this goal (its why, progress and steps) and your note when you book.
           Nothing else in TrackIt.
         </Text>
-      </ScrollView>
-      <View style={[styles.footer, { paddingBottom: footerBottom }]}>
         {alreadyBooked || error ? (
-          <Text style={[styles.errorText, styles.footerError]} accessibilityLiveRegion="polite">
+          <Text style={styles.errorText} accessibilityLiveRegion="polite">
             {alreadyBooked ? 'You already have a call booked.' : error}
           </Text>
         ) : null}
@@ -245,7 +242,7 @@ export default function CoachGoalPickScreen({ navigation }: Props) {
             <Text style={styles.continueText}>Continue</Text>
           )}
         </Pressable>
-      </View>
+      </ScrollView>
     </KeyboardSafe>
   );
 }
@@ -350,21 +347,14 @@ const styles = StyleSheet.create({
     color: colors.amberText,
     marginTop: space.lg,
   },
-  footer: {
-    paddingHorizontal: space.lg,
-    paddingTop: space.sm,
-    backgroundColor: colors.bg,
-  },
-  footerError: {
-    marginTop: 0,
-    marginBottom: space.sm,
-  },
+
   continue: {
     height: 56,
     borderRadius: 28,
     backgroundColor: colors.blue,
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: space.xl,
   },
   continueOff: {
     opacity: 0.4,

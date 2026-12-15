@@ -21,8 +21,8 @@ export default function CoachBookedScreen({ navigation, route }: Props) {
   const { bookingId } = route.params;
   const insets = useSafeAreaInsets();
   const tabBarHeight = useFloatingTabBarHeight();
-  // Done sits above the floating bar.
-  const footerBottom = tabBarHeight > 0 ? tabBarHeight : insets.bottom + space.lg;
+  // Done is the last item in the scroll; the padding clears the floating bar.
+  const bottomPadding = (tabBarHeight > 0 ? tabBarHeight : insets.bottom) + space.xl;
   const [booking, setBooking] = useState<CoachBooking | null>(null);
   const [polling, setPolling] = useState(true);
 
@@ -66,7 +66,7 @@ export default function CoachBookedScreen({ navigation, route }: Props) {
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + space.xxl }]}>
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: space.xl }]}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomPadding }]}>
         {booked && booking ? (
           <>
             <Text style={styles.title} accessibilityRole="header">
@@ -84,9 +84,7 @@ export default function CoachBookedScreen({ navigation, route }: Props) {
         ) : (
           <Text style={styles.waiting}>We're still confirming your booking.</Text>
         )}
-      </ScrollView>
-      {!polling || booked ? (
-        <View style={[styles.footer, { paddingBottom: footerBottom }]}>
+        {!polling || booked ? (
           <Pressable
             onPress={done}
             accessibilityRole="button"
@@ -94,8 +92,8 @@ export default function CoachBookedScreen({ navigation, route }: Props) {
           >
             <Text style={styles.doneText}>Done</Text>
           </Pressable>
-        </View>
-      ) : null}
+        ) : null}
+      </ScrollView>
     </View>
   );
 }
@@ -148,15 +146,13 @@ const styles = StyleSheet.create({
     fontWeight: fonts.medium,
     color: colors.text,
   },
-  footer: {
-    paddingHorizontal: space.lg,
-  },
   done: {
     height: 56,
     borderRadius: 28,
     backgroundColor: colors.blue,
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: space.sm,
   },
   doneText: {
     fontSize: 16,

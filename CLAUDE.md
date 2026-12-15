@@ -18,6 +18,7 @@ The design canvas is online ("TrackIt — fresh-eyes layout and screens"). Rich 
 
 ## How to work
 - One slice per prompt. Keep each slice small, leave the app working, and keep `npx tsc --noEmit` clean.
+- Primary buttons (Continue, Create goal and the like) are the last item inside the scrolling content, with bottom padding that clears the floating bar (useFloatingTabBarHeight); never pin them above the bar or the keyboard.
 - Use the theme tokens in src/theme (colors, space, radius, tap, fonts, text) for all new UI. Do not hardcode colors in new code. Minimum tap target 44.
 - Fonts: Dec 3: the app uses the iOS system font (not Inter or Space Grotesk). The canvas boards still show Inter and Space Grotesk; follow the boards for size, weight and layout only.
 - End each prompt with a local commit (clear message) and a push of main to origin. Never run eas; Rich does that.

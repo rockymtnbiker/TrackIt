@@ -109,9 +109,15 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
         <View style={styles.headerButton} />
       </View>
 
+      {/* Create goal and Add more details are the last items in the scroll, never pinned. The
+          sheet covers the floating bar; while the keyboard is up the sheet's padding keeps the
+          whole scroll above it. */}
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: (keyboardOverlap > 0 ? 0 : insets.bottom) + space.xl },
+        ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
@@ -184,49 +190,41 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
             </Pressable>
           ) : null}
         </View>
+
+        <View style={styles.actions}>
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+
+          <Pressable
+            onPress={() => save(false)}
+            disabled={!canSave}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !canSave }}
+            style={({ pressed }) => [
+              styles.createButton,
+              !canSave && styles.createButtonDisabled,
+              pressed && canSave && styles.pressed,
+            ]}
+          >
+            {saving ? (
+              <ActivityIndicator color={colors.card} />
+            ) : (
+              <Text style={styles.createText}>Create goal</Text>
+            )}
+          </Pressable>
+
+          <Pressable
+            onPress={() => save(true)}
+            disabled={!canSave}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !canSave }}
+            style={({ pressed }) => [styles.detailsButton, pressed && canSave && styles.pressed]}
+          >
+            <Text style={[styles.detailsText, !canSave && styles.detailsTextDisabled]}>
+              Add more details
+            </Text>
+          </Pressable>
+        </View>
       </ScrollView>
-
-      {/* Pinned below the form and above the keyboard, so both buttons are always reachable. */}
-      <View
-        style={[
-          styles.footer,
-          {
-            paddingBottom: keyboardOverlap > 0 ? space.sm : insets.bottom + space.sm,
-          },
-        ]}
-      >
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-
-        <Pressable
-          onPress={() => save(false)}
-          disabled={!canSave}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !canSave }}
-          style={({ pressed }) => [
-            styles.createButton,
-            !canSave && styles.createButtonDisabled,
-            pressed && canSave && styles.pressed,
-          ]}
-        >
-          {saving ? (
-            <ActivityIndicator color={colors.card} />
-          ) : (
-            <Text style={styles.createText}>Create goal</Text>
-          )}
-        </Pressable>
-
-        <Pressable
-          onPress={() => save(true)}
-          disabled={!canSave}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !canSave }}
-          style={({ pressed }) => [styles.detailsButton, pressed && canSave && styles.pressed]}
-        >
-          <Text style={[styles.detailsText, !canSave && styles.detailsTextDisabled]}>
-            Add more details
-          </Text>
-        </Pressable>
-      </View>
 
       {pickingDate ? (
         <DatePickerModal
@@ -282,12 +280,8 @@ const styles = StyleSheet.create({
     paddingTop: space.sm,
     paddingBottom: space.xl,
   },
-  footer: {
-    paddingHorizontal: space.lg,
-    paddingTop: space.sm,
-    backgroundColor: colors.bg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
+  actions: {
+    marginTop: space.xl,
   },
   label: {
     ...text.label,

@@ -122,28 +122,114 @@ export async function createPendingCoachBooking(
 
 export type CoachBookingStatus = 'pending' | 'booked' | 'cancelled' | 'past';
 
+/** What screens 24 and 24a show. The snapshot's goal name only; never the rest of it. */
 export type CoachBooking = {
   id: string;
   status: CoachBookingStatus;
+  coachSlug: string;
   startsAt: string | null;
+  endsAt: string | null;
   videoUrl: string | null;
+  rescheduleUrl: string | null;
+  /** The snapshot's goal name, or null for "Not sure yet". */
+  goalName: string | null;
 };
+
+type BookingRow = {
+  id: string;
+  status: CoachBookingStatus;
+  coach_slug: string;
+  starts_at: string | null;
+  ends_at: string | null;
+  video_url: string | null;
+  reschedule_url: string | null;
+  goal_name: string | null;
+};
+
+// goal_name reads only the name out of the snapshot (PostgREST JSON path).
+const BOOKING_COLUMNS =
+  'id, status, coach_slug, starts_at, ends_at, video_url, reschedule_url, goal_name:goal_snapshot->>name';
+
+/** Calls are 20 minutes; used when Cal.com sent no end time. */
+const CALL_MINUTES = 20;
+
+function fromRow(row: BookingRow): CoachBooking {
+  const name = row.goal_name?.trim();
+  return {
+    id: row.id,
+    status: row.status,
+    coachSlug: row.coach_slug,
+    startsAt: row.starts_at,
+    endsAt: row.ends_at,
+    videoUrl: row.video_url,
+    rescheduleUrl: row.reschedule_url,
+    goalName: name ? name : null,
+  };
+}
+
+/** The call's end: ends_at, else 20 minutes after the start. Null without a start. */
+export function callEndsAt(booking: CoachBooking): Date | null {
+  if (booking.endsAt) {
+    return new Date(booking.endsAt);
+  }
+  if (booking.startsAt) {
+    return new Date(new Date(booking.startsAt).getTime() + CALL_MINUTES * 60 * 1000);
+  }
+  return null;
+}
+
+/** Booked and not ended yet. */
+export function isActiveBooking(booking: CoachBooking, now: Date = new Date()): boolean {
+  if (booking.status !== 'booked') {
+    return false;
+  }
+  const end = callEndsAt(booking);
+  return end === null || end.getTime() > now.getTime();
+}
 
 /** One of my coach_bookings rows (RLS: my own only). Null when it isn't there. */
 export async function getCoachBooking(id: string): Promise<CoachBooking | null> {
   const { data, error } = await supabase
     .from('coach_bookings')
-    .select('id, status, starts_at, video_url')
+    .select(BOOKING_COLUMNS)
     .eq('id', id)
     .maybeSingle();
   if (error) {
     throw error;
   }
-  if (!data) {
-    return null;
+  return data ? fromRow(data as unknown as BookingRow) : null;
+}
+
+/** My booked call that hasn't ended, soonest first, or null. */
+export async function getMyActiveCoachBooking(): Promise<CoachBooking | null> {
+  const { data, error } = await supabase
+    .from('coach_bookings')
+    .select(BOOKING_COLUMNS)
+    .eq('status', 'booked')
+    .order('starts_at', { ascending: true })
+    .limit(10);
+  if (error) {
+    throw error;
   }
-  const row = data as { id: string; status: CoachBookingStatus; starts_at: string | null; video_url: string | null };
-  return { id: row.id, status: row.status, startsAt: row.starts_at, videoUrl: row.video_url };
+  const rows = ((data as unknown as BookingRow[] | null) ?? []).map(fromRow);
+  return rows.find((booking) => isActiveBooking(booking)) ?? null;
+}
+
+/** "Wed, Dec 16 · 7:00 PM MST" in the phone's own time zone. */
+export function formatCallTime(iso: string): string {
+  const date = new Date(iso);
+  const day = date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const time = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  let zone = '';
+  try {
+    zone =
+      new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' })
+        .formatToParts(date)
+        .find((part) => part.type === 'timeZoneName')?.value ?? '';
+  } catch {
+    zone = '';
+  }
+  return zone ? `${day} · ${time} ${zone}` : `${day} · ${time}`;
 }
 
 const MESSAGES: Record<string, string> = {

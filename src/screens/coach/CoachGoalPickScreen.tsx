@@ -19,6 +19,7 @@ import {
   COACH_NOTE_MAX,
   coachBookingErrorMessage,
   createPendingCoachBooking,
+  getMyActiveCoachBooking,
   subtreeIds,
 } from '../../lib/coachBookingApi';
 import { isFinished } from '../../lib/goalStatus';
@@ -59,6 +60,8 @@ export default function CoachGoalPickScreen({ navigation }: Props) {
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A booked call that hasn't ended: the database refuses a second one, so Continue stays off.
+  const [alreadyBooked, setAlreadyBooked] = useState(false);
 
   const load = useCallback(async () => {
     if (!user?.id) {
@@ -66,7 +69,8 @@ export default function CoachGoalPickScreen({ navigation }: Props) {
     }
     setLoadFailed(false);
     try {
-      const all = await getAllGoals(user.id);
+      const [all, booked] = await Promise.all([getAllGoals(user.id), getMyActiveCoachBooking()]);
+      setAlreadyBooked(booked !== null);
       setAllNodes(all);
       setGoals(personalActiveGoals(all));
     } catch {
@@ -85,7 +89,7 @@ export default function CoachGoalPickScreen({ navigation }: Props) {
     }
   }, [goals, choice]);
 
-  const canContinue = choice !== null && !saving;
+  const canContinue = choice !== null && !saving && !alreadyBooked;
 
   const onContinue = async () => {
     if (!canContinue || !user?.id) {
@@ -208,9 +212,9 @@ export default function CoachGoalPickScreen({ navigation }: Props) {
           Nothing else in TrackIt.
         </Text>
 
-        {error ? (
+        {alreadyBooked || error ? (
           <Text style={styles.errorText} accessibilityLiveRegion="polite">
-            {error}
+            {alreadyBooked ? 'You already have a call booked.' : error}
           </Text>
         ) : null}
         <Pressable

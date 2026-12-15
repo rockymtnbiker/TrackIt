@@ -407,7 +407,10 @@ export default function PeopleScreen({ navigation, route }: Props) {
             onHide={() => hideWin(bannerWin)}
           />
         ) : null}
-        <CoachCard onBook={() => navigation.navigate('CoachBooking')} />
+        <CoachCard
+          onBook={() => navigation.navigate('CoachBooking')}
+          onChangeTime={(bookingId) => navigation.navigate('CoachChangeTime', { bookingId })}
+        />
 
         <SectionHeader
           label="ACCOUNTABILITY PARTNERS"

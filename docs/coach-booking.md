@@ -27,9 +27,12 @@ Research and options: docs/coach-booking-and-video-options.md. Screens: docs/scr
 - Webhook signature: header `X-Cal-Signature-256`, HMAC-SHA256 of the raw body with the webhook secret, lowercase hex (Cal.com source, packages/features/webhooks/lib/sendPayload.ts).
 
 ## App rules
-- The coach card is hidden when profiles.age_range is `under_18`.
+- The coach slot on People (CoachCard) shows only for 18_24, 25_34, 35_49 and 50_plus (hidden for under_18, prefer_not and no answer), and only while SHOW_COACH_CARD (src/constants/coach.ts, now `__DEV__`) is on.
+- The slot is the coach card (5) unless the user has a booked call that hasn't ended (ends_at, else start + 20 minutes); then it is the booked card (24a), and Book a call can't be reached. 23b also keeps Continue off when a call is booked. Re-read on each People focus.
+- Screen 24 (CoachBookedScreen) and 24a show the coach's name (COACH_NAMES by coach_slug; the name appears only after booking), the time in the phone's time zone ("Wed, Dec 16 · 7:00 PM MST") and "About: <goal name or Not sure yet>". The app reads only the snapshot's name.
 - Join call (10 minutes before) opens the Cal Video link in Safari with `Linking.openURL`, not in the WebView.
-- Change time opens the reschedule link.
+- Change time opens the reschedule link (step 7; a coming-soon screen until then).
+- Add to calendar and a local reminder are not built.
 
 ## Build order
 1. coach_bookings table and the cal-webhook function, tested with a sample booking.

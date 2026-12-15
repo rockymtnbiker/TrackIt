@@ -76,6 +76,11 @@ export function CoachCard({
               <Text style={styles.time}>{formatCallTime(booking.startsAt)}</Text>
             ) : null}
             <Text style={styles.line}>About: {booking.goalName ?? 'Not sure yet'}</Text>
+            {joinLinkLater(booking) ? (
+              <Text style={styles.line}>
+                Your link to join will appear here 10 minutes before the call.
+              </Text>
+            ) : null}
           </View>
           <Pressable
             onPress={() => onChangeTime(booking.id)}
@@ -113,6 +118,18 @@ export function CoachCard({
       </View>
     </Section>
   );
+}
+
+/** Join call opens 10 minutes before the start (step 7 replaces the line with the button). */
+const JOIN_OPENS_MINUTES = 10;
+
+/** Booked and more than 10 minutes away: the card says when the join link will appear. */
+function joinLinkLater(booking: CoachBooking, now: Date = new Date()): boolean {
+  if (booking.status !== 'booked' || !booking.startsAt) {
+    return false;
+  }
+  const start = new Date(booking.startsAt).getTime();
+  return start - now.getTime() > JOIN_OPENS_MINUTES * 60 * 1000;
 }
 
 /** "ACHIEVEMENT COACH" above the slot, styled like People's other section labels. */

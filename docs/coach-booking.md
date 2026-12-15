@@ -32,6 +32,7 @@ Research and options: docs/coach-booking-and-video-options.md. Screens: docs/scr
 - The slot is the coach card (5) unless the user has a booked call that hasn't ended (ends_at, else start + 20 minutes); then it is the booked card (24a, its own label "CALL BOOKED"), and Book a call can't be reached.
 - Continue (23b) and Done (24) are the last items in their scroll content, with bottom padding that clears the floating bar (none needed while the keyboard is open, when the bar hides; see useKeyboardOpen). The Cal.com page ends above the bar. 23b also keeps Continue off when a call is booked. Re-read on each People focus.
 - Screen 24 (CoachBookedScreen) and 24a show the coach's name (COACH_NAMES by coach_slug; the name appears only after booking), the time in the phone's time zone ("Wed, Dec 16 · 7:00 PM MST") and "About: <goal name or Not sure yet>". The app reads only the snapshot's name.
+- While the call is booked and more than 10 minutes away, the booked card (24a) shows under "About:" the line "Your link to join will appear here 10 minutes before the call." Step 7's Join call button replaces it inside 10 minutes.
 - Join call (10 minutes before) opens the Cal Video link in Safari with `Linking.openURL`, not in the WebView.
 - Change time opens the reschedule link (step 7; a coming-soon screen until then).
 - Add to calendar and a local reminder are not built.

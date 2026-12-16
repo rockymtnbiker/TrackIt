@@ -549,6 +549,8 @@ export function reflectChoice(
   chipId: ReflectChipId,
   snapshot: ReflectSnapshot,
   name: string,
+  /** useCoachAvailable(): false drops the coach from the "Not sure" reply and its booking. */
+  coachAvailable = true,
 ): ReflectChoiceResult | null {
   const chip = pending.chips.find((item) => item.id === chipId);
   if (!chip) {
@@ -623,9 +625,9 @@ export function reflectChoice(
   if (chipId === 'unsure') {
     return {
       you,
-      reply: REFLECT_FLOW.r3c.unsureReply,
+      reply: coachAvailable ? REFLECT_FLOW.r3c.unsureReply : REFLECT_FLOW.r3c.unsureReplyNoCoach,
       showCoach: false,
-      effects: [{ type: 'coach' }],
+      effects: coachAvailable ? [{ type: 'coach' }] : [],
     };
   }
   if (chipId === 'done') {

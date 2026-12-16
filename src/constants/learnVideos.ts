@@ -7,6 +7,8 @@ export type LearnVideo = {
   number: number;
   title: string;
   url: string | null;
+  /** Title for anyone who can't book a coach (under 18, no age range, booking off). */
+  titleNoCoach?: string;
 };
 
 export type LearnSection = {
@@ -20,7 +22,7 @@ export const LEARN_SECTIONS: LearnSection[] = [
     videos: [
       { id: 'what-is-trackit', number: 1, title: 'What is TrackIt', url: null },
       { id: 'how-to-use-trackit', number: 2, title: 'How to use TrackIt', url: null },
-      { id: 'partners-groups-coaches', number: 3, title: 'Partners, groups and coaches', url: null },
+      { id: 'partners-groups-coaches', number: 3, title: 'Partners, groups and coaches', titleNoCoach: 'Partners and groups', url: null },
     ],
   },
   {

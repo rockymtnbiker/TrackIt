@@ -90,6 +90,8 @@ export const REFLECT_FLOW = {
     walk: 'Walk me through it',
     unsure: 'Not sure yet',
     unsureReply: "That's normal. An Achievement Coach can help you figure it out.",
+    /** For anyone who can't book a coach (under 18, no age range, booking off). */
+    unsureReplyNoCoach: "That's normal. You don't have to know yet.",
     done: 'This goal is done',
     doneReply: "Tap the status to mark it done. That's huge, [name]!",
     applyCoaching:

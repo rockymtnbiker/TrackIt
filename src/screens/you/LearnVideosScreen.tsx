@@ -3,6 +3,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LEARN_SECTIONS, type LearnVideo } from '../../constants/learnVideos';
+import { useCoachAvailable } from '../../lib/useCoachAvailable';
 import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import type { YouStackParamList } from '../../navigation/YouStackNavigator';
 import { colors, fonts, radius, space, tap } from '../../theme';
@@ -16,10 +17,14 @@ export default function LearnVideosScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   // This screen keeps the bottom bar (YouStackNavigator), so content clears it.
   const tabBarHeight = useFloatingTabBarHeight();
+  // Coaches are named only to people who can book one.
+  const coachAvailable = useCoachAvailable();
+  const titleOf = (video: LearnVideo) =>
+    coachAvailable ? video.title : (video.titleNoCoach ?? video.title);
 
   // No video opens yet: every row shows Coming soon until links are wired up.
   const open = (video: LearnVideo) => {
-    Alert.alert(video.title, 'Coming soon.');
+    Alert.alert(titleOf(video), 'Coming soon.');
   };
 
   return (
@@ -52,14 +57,14 @@ export default function LearnVideosScreen({ navigation }: Props) {
                   key={video.id}
                   onPress={() => open(video)}
                   accessibilityRole="button"
-                  accessibilityLabel={`${video.title}${video.url ? '' : ', coming soon'}`}
+                  accessibilityLabel={`${titleOf(video)}${video.url ? '' : ', coming soon'}`}
                   style={({ pressed }) => [styles.row, pressed && styles.pressed]}
                 >
                   <View style={styles.thumb}>
                     <Ionicons name="play" size={16} color={colors.muted} />
                   </View>
                   <Text style={styles.rowTitle} numberOfLines={1}>
-                    {video.title}
+                    {titleOf(video)}
                   </Text>
                 </Pressable>
               ))}

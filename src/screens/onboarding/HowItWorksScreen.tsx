@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { LoopDiagram } from '../../components/LoopDiagram';
 import { ONBOARDING } from '../../constants/onboarding';
+import { useCoachAvailable } from '../../lib/useCoachAvailable';
 import type { OnboardingStackParamList } from '../../navigation/OnboardingStackNavigator';
 import { OnboardingButton, OnboardingFrame } from './OnboardingFrame';
 
@@ -35,6 +36,10 @@ function HowItWorksView({
   onFinish: () => void;
   showProgress?: boolean;
 }) {
+  // The Connect card names the Achievement Coach only to people who can book one.
+  const coachAvailable = useCoachAvailable();
+  const bodyOf = (card: (typeof cards)[number]) =>
+    !coachAvailable && 'bodyNoCoach' in card ? card.bodyNoCoach : card.body;
   const scrollRef = useRef<ScrollViewInstance>(null);
   const pageRef = useRef(0);
   const swiping = useRef(false);
@@ -144,7 +149,7 @@ function HowItWorksView({
                 >
                   <Text style={styles.cardTitle}>{card.title}</Text>
                   <View style={styles.bodySlot}>
-                    <Text style={styles.cardBody}>{card.body}</Text>
+                    <Text style={styles.cardBody}>{bodyOf(card)}</Text>
                   </View>
                 </View>
               ))}
@@ -153,7 +158,7 @@ function HowItWorksView({
             <View style={styles.page}>
               <Text style={styles.cardTitle}>{cards[0].title}</Text>
               <View style={styles.bodySlot}>
-                <Text style={styles.cardBody}>{cards[0].body}</Text>
+                <Text style={styles.cardBody}>{bodyOf(cards[0])}</Text>
               </View>
             </View>
           )}

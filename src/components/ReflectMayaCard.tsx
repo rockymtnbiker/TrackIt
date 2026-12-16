@@ -345,7 +345,7 @@ export function ReflectMayaCard({
       turns: [],
       pending,
     };
-    const choice = reflectChoice(pending, chip.id, snapshot, name);
+    const choice = reflectChoice(pending, chip.id, snapshot, name, coachAvailable);
     if (!choice) {
       savingRef.current = false;
       return;
@@ -404,7 +404,7 @@ export function ReflectMayaCard({
           onPoint(effect.id);
         } else if (effect.type === 'advance') {
           onPoint(effect.pointId);
-        } else if (effect.type === 'coach' && coachAvailable) {
+        } else if (effect.type === 'coach') {
           talkToCoach();
         }
       }

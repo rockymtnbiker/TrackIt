@@ -32,6 +32,8 @@ export const ONBOARDING = {
         highlight: 'connect',
         title: 'Connect',
         body: "You don't have to do it alone. Invite an accountability partner, talk with an Achievement Coach, or chat with Maya anytime.",
+        /** For anyone who can't book a coach (under 18, no age range, booking off). */
+        bodyNoCoach: "You don't have to do it alone. Invite an accountability partner or chat with Maya anytime.",
       },
     ],
     next: 'Next',

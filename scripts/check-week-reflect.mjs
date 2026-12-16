@@ -208,7 +208,9 @@ const cur = 'Current week (last week already reflected)';
 const earlier = 'Earlier week';
 const checks = [
   ['last week title', results[last].title === 'Reflect on last week' && results[last].cardLabel === 'Last week'],
-  ['last week later arrow greyed', results[last].canGoLater === false],
+  ['last week later arrow opens the current week, even unreflected', results[last].canGoLater === true],
+  ['only the current week has progress', results[cur].progress != null && results[last].progress == null && results[earlier].progress == null],
+  ['current week progress is a percent with a day number', results[cur].progress.percent >= 0 && results[cur].progress.percent <= 100 && results[cur].progress.dayNumber >= 1 && results[cur].progress.dayNumber <= 7],
   ['closed during last week is left out', !titles(last).includes('Learn guitar')],
   ['pending, other people and later goals left out', ['Run a marathon', 'Someone else', 'Stretching'].every((t) => !titles(last).includes(t))],
   ['achieved during last week shows Achieved', pill(last, 'Paint the shed') === 'achieved'],

@@ -134,7 +134,8 @@ import {
   TargetDateSheet,
   targetDateReached,
 } from '../components/TargetDateNudge';
-import { ReflectionBanner } from '../components/ReflectionBanner';
+import { ReflectionBanner, WeekProgressLine } from '../components/ReflectionBanner';
+import { currentWeekProgress } from '../lib/reflect/weekReflect';
 import { useReflectionWaiting } from '../lib/reflect/reflectBanner';
 
 // Left circle on Home rows: drawn at 36 inside a 44pt tap target.
@@ -1444,7 +1445,10 @@ export default function TodayScreen() {
   const tabBarHeight = useFloatingTabBarHeight();
   const weekStartsOn = settings.weekStart;
   // "Last week's reflection is waiting" (11c): last week's start while it is unreflected.
-  const reflectionWaiting = useReflectionWaiting(user?.id ?? null, weekStartsOn);
+  const { waiting: reflectionWaiting, checked: reflectionChecked } = useReflectionWaiting(
+    user?.id ?? null,
+    weekStartsOn,
+  );
   const today = todayLocal();
   const todayWeekStart = startOfWeek(today, weekStartsOn);
 
@@ -2107,7 +2111,19 @@ export default function TodayScreen() {
     () => targetDateReached(nodesForWeek(baseNodes, today, weekStartsOn), today)[0] ?? null,
     [baseNodes, today, weekStartsOn],
   );
-  const targetSheetGoal = baseNodes.find((node) => node.id === targetSheetId) ?? null;
+  /**
+   * The week line (third in the banner slot): only on the current week, once the reflection
+   * check has answered, and when some goal is active this week. Same helper as the hub.
+   */
+  const weekProgress = useMemo(() => {
+    const userId = user?.id;
+    if (!userId || !goalsLoaded || !reflectionChecked || visibleWeekStart !== todayWeekStart) {
+      return null;
+    }
+    const progress = currentWeekProgress({ goals: baseNodes, entries, userId, today, weekStartsOn });
+    return progress.hasActiveGoals ? progress : null;
+  }, [baseNodes, entries, goalsLoaded, reflectionChecked, today, todayWeekStart, user?.id, visibleWeekStart, weekStartsOn]);
+  const targetSheetGoal =baseNodes.find((node) => node.id === targetSheetId) ?? null;
   const targetWheelGoal = baseNodes.find((node) => node.id === targetWheelId) ?? null;
   const activeTip =
     dismissedTips == null
@@ -2839,6 +2855,11 @@ export default function TodayScreen() {
         <TargetDateBanner
           goal={targetBannerGoal}
           onReview={() => setTargetSheetId(targetBannerGoal.id)}
+        />
+      ) : weekProgress ? (
+        <WeekProgressLine
+          progress={weekProgress}
+          onPress={() => navigation.navigate('ReflectHub', { weekStart: weekProgress.weekStart })}
         />
       ) : null}
       {stepGroups.length > 0 ? (

@@ -223,7 +223,7 @@ function WeekTiles({
           {deadlineCount === 0 ? '—' : `${onPaceCount}/${deadlineCount}`}
         </Text>
         <Text style={styles.tileLabel}>
-          {deadlineCount === 0 ? 'no deadline goals' : 'goals on pace'}
+          {deadlineCount === 0 ? 'no deadline goals' : 'goals on track'}
         </Text>
       </View>
       <View style={styles.tile}>

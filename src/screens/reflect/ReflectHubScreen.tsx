@@ -6,7 +6,14 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useAuth } from '../../context/AuthContext';
-import type { ReflectGoal, ReflectPill, WeekReflection } from '../../lib/reflect/weekReflect';
+import {
+  progressCardStatus,
+  type ReflectGoal,
+  type ReflectPill,
+  type WeekProgress,
+  type WeekReflection,
+} from '../../lib/reflect/weekReflect';
+import { ProgressRing } from '../../components/ProgressRing';
 import { loadWeekReflection } from '../../lib/reflect/weekReflectApi';
 import { clearReflectSession, useReflectedGoals } from '../../lib/reflect/reflectSession';
 import type { TodayStackParamList } from '../../navigation/GoalsStackNavigator';
@@ -100,6 +107,13 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
   const result = load.status === 'ready' ? load.result : null;
   const header = result ?? shown;
   const doneGoals = useReflectedGoals(result?.weekStart ?? null);
+  // The current week, not yet reflected, opens as a progress view until he starts reflecting early.
+  const [early, setEarly] = useState(false);
+  useEffect(() => setEarly(false), [week]);
+  const isProgressView = (item: WeekReflection | null): boolean =>
+    item != null && item.isCurrentWeek && !item.isReflected && item.progress != null && !early;
+  const progressView = isProgressView(result);
+  const headerProgress = isProgressView(header);
 
   // Finish reflection opens Wrap up; the save happens on Wrap up's Finish. A reflected week is
   // read-only and has no button.
@@ -129,7 +143,11 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
         <CircleButton icon="chevron-back" label="Back" onPress={leave} />
         <View style={styles.titleBlock}>
           <Text style={styles.title} numberOfLines={2} accessibilityRole="header">
-            {(header?.isReflected ? header.rangeLabel : header?.title) ?? ' '}
+            {(headerProgress
+              ? 'This week'
+              : header?.isReflected
+                ? header.rangeLabel
+                : header?.title) ?? ' '}
           </Text>
           <Text style={styles.range}>
             {header?.isReflected
@@ -170,6 +188,34 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
         <View style={styles.center}>
           {spinner ? <ActivityIndicator color={colors.muted} /> : null}
         </View>
+      ) : progressView && result.progress ? (
+        <ScrollView
+          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xl }]}
+        >
+          <ProgressCard progress={result.progress} />
+          <Text style={styles.section}>YOUR GOALS</Text>
+          {result.goals.length === 0 ? (
+            <Text style={styles.empty}>No goals are active this week.</Text>
+          ) : (
+            <View style={styles.rows}>
+              {result.goals.map((goal) => (
+                <ProgressRow
+                  key={goal.id}
+                  goal={goal}
+                  percent={result.progress?.goalPct[goal.id] ?? null}
+                  onPress={() => navigation.push('Goal', { goalId: goal.id })}
+                />
+              ))}
+            </View>
+          )}
+          <Pressable
+            onPress={() => setEarly(true)}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.earlyLink, pressed && styles.pressed]}
+          >
+            <Text style={styles.earlyText}>Start this week's reflection early</Text>
+          </Pressable>
+        </ScrollView>
       ) : (
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: buttonSpace }]}>
           <ReflectComment
@@ -212,7 +258,7 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
         >
           <Text style={styles.savedText}>{savedLine(result.savedOnLabel)}</Text>
         </View>
-      ) : result ? (
+      ) : result && !progressView ? (
         <View style={styles.footer} pointerEvents="box-none">
           <Svg width="100%" height={FADE_HEIGHT} pointerEvents="none">
             <Defs>
@@ -303,7 +349,7 @@ function Numbers({ result }: { result: WeekReflection }) {
   const columns = [
     {
       value: result.goalsOnPace ? `${result.goalsOnPace.onPace} of ${result.goalsOnPace.total}` : '—',
-      label: 'goals on pace',
+      label: 'goals on track',
     },
     { value: result.vsPrior ?? '—', label: 'vs prior week' },
     { value: streak, label: '80%+ streak' },
@@ -325,6 +371,50 @@ function Numbers({ result }: { result: WeekReflection }) {
         ))}
       </View>
     </View>
+  );
+}
+
+/** The This week card: donut, the status message in green, and "Day N of 7". */
+function ProgressCard({ progress }: { progress: WeekProgress }) {
+  return (
+    <View style={[styles.numbers, styles.donutRow]}>
+      <Donut percent={progress.percent} />
+      <Text style={styles.status}>{progressCardStatus(progress.status)}</Text>
+      <Text style={styles.stepsDone}>Day {progress.dayNumber} of 7</Text>
+    </View>
+  );
+}
+
+/** A goal row in the This week view: ring, title, result line, chevron. */
+function ProgressRow({
+  goal,
+  percent,
+  onPress,
+}: {
+  goal: ReflectGoal;
+  percent: number | null;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={[goal.title || 'Untitled', goal.subLine].filter(Boolean).join(', ')}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+    >
+      <ProgressRing percent={percent} size={28} stroke={3} />
+      <View style={styles.rowText}>
+        <Text style={styles.rowTitle} numberOfLines={1}>
+          {goal.title || 'Untitled'}
+        </Text>
+        {goal.subLine ? (
+          <Text style={styles.rowSub} numberOfLines={1}>
+            {goal.subLine}
+          </Text>
+        ) : null}
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+    </Pressable>
   );
 }
 
@@ -471,6 +561,25 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.muted,
     marginTop: space.sm,
+  },
+  status: {
+    fontSize: 16,
+    fontWeight: fonts.semibold,
+    color: colors.greenText,
+    marginTop: space.md,
+    textAlign: 'center',
+  },
+  earlyLink: {
+    minHeight: tap,
+    alignSelf: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.lg,
+    marginTop: space.sm,
+  },
+  earlyText: {
+    fontSize: 15,
+    fontWeight: fonts.semibold,
+    color: colors.blueText,
   },
   columns: {
     flexDirection: 'row',

@@ -10,14 +10,20 @@ import { lastWeekWaiting } from './weekReflect';
 
 /**
  * Last week's start while its reflection is waiting (Home's banner), else null. Loads each time
- * the screen gains focus, so the banner clears after Finish reflection.
+ * the screen gains focus, so the banner clears after Finish reflection. `checked` turns true once
+ * the first check has answered (or failed), so Home's week line never shows ahead of the banner.
  */
-export function useReflectionWaiting(userId: string | null, weekStartsOn: WeekStart): string | null {
+export function useReflectionWaiting(
+  userId: string | null,
+  weekStartsOn: WeekStart,
+): { waiting: string | null; checked: boolean } {
   const [waiting, setWaiting] = useState<string | null>(null);
+  const [checked, setChecked] = useState(false);
   useFocusEffect(
     useCallback(() => {
       if (!userId) {
         setWaiting(null);
+        setChecked(false);
         return;
       }
       let live = true;
@@ -35,13 +41,19 @@ export function useReflectionWaiting(userId: string | null, weekStartsOn: WeekSt
                 lastWeekCompletedAt: review?.completedAt || null,
               }),
             );
+            setChecked(true);
           }
         })
-        .catch((error: unknown) => console.warn('Could not check last week’s reflection', error));
+        .catch((error: unknown) => {
+          console.warn('Could not check last week’s reflection', error);
+          if (live) {
+            setChecked(true);
+          }
+        });
       return () => {
         live = false;
       };
     }, [userId, weekStartsOn]),
   );
-  return waiting;
+  return { waiting, checked };
 }

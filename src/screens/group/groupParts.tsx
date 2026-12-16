@@ -34,7 +34,7 @@ export function CircleButton({
 
 export function PacePill({ onPace }: { onPace: boolean }) {
   return (
-    <Text style={[parts.pill, onPace ? parts.pillOn : parts.pillBehind]}>{onPace ? 'On pace' : 'Behind'}</Text>
+    <Text style={[parts.pill, onPace ? parts.pillOn : parts.pillBehind]}>{onPace ? 'On track' : 'Behind'}</Text>
   );
 }
 

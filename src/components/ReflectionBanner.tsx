@@ -59,6 +59,7 @@ const styles = StyleSheet.create({
     paddingLeft: 18,
     paddingRight: space.sm,
     marginTop: 10,
+    marginBottom: space.md,
     marginHorizontal: space.lg,
     flexDirection: 'row',
     alignItems: 'center',
@@ -85,6 +86,7 @@ const styles = StyleSheet.create({
   line: {
     minHeight: tap,
     marginTop: space.xs,
+    marginBottom: space.xs,
     alignSelf: 'center',
     paddingHorizontal: space.md,
     flexDirection: 'row',

@@ -90,7 +90,9 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.card,
     marginHorizontal: space.lg,
-    marginBottom: space.sm,
+    // Same space above and below as the reflection banner.
+    marginTop: 10,
+    marginBottom: space.md,
     paddingTop: 8,
     paddingBottom: 8,
     paddingRight: 12,

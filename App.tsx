@@ -7,7 +7,6 @@ import { BadgeCelebrationHost, BadgeStartup } from './src/components/BadgeCelebr
 import { ReminderSync } from './src/components/ReminderSync';
 import { GoalNameNotices } from './src/components/GoalNameNotices';
 import { AuthProvider } from './src/context/AuthContext';
-import { CoachRequestProvider } from './src/context/CoachRequestContext';
 import { SettingsProvider } from './src/context/SettingsContext';
 import { navigationRef } from './src/navigation/navigationRef';
 import RootNavigator from './src/navigation/RootNavigator';
@@ -18,16 +17,14 @@ export default function App() {
       <SafeAreaProvider>
         <AuthProvider>
           <SettingsProvider>
-            <CoachRequestProvider>
-              <NavigationContainer ref={navigationRef}>
-                <RootNavigator />
-                <ReminderSync />
-                <GoalNameNotices />
-                <BadgeStartup />
-                <BadgeCelebrationHost />
-                <StatusBar style="auto" />
-              </NavigationContainer>
-            </CoachRequestProvider>
+            <NavigationContainer ref={navigationRef}>
+              <RootNavigator />
+              <ReminderSync />
+              <GoalNameNotices />
+              <BadgeStartup />
+              <BadgeCelebrationHost />
+              <StatusBar style="auto" />
+            </NavigationContainer>
           </SettingsProvider>
         </AuthProvider>
         <DevBadge />

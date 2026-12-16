@@ -54,7 +54,9 @@ function personalActiveGoals(all: Goal[]): Goal[] {
  */
 export default function CoachGoalPickScreen({ navigation, route }: Props) {
   const kind = route.params?.kind ?? 'first';
-  const preselectGoalId = route.params?.preselectGoalId ?? null;
+  const preselectGoalIds = route.params?.preselectGoalIds;
+  // A stable key, so opening 23b again with other goals preselects again.
+  const preselectKey = (preselectGoalIds ?? []).join(',');
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { settings } = useSettings();
@@ -75,7 +77,8 @@ export default function CoachGoalPickScreen({ navigation, route }: Props) {
   // A booked call that hasn't ended: the database refuses a second one, so Continue stays off.
   const [alreadyBooked, setAlreadyBooked] = useState(false);
   // Book your next call: the last call's goal starts chosen once, if it is still active.
-  const preselected = useRef(false);
+  // The preselectKey already applied (null: none yet).
+  const preselected = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     if (!user?.id) {
@@ -97,14 +100,19 @@ export default function CoachGoalPickScreen({ navigation, route }: Props) {
   }, [load]);
 
   useEffect(() => {
-    if (!goals || preselected.current) {
+    if (!goals || preselected.current === preselectKey) {
       return;
     }
-    preselected.current = true;
-    if (preselectGoalId && goals.some((goal) => goal.id === preselectGoalId)) {
-      setChoice((current) => current ?? preselectGoalId);
+    const first = preselected.current === null;
+    preselected.current = preselectKey;
+    const pick = preselectKey
+      .split(',')
+      .find((id) => id && goals.some((goal) => goal.id === id));
+    if (pick) {
+      // The first time, keep a choice he already made; later opens move to the new goal.
+      setChoice((current) => (first ? (current ?? pick) : pick));
     }
-  }, [goals, preselectGoalId]);
+  }, [goals, preselectKey]);
 
   // A goal that disappeared on reload can't stay chosen.
   useEffect(() => {

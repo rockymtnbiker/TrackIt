@@ -63,9 +63,10 @@ export type CommunityStackParamList = {
   Sharing: undefined;
   /**
    * Screen 23b, the goal and note for the Achievement Coach. Book a call opens it for a first
-   * call; Book your next call for a follow-up, with the last call's goal preselected if active.
+   * call or a follow-up (startCoachBooking). The first of preselectGoalIds that is an active
+   * personal goal starts chosen.
    */
-  CoachBooking: { kind?: CoachCallKind; preselectGoalId?: string | null } | undefined;
+  CoachBooking: { kind?: CoachCallKind; preselectGoalIds?: string[] } | undefined;
   /** Screen 23c: this week's call times are full. Done returns to People. */
   CoachWeekFull: undefined;
   /** Screen 23: the Cal.com page for the pending booking (bookingId is sent as trackit_ref). */

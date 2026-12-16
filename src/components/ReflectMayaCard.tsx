@@ -5,14 +5,15 @@ import { ReflectNextChat } from './ReflectNextChat';
 import { REFLECT_FLOW } from '../constants/maya/reflectFlow';
 import { useReflectTheme } from '../constants/reflectTheme';
 import { REFLECTION_COPY } from '../constants/reflection';
-import { useCoachRequest } from '../context/CoachRequestContext';
 import { useReflectMaya } from '../context/ReflectMayaContext';
 import { useSettings } from '../context/SettingsContext';
 import { todayLocal } from '../lib/localDate';
 import { getDisplayName } from '../lib/profileApi';
 import { coachLineBand, shouldShowRecapCoachLine } from '../lib/reflectCoachLine';
 import { listReflectionHistory } from '../lib/reviewApi';
+import { startCoachBooking } from '../lib/startCoachBooking';
 import { getLatestSupportRequest } from '../lib/supportApi';
+import { useCoachAvailable } from '../lib/useCoachAvailable';
 import { REFLECT_POINT } from '../lib/reflectPoint';
 import {
   EMPTY_REFLECT_ANSWERS,
@@ -93,7 +94,8 @@ export function ReflectHubCard({
   const theme = useReflectTheme();
   const reflect = useReflectMaya();
   const markCoachLineShown = reflect?.markCoachLineShown;
-  const { openCoachRequest } = useCoachRequest();
+  // The coach line and link render only for adults while coach booking is on.
+  const coachAvailable = useCoachAvailable();
   const [name, setName] = useState('');
   const [coach, setCoach] = useState<{ line: string; link: string } | null>(null);
 
@@ -117,7 +119,7 @@ export function ReflectHubCard({
   }, [maya]);
 
   useEffect(() => {
-    if (!maya || !weekStart) {
+    if (!maya || !weekStart || !coachAvailable) {
       setCoach(null);
       return;
     }
@@ -150,7 +152,7 @@ export function ReflectHubCard({
     return () => {
       cancelled = true;
     };
-  }, [markCoachLineShown, maya, percent, weekStart]);
+  }, [coachAvailable, markCoachLineShown, maya, percent, weekStart]);
 
   const leave = () => {
     Alert.alert(REFLECT_FLOW.hub.leaveAsk, undefined, [
@@ -180,7 +182,10 @@ export function ReflectHubCard({
               <MayaLine follow>{coach.line}</MayaLine>
             </MayaBubble>
             <Pressable
-              onPress={() => openCoachRequest({ onSent: () => reflect?.markCoachRequested() })}
+              onPress={() => {
+                reflect?.markCoachRequested();
+                void startCoachBooking();
+              }}
               hitSlop={8}
               style={({ pressed }) => [styles.under, pressed && styles.pressed]}
               accessibilityRole="button"
@@ -233,7 +238,12 @@ export function ReflectMayaCard({
   const theme = useReflectTheme();
   const reflectSession = useReflectMaya();
   const { settings } = useSettings();
-  const { openCoachRequest } = useCoachRequest();
+  const coachAvailable = useCoachAvailable();
+  // Every coach prompt on this goal opens booking with this goal preselected.
+  const talkToCoach = () => {
+    reflectSession?.markCoachRequested();
+    void startCoachBooking(goal.id);
+  };
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -394,8 +404,8 @@ export function ReflectMayaCard({
           onPoint(effect.id);
         } else if (effect.type === 'advance') {
           onPoint(effect.pointId);
-        } else if (effect.type === 'coach') {
-          openCoachRequest({ onSent: () => reflectSession.markCoachRequested() });
+        } else if (effect.type === 'coach' && coachAvailable) {
+          talkToCoach();
         }
       }
     })();
@@ -448,11 +458,9 @@ export function ReflectMayaCard({
             </Text>
           </Pressable>
         ) : null}
-        {weekComment.coach ? (
+        {weekComment.coach && coachAvailable ? (
           <Pressable
-            onPress={() =>
-              openCoachRequest({ onSent: () => reflectSession?.markCoachRequested() })
-            }
+            onPress={talkToCoach}
             hitSlop={8}
             style={({ pressed }) => [styles.under, pressed && styles.pressed]}
             accessibilityRole="button"
@@ -472,11 +480,9 @@ export function ReflectMayaCard({
                 <MayaLine>{turn.reply}</MayaLine>
               </MayaBubble>
             ) : null}
-            {turn.showCoach ? (
+            {turn.showCoach && coachAvailable ? (
               <Pressable
-                onPress={() =>
-                  openCoachRequest({ onSent: () => reflectSession?.markCoachRequested() })
-                }
+                onPress={talkToCoach}
                 style={({ pressed }) => [
                   styles.chip,
                   { borderColor: theme.accent },

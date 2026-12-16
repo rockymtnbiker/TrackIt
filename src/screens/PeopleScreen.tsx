@@ -408,11 +408,6 @@ export default function PeopleScreen({ navigation, route }: Props) {
           />
         ) : null}
         <CoachCard
-          onBook={() => navigation.navigate('CoachBooking')}
-          onBookNext={(lastGoalId) =>
-            navigation.navigate('CoachBooking', { kind: 'follow_up', preselectGoalId: lastGoalId })
-          }
-          onWeekFull={() => navigation.navigate('CoachWeekFull')}
           onChangeTime={(bookingId) => navigation.navigate('CoachChangeTime', { bookingId })}
         />
 

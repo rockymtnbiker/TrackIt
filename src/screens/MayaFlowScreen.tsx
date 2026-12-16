@@ -16,7 +16,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InviteCodeSheet } from '../components/InviteCodeSheet';
-import { SupportRequestSheet } from '../components/SupportRequestSheet';
 import { KeyboardSafe } from '../components/KeyboardSafe';
 import { MayaJobControls } from '../components/MayaJobControls';
 import {
@@ -29,6 +28,8 @@ import { MAYA_CLOSING, closingHello, closingSeeYou } from '../constants/maya/clo
 import { JOB_CLOSING } from '../constants/maya/jobFlow';
 import { MAYA_DISCOVER, type MayaNode } from '../constants/maya/discover';
 import { HELPER_OPTIONS, LEVEL_OPTIONS, SHAPE_COPY } from '../constants/maya/shape';
+import { startCoachBooking } from '../lib/startCoachBooking';
+import { useCoachAvailable } from '../lib/useCoachAvailable';
 import { WEEKDAY_NAMES } from '../lib/goalDetailText';
 import { KeyboardAnswer, KeyboardChatScope, useKeyboardChatScroll, useKeyboardPoke } from '../lib/keyboardScroll';
 import { MayaScrollJump, MayaTurnScope, useMayaBubbleAnchor, useMayaTurnScroll } from '../lib/mayaTurnScroll';
@@ -167,8 +168,10 @@ export default function MayaFlowScreen({ navigation }: Props) {
   const [saving, setSaving] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [coachOpen, setCoachOpen] = useState(false);
-  const [jobNote, setJobNote] = useState<'sent' | null>(null);
+  // The closing coach offer shows only where booking is available. Not during onboarding:
+  // People (where booking lives) isn't open until onboarding finishes.
+  const coachAvailable = useCoachAvailable();
+  const showCoach = coachAvailable && !fromOnboarding;
   const [archive, setArchive] = useState<Frozen[]>([]);
   const [goalNumber, setGoalNumber] = useState(1);
   const turnKey = `${goalNumber}-${walk.cursor}-${closing ? 'closing' : 'open'}`;
@@ -715,19 +718,22 @@ export default function MayaFlowScreen({ navigation }: Props) {
         kind: 'maya',
         text: jobClosingLine(name, WEEKDAY_NAMES[settings.reflectionDay], settings.mayaLevel),
       });
-      frozen.push({ kind: 'maya', text: JOB_CLOSING.coach });
+      if (showCoach) {
+        frozen.push({ kind: 'maya', text: JOB_CLOSING.coach });
+      }
       frozen.push({ kind: 'user', text: JOB_CLOSING.another });
     } else {
       frozen.push({ kind: 'maya', text: closingHello(name) });
       frozen.push({ kind: 'maya', text: closingSeeYou(WEEKDAY_NAMES[settings.reflectionDay]) });
-      frozen.push({ kind: 'maya', text: MAYA_CLOSING.coach });
+      if (showCoach) {
+        frozen.push({ kind: 'maya', text: MAYA_CLOSING.coach });
+      }
       frozen.push({ kind: 'user', text: MAYA_CLOSING.another });
     }
     const number = goalNumber + 1;
     setArchive((items) => [...items, ...frozen, { kind: 'divider', label: `Goal ${number}` }]);
     setGoalNumber(number);
     askLevelRef.current = !levelAskedRef.current;
-    setJobNote(null);
     persistedJobId.current = null;
     replaceWalk(current.job ? jobAnotherWalk(current.answers) : nextGoalWalk(current.answers));
     setClosing(false);
@@ -861,13 +867,18 @@ export default function MayaFlowScreen({ navigation }: Props) {
         ) : null}
         {closingCount >= (walk.job ? 2 : 3) ? (
           <>
-            <MayaBubble text={walk.job ? JOB_CLOSING.coach : MAYA_CLOSING.coach} />
-            {jobNote === 'sent' ? <MayaBubble text={JOB_CLOSING.sent} /> : null}
+            {showCoach ? (
+              <MayaBubble text={walk.job ? JOB_CLOSING.coach : MAYA_CLOSING.coach} />
+            ) : null}
             <View style={styles.choices}>
-              <ChoiceButton
-                label={walk.job ? JOB_CLOSING.talk : MAYA_CLOSING.talk}
-                onPress={() => setCoachOpen(true)}
-              />
+              {showCoach ? (
+                <ChoiceButton
+                  label={walk.job ? JOB_CLOSING.talk : MAYA_CLOSING.talk}
+                  onPress={() =>
+                    void startCoachBooking(savedGoalId.current ?? lastSavedId.current)
+                  }
+                />
+              ) : null}
               <ChoiceButton label={walk.job ? JOB_CLOSING.another : MAYA_CLOSING.another} onPress={writeAnother} />
               {walk.job ? null : (
                 <ChoiceButton
@@ -962,15 +973,6 @@ export default function MayaFlowScreen({ navigation }: Props) {
           goalId={persistedJobId.current}
           goalTitle={walk.job.title}
           onClose={() => setInviteOpen(false)}
-        />
-      ) : null}
-      {coachOpen ? (
-        <SupportRequestSheet
-          onClose={() => setCoachOpen(false)}
-          onSent={() => {
-            setCoachOpen(false);
-            setJobNote('sent');
-          }}
         />
       ) : null}
     </KeyboardSafe>

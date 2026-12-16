@@ -69,28 +69,3 @@ export async function getLatestSupportRequest(): Promise<SupportRequest | null> 
   }
   return mapRow(data as SupportRequestRow);
 }
-
-export async function createSupportRequest(input: {
-  helpType: string;
-  details: string | null;
-  contactMethod: ContactMethod;
-  contactValue: string;
-}): Promise<SupportRequest> {
-  const userId = await requireUserId();
-  const { data, error } = await supabase
-    .from('support_requests')
-    .insert({
-      user_id: userId,
-      help_type: input.helpType,
-      details: input.details,
-      contact_method: input.contactMethod,
-      contact_value: input.contactValue,
-    })
-    .select(COLUMNS)
-    .single();
-
-  if (error) {
-    throw error;
-  }
-  return mapRow(data as SupportRequestRow);
-}

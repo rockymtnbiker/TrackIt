@@ -60,7 +60,7 @@ import YouStackNavigator, { youRouteShowsBar, type YouStackParamList } from './Y
 import { useAuth } from '../context/AuthContext';
 import { useMyIconLetters } from '../lib/identity';
 import { colors, fonts, radius } from '../theme';
-import CommunityStackNavigator from './CommunityStackNavigator';
+import CommunityStackNavigator, { type CommunityStackParamList } from './CommunityStackNavigator';
 import GoalsStackNavigator, {
   type ChatParams,
   type FinishParams,
@@ -73,7 +73,7 @@ export type RootTabParamList = {
   Today: NavigatorScreenParams<TodayStackParamList> | undefined;
   Goals: undefined;
   Dashboard: NavigatorScreenParams<DashboardStackParamList> | undefined;
-  Community: undefined;
+  Community: NavigatorScreenParams<CommunityStackParamList> | undefined;
   /** The + button. Its press opens the Create sheet (Today > CreateGoal); this screen is not shown. */
   Create: undefined;
   /** The letters circle: You and the screens opened from it. */

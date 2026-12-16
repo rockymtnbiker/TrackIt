@@ -2,16 +2,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { coachName, LAUNCH_COACH_SLUG, SHOW_COACH_CARD } from '../constants/coach';
+import { coachName, SHOW_COACH_CARD } from '../constants/coach';
 import {
   callEndsAt,
   formatCallDay,
   formatCallTime,
   getMyCoachHistory,
-  isCoachWeekFull,
   type CoachBooking,
 } from '../lib/coachBookingApi';
 import { getStoredAgeRange, isAdultAgeRange } from '../lib/profileApi';
+import { startCoachBooking } from '../lib/startCoachBooking';
 import { colors, fonts, radius, space, tap, text } from '../theme';
 
 /**
@@ -32,16 +32,8 @@ type SlotState =
  * Book your next call. Re-read each time People gains focus. Copy rules: docs/coach-booking.md.
  */
 export function CoachCard({
-  onBook,
-  onBookNext,
-  onWeekFull,
   onChangeTime,
 }: {
-  onBook: () => void;
-  /** Book your next call: 23b for a follow-up, with the last call's goal preselected. */
-  onBookNext: (lastGoalId: string | null) => void;
-  /** This week's call times are full: screen 23c instead of 23b. */
-  onWeekFull: () => void;
   onChangeTime: (bookingId: string) => void;
 }) {
   const [state, setState] = useState<SlotState>({ kind: 'hidden' });
@@ -64,24 +56,17 @@ export function CoachCard({
     return () => clearTimeout(timer);
   }, [booked, now]);
 
-  // Book a call: 23c when the week is full, else 23b. A failed check lets him continue
-  // (fail open; Cal.com enforces the real limit).
+  // Book a call and Book your next call both go through startCoachBooking (Level up: 23c
+  // when the week is full, else 23b; after a call: 23b for a Coaching call with the last goal).
   const book = async () => {
     if (checking) {
       return;
     }
     setChecking(true);
-    let full = false;
     try {
-      full = await isCoachWeekFull(LAUNCH_COACH_SLUG);
-    } catch {
-      full = false;
-    }
-    setChecking(false);
-    if (full) {
-      onWeekFull();
-    } else {
-      onBook();
+      await startCoachBooking();
+    } finally {
+      setChecking(false);
     }
   };
 
@@ -143,12 +128,18 @@ export function CoachCard({
             {lastAt ? <Text style={styles.line}>Last call: {formatCallDay(lastAt)}</Text> : null}
           </View>
           <Pressable
-            onPress={() => onBookNext(last.goalId)}
+            onPress={() => void book()}
+            disabled={checking}
             accessibilityRole="button"
             accessibilityLabel="Book your next call"
+            accessibilityState={{ busy: checking }}
             style={({ pressed }) => [styles.button, pressed && styles.pressed]}
           >
-            <Text style={styles.buttonText}>Book your next call</Text>
+            {checking ? (
+              <ActivityIndicator color={colors.card} />
+            ) : (
+              <Text style={styles.buttonText}>Book your next call</Text>
+            )}
           </Pressable>
         </View>
       </Section>

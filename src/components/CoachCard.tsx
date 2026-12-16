@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-import { useCallback, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { coachName, LAUNCH_COACH_SLUG, SHOW_COACH_CARD } from '../constants/coach';
 import {
+  callEndsAt,
   formatCallTime,
   getMyActiveCoachBooking,
   isCoachWeekFull,
@@ -36,6 +37,23 @@ export function CoachCard({
 }) {
   const [state, setState] = useState<SlotState>({ kind: 'hidden' });
   const [checking, setChecking] = useState(false);
+  // The clock the booked card reads; moved on by a timer at each phase change.
+  const [now, setNow] = useState(() => new Date());
+
+  // Re-check the booked card when Join call should appear and when the call ends, without
+  // leaving People. Long waits are split so a sleeping phone catches up within a minute.
+  const booked = state.kind === 'booked' ? state.booking : null;
+  useEffect(() => {
+    if (!booked) {
+      return undefined;
+    }
+    const wait = msToNextPhase(booked, new Date());
+    if (wait === null) {
+      return undefined;
+    }
+    const timer = setTimeout(() => setNow(new Date()), Math.min(wait + 500, 60 * 1000));
+    return () => clearTimeout(timer);
+  }, [booked, now]);
 
   // Book a call: 23c when the week is full, else 23b. A failed check lets him continue
   // (fail open; Cal.com enforces the real limit).
@@ -77,6 +95,7 @@ export function CoachCard({
           next = { kind: 'hidden' };
         }
         if (active) {
+          setNow(new Date());
           setState(next);
         }
       })();
@@ -90,7 +109,10 @@ export function CoachCard({
     return null;
   }
 
-  if (state.kind === 'booked') {
+  const phase = state.kind === 'booked' ? callPhase(state.booking, now) : null;
+
+  // After the call's end the slot is the normal coach card again.
+  if (state.kind === 'booked' && phase !== 'ended') {
     const { booking } = state;
     return (
       <Section>
@@ -102,12 +124,22 @@ export function CoachCard({
               <Text style={styles.time}>{formatCallTime(booking.startsAt)}</Text>
             ) : null}
             <Text style={styles.line}>About: {booking.goalName ?? 'Not sure yet'}</Text>
-            {joinLinkLater(booking) ? (
+            {phase === 'later' ? (
               <Text style={styles.line}>
                 Your link to join will appear here 10 minutes before the call.
               </Text>
             ) : null}
           </View>
+          {phase === 'join' && booking.videoUrl ? (
+            <Pressable
+              onPress={() => void Linking.openURL(booking.videoUrl as string).catch(() => undefined)}
+              accessibilityRole="button"
+              accessibilityLabel="Join call"
+              style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+            >
+              <Text style={styles.buttonText}>Join call</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             onPress={() => onChangeTime(booking.id)}
             accessibilityRole="button"
@@ -152,16 +184,36 @@ export function CoachCard({
   );
 }
 
-/** Join call opens 10 minutes before the start (step 7 replaces the line with the button). */
+/** Join call opens 10 minutes before the start and stays until the call's end. */
 const JOIN_OPENS_MINUTES = 10;
+const JOIN_OPENS_MS = JOIN_OPENS_MINUTES * 60 * 1000;
 
-/** Booked and more than 10 minutes away: the card says when the join link will appear. */
-function joinLinkLater(booking: CoachBooking, now: Date = new Date()): boolean {
-  if (booking.status !== 'booked' || !booking.startsAt) {
-    return false;
+type CallPhase = 'later' | 'join' | 'ended';
+
+/** later: more than 10 minutes away. join: from 10 minutes before until the end. ended: over. */
+function callPhase(booking: CoachBooking, now: Date): CallPhase {
+  const end = callEndsAt(booking);
+  if (booking.status !== 'booked' || (end && end.getTime() <= now.getTime())) {
+    return 'ended';
   }
-  const start = new Date(booking.startsAt).getTime();
-  return start - now.getTime() > JOIN_OPENS_MINUTES * 60 * 1000;
+  if (!booking.startsAt) {
+    return 'later';
+  }
+  const opens = new Date(booking.startsAt).getTime() - JOIN_OPENS_MS;
+  return now.getTime() >= opens ? 'join' : 'later';
+}
+
+/** Milliseconds until the phase next changes (join opens, or the call ends), or null. */
+function msToNextPhase(booking: CoachBooking, now: Date): number | null {
+  const phase = callPhase(booking, now);
+  if (phase === 'ended') {
+    return null;
+  }
+  const target =
+    phase === 'later' && booking.startsAt
+      ? new Date(booking.startsAt).getTime() - JOIN_OPENS_MS
+      : (callEndsAt(booking)?.getTime() ?? null);
+  return target === null ? null : Math.max(0, target - now.getTime());
 }
 
 /** "ACHIEVEMENT COACH" above the slot, styled like People's other section labels. */

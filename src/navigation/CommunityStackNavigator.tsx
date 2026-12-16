@@ -3,7 +3,7 @@ import BlockedMembersScreen from '../screens/BlockedMembersScreen';
 import ChatScreen from '../screens/ChatScreen';
 import CoachGoalPickScreen from '../screens/coach/CoachGoalPickScreen';
 import CoachBookedScreen from '../screens/coach/CoachBookedScreen';
-import CoachChangeTimeSoonScreen from '../screens/coach/CoachChangeTimeSoonScreen';
+import CoachChangeTimeScreen from '../screens/coach/CoachChangeTimeScreen';
 import CoachPickTimeScreen from '../screens/coach/CoachPickTimeScreen';
 import CoachWeekFullScreen from '../screens/coach/CoachWeekFullScreen';
 import CommunityGuidelinesScreen from '../screens/CommunityGuidelinesScreen';
@@ -68,7 +68,7 @@ export type CommunityStackParamList = {
   CoachPickTime: { bookingId: string };
   /** Screen 24, after Cal.com confirms. Done returns to People; no back. */
   CoachBooked: { bookingId: string };
-  /** Booked card's Change time (24a): a coming-soon screen until coach booking step 7. */
+  /** Booked card's Change time (24a): Cal.com's reschedule page. Back to People when confirmed. */
   CoachChangeTime: { bookingId: string };
   /**
    * Board ShareGoals: what I share with one partner (task screen). firstTime and
@@ -247,7 +247,7 @@ export default function CommunityStackNavigator() {
       />
       <Stack.Screen
         name="CoachChangeTime"
-        component={CoachChangeTimeSoonScreen}
+        component={CoachChangeTimeScreen}
         options={{ headerShown: false }}
       />
       <Stack.Screen

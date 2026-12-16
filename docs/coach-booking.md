@@ -35,7 +35,9 @@ Research and options: docs/coach-booking-and-video-options.md. Screens: docs/scr
 - While the call is booked and more than 10 minutes away, the booked card (24a) shows under "About:" the line "Your link to join will appear here 10 minutes before the call." Step 7's Join call button replaces it inside 10 minutes.
 - Join call (10 minutes before) opens the Cal Video link in Safari with `Linking.openURL`, not in the WebView.
 - Change time opens the reschedule link (step 7; a coming-soon screen until then).
-- Add to calendar and a local reminder are not built.
+- Full week (23c, CoachWeekFullScreen): Book a call first calls coach_week_full(LAUNCH_COACH_SLUG). True opens 23c ("Call times are full this week." / "New call times open every Monday." / Done back to People) instead of 23b. A failed check lets him continue to 23b (Cal.com enforces the real limit).
+- coach_week_full counts the coach's booked rows starting this week, Monday 00:00 to Monday 00:00 America/Denver, against 10. Brittany's Cal.com event: 10 per week, 4 per day, 1 day minimum notice. The limit lives in three places that must match: Cal.com, c_weekly_limit in the function, COACH_WEEKLY_LIMIT in src/constants/coach.ts (with LAUNCH_COACH_SLUG and COACH_NAMES).
+- Add to calendar, a local reminder and "Remind me Monday" are not built.
 
 ## Build order
 1. coach_bookings table and the cal-webhook function, tested with a sample booking.

@@ -232,6 +232,19 @@ export function formatCallTime(iso: string): string {
   return zone ? `${day} · ${time} ${zone}` : `${day} · ${time}`;
 }
 
+/**
+ * True when this coach's week is full (screen 23c). The server counts this week's booked calls
+ * against the weekly limit. Throws on failure; the caller lets him continue (Cal.com enforces the
+ * real limit).
+ */
+export async function isCoachWeekFull(coachSlug: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('coach_week_full', { coach_slug: coachSlug });
+  if (error) {
+    throw error;
+  }
+  return data === true;
+}
+
 const MESSAGES: Record<string, string> = {
   already_booked: 'You already have a call booked.',
   not_adult: 'Calls with an achievement coach are for adults.',

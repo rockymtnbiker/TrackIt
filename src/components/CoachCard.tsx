@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { coachName, SHOW_COACH_CARD } from '../constants/coach';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { coachName, LAUNCH_COACH_SLUG, SHOW_COACH_CARD } from '../constants/coach';
 import {
   formatCallTime,
   getMyActiveCoachBooking,
+  isCoachWeekFull,
   type CoachBooking,
 } from '../lib/coachBookingApi';
 import { getStoredAgeRange, isAdultAgeRange } from '../lib/profileApi';
@@ -25,12 +26,37 @@ type SlotState =
  */
 export function CoachCard({
   onBook,
+  onWeekFull,
   onChangeTime,
 }: {
   onBook: () => void;
+  /** This week's call times are full: screen 23c instead of 23b. */
+  onWeekFull: () => void;
   onChangeTime: (bookingId: string) => void;
 }) {
   const [state, setState] = useState<SlotState>({ kind: 'hidden' });
+  const [checking, setChecking] = useState(false);
+
+  // Book a call: 23c when the week is full, else 23b. A failed check lets him continue
+  // (fail open; Cal.com enforces the real limit).
+  const book = async () => {
+    if (checking) {
+      return;
+    }
+    setChecking(true);
+    let full = false;
+    try {
+      full = await isCoachWeekFull(LAUNCH_COACH_SLUG);
+    } catch {
+      full = false;
+    }
+    setChecking(false);
+    if (full) {
+      onWeekFull();
+    } else {
+      onBook();
+    }
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -108,12 +134,18 @@ export function CoachCard({
           </View>
         </View>
         <Pressable
-          onPress={onBook}
+          onPress={() => void book()}
+          disabled={checking}
           accessibilityRole="button"
           accessibilityLabel="Book a call"
+          accessibilityState={{ busy: checking }}
           style={({ pressed }) => [styles.button, pressed && styles.pressed]}
         >
-          <Text style={styles.buttonText}>Book a call</Text>
+          {checking ? (
+            <ActivityIndicator color={colors.card} />
+          ) : (
+            <Text style={styles.buttonText}>Book a call</Text>
+          )}
         </Pressable>
       </View>
     </Section>

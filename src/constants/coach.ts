@@ -13,3 +13,12 @@ export const COACH_NAMES: Record<string, string> = {
 export function coachName(slug: string): string {
   return COACH_NAMES[slug] ?? 'your achievement coach';
 }
+
+/** The coach every booking goes to during the test launch (coach_bookings.coach_slug). */
+export const LAUNCH_COACH_SLUG = 'brittany';
+
+/**
+ * Level up calls per coach per week (Monday to Monday, Mountain Time). Must match the Cal.com
+ * weekly booking limit and c_weekly_limit in the coach_week_full function.
+ */
+export const COACH_WEEKLY_LIMIT = 10;

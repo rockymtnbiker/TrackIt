@@ -5,6 +5,7 @@ import CoachGoalPickScreen from '../screens/coach/CoachGoalPickScreen';
 import CoachBookedScreen from '../screens/coach/CoachBookedScreen';
 import CoachChangeTimeSoonScreen from '../screens/coach/CoachChangeTimeSoonScreen';
 import CoachPickTimeScreen from '../screens/coach/CoachPickTimeScreen';
+import CoachWeekFullScreen from '../screens/coach/CoachWeekFullScreen';
 import CommunityGuidelinesScreen from '../screens/CommunityGuidelinesScreen';
 import PeopleScreen from '../screens/PeopleScreen';
 import DeleteAccountScreen from '../screens/DeleteAccountScreen';
@@ -61,6 +62,8 @@ export type CommunityStackParamList = {
   Sharing: undefined;
   /** Coach card's Book a call: screen 23b, the goal and note for the achievement coach. */
   CoachBooking: undefined;
+  /** Screen 23c: this week's call times are full. Done returns to People. */
+  CoachWeekFull: undefined;
   /** Screen 23: the Cal.com page for the pending booking (bookingId is sent as trackit_ref). */
   CoachPickTime: { bookingId: string };
   /** Screen 24, after Cal.com confirms. Done returns to People; no back. */
@@ -225,6 +228,11 @@ export default function CommunityStackNavigator() {
       <Stack.Screen
         name="CoachBooking"
         component={CoachGoalPickScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="CoachWeekFull"
+        component={CoachWeekFullScreen}
         options={{ headerShown: false }}
       />
       <Stack.Screen

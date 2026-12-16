@@ -2,19 +2,23 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useState } from 'react';
 import { CalPage } from '../../components/CalPage';
 import { useAuth } from '../../context/AuthContext';
+import { LAUNCH_COACH_SLUG } from '../../constants/coach';
 import { calBookingUrl } from '../../lib/calBooking';
+import { getCoachBooking } from '../../lib/coachBookingApi';
 import { getMyProfile } from '../../lib/profileApi';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'CoachPickTime'>;
 
 /**
- * Screen 23: pick a day and time on the Cal.com Level up page. The page gets the name, the
+ * Screen 23: pick a day and time on the coach's Cal.com page: Level up for a first call, the
+ * next-call event for a follow-up (the coach the server put on the pending row). The page gets the name, the
  * account email and the pending row id (trackit_ref), nothing else. The confirmed page replaces
  * this screen with CoachBooked. Back leaves the pending row; the next 23b Continue replaces it.
  */
 export default function CoachPickTimeScreen({ navigation, route }: Props) {
   const { bookingId } = route.params;
+  const kind = route.params.kind ?? 'first';
   const { user } = useAuth();
   const [url, setUrl] = useState<string | null>(null);
 
@@ -22,22 +26,34 @@ export default function CoachPickTimeScreen({ navigation, route }: Props) {
   useEffect(() => {
     let active = true;
     const email = user?.email ?? '';
-    getMyProfile()
-      .then((profile) => profile.displayName)
-      .catch(() => '')
-      .then((name) => {
-        if (active) {
-          setUrl(calBookingUrl({ bookingId, name, email }));
-        }
-      });
+    Promise.all([
+      getMyProfile()
+        .then((profile) => profile.displayName)
+        .catch(() => ''),
+      // The coach the server chose for this row; the launch coach if it can't be read.
+      getCoachBooking(bookingId)
+        .then((booking) => booking?.coachSlug ?? LAUNCH_COACH_SLUG)
+        .catch(() => LAUNCH_COACH_SLUG),
+    ]).then(([name, coachSlug]) => {
+      if (active) {
+        setUrl(calBookingUrl({ bookingId, coachSlug, kind, name, email }));
+      }
+    });
     return () => {
       active = false;
     };
-  }, [bookingId, user?.email]);
+  }, [bookingId, kind, user?.email]);
 
   const onConfirmed = useCallback(() => {
     navigation.replace('CoachBooked', { bookingId });
   }, [bookingId, navigation]);
 
-  return <CalPage url={url} onBack={() => navigation.goBack()} onConfirmed={onConfirmed} />;
+  return (
+    <CalPage
+      title={kind === 'follow_up' ? 'Next call' : 'Level up'}
+      url={url}
+      onBack={() => navigation.goBack()}
+      onConfirmed={onConfirmed}
+    />
+  );
 }

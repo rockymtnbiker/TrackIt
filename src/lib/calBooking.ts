@@ -1,10 +1,23 @@
+import {
+  COACH_CAL_USERS,
+  FOLLOW_UP_EVENT_SLUG,
+  LAUNCH_COACH_SLUG,
+  LEVEL_UP_EVENT_SLUG,
+} from '../constants/coach';
+import type { CoachCallKind } from './coachBookingApi';
+
 /**
- * The Cal.com booking page for Level up (docs/coach-booking.md). Only the name, the account
- * email and the pending row id go in the URL; never the goal, why, steps, progress or note.
- * Never log the URL.
+ * The Cal.com booking pages: Level up (first call) and the follow-up event (next call), on the
+ * coach's own Cal.com page (docs/coach-booking.md). Only the name, the account email and the
+ * pending row id go in the URL; never the goal, why, steps, progress or note. Never log the URL.
  */
 
-export const CAL_BOOKING_PAGE = 'https://cal.com/coachbrittany/level-up';
+/** https://cal.com/<coach's username>/<level-up or next-call>. */
+export function calEventPage(coachSlug: string, kind: CoachCallKind): string {
+  const user = COACH_CAL_USERS[coachSlug] ?? COACH_CAL_USERS[LAUNCH_COACH_SLUG];
+  const event = kind === 'follow_up' ? FOLLOW_UP_EVENT_SLUG : LEVEL_UP_EVENT_SLUG;
+  return `https://cal.com/${user}/${event}`;
+}
 
 /** Hosts the WebView may stay on; anything else opens in Safari. */
 export function isCalHost(url: string): boolean {
@@ -25,7 +38,13 @@ export function isBookingConfirmedUrl(url: string): boolean {
   return path !== null && /\/booking\/[^/]+/.test(path);
 }
 
-export function calBookingUrl(input: { bookingId: string; name: string; email: string }): string {
+export function calBookingUrl(input: {
+  bookingId: string;
+  coachSlug: string;
+  kind: CoachCallKind;
+  name: string;
+  email: string;
+}): string {
   const params: [string, string][] = [];
   if (input.name.trim()) {
     params.push(['name', input.name.trim()]);
@@ -39,7 +58,7 @@ export function calBookingUrl(input: { bookingId: string; name: string; email: s
   const query = params
     .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
     .join('&');
-  return `${CAL_BOOKING_PAGE}?${query}`;
+  return `${calEventPage(input.coachSlug, input.kind)}?${query}`;
 }
 
 // React Native's URL support is partial, so parse the two parts we need by hand.

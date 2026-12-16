@@ -22,3 +22,14 @@ export const LAUNCH_COACH_SLUG = 'brittany';
  * weekly booking limit and c_weekly_limit in the coach_week_full function.
  */
 export const COACH_WEEKLY_LIMIT = 10;
+
+/** Each coach's Cal.com username (cal.com/<username>/<event>), by coach_slug. */
+export const COACH_CAL_USERS: Record<string, string> = {
+  brittany: 'coachbrittany',
+};
+
+/** The Level up event (first call), on the launch coach's Cal.com page. */
+export const LEVEL_UP_EVENT_SLUG = 'level-up';
+
+/** The follow-up event, a separate Cal.com event on the same coach's page. */
+export const FOLLOW_UP_EVENT_SLUG = 'next-call';

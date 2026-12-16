@@ -11,8 +11,8 @@ const POLL_FOR_MS = 15000;
 
 /**
  * Change time (24a): Cal.com's reschedule page for the booking (row reschedule_url,
- * https://cal.com/reschedule/{uid}, which Cal.com sends on to the Level up page with
- * rescheduleUid). Cancelling stays on Cal.com's own page. When the new time (or a cancel) is
+ * https://cal.com/reschedule/{uid}, which Cal.com sends on to the call's own event page,
+ * Level up or next-call, with rescheduleUid). Cancelling stays on Cal.com's own page. When the new time (or a cancel) is
  * confirmed, wait for the webhook to update the row (every 2 seconds, up to 15), then back to
  * People, where the card re-reads the row. Never logs the URL or the row.
  */
@@ -20,6 +20,7 @@ export default function CoachChangeTimeScreen({ navigation, route }: Props) {
   const { bookingId } = route.params;
   const [url, setUrl] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
+  const [title, setTitle] = useState('Level up');
   const originalStart = useRef<string | null>(null);
   const mounted = useRef(true);
 
@@ -43,6 +44,7 @@ export default function CoachChangeTimeScreen({ navigation, route }: Props) {
           return;
         }
         originalStart.current = booking.startsAt;
+        setTitle(booking.kind === 'follow_up' ? 'Next call' : 'Level up');
         setUrl(booking.rescheduleUrl);
       })
       .catch(() => {
@@ -83,6 +85,7 @@ export default function CoachChangeTimeScreen({ navigation, route }: Props) {
 
   return (
     <CalPage
+      title={title}
       url={url}
       busy={waiting}
       onBack={() => navigation.goBack()}

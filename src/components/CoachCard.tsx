@@ -5,32 +5,41 @@ import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'r
 import { coachName, LAUNCH_COACH_SLUG, SHOW_COACH_CARD } from '../constants/coach';
 import {
   callEndsAt,
+  formatCallDay,
   formatCallTime,
-  getMyActiveCoachBooking,
+  getMyCoachHistory,
   isCoachWeekFull,
   type CoachBooking,
 } from '../lib/coachBookingApi';
 import { getStoredAgeRange, isAdultAgeRange } from '../lib/profileApi';
 import { colors, fonts, radius, space, tap, text } from '../theme';
 
-/** What the slot shows: nothing, the coach card (5), or the booked card (24a). */
+/**
+ * What the slot shows: nothing, the Level up card (5), the booked card (24a), or the "your
+ * achievement coach" card after a call has ended.
+ */
 type SlotState =
   | { kind: 'hidden' }
   | { kind: 'card' }
-  | { kind: 'booked'; booking: CoachBooking };
+  | { kind: 'booked'; booking: CoachBooking }
+  | { kind: 'coach'; last: CoachBooking };
 
 /**
- * The coach slot on People (5, 5b, 24a). Shown with or without partners, only to known adult
- * age ranges, and only while SHOW_COACH_CARD is on. A booked call that hasn't ended shows the
- * booked card instead, so Book a call can't be reached (the database allows one active booking).
- * Re-read each time People gains focus. Copy rules: docs/coach-booking.md.
+ * The coach slot on People (5, 5b, 24a, your coach). Shown with or without partners, only to
+ * known adult age ranges, and only while SHOW_COACH_CARD is on. Never had a call (cancelled ones
+ * don't count): Level up card. A booked call that hasn't ended (first or follow-up): the booked
+ * card, so no second booking can start. All calls ended: the "your achievement coach" card with
+ * Book your next call. Re-read each time People gains focus. Copy rules: docs/coach-booking.md.
  */
 export function CoachCard({
   onBook,
+  onBookNext,
   onWeekFull,
   onChangeTime,
 }: {
   onBook: () => void;
+  /** Book your next call: 23b for a follow-up, with the last call's goal preselected. */
+  onBookNext: (lastGoalId: string | null) => void;
   /** This week's call times are full: screen 23c instead of 23b. */
   onWeekFull: () => void;
   onChangeTime: (bookingId: string) => void;
@@ -86,8 +95,13 @@ export function CoachCard({
         let next: SlotState = { kind: 'hidden' };
         try {
           if (isAdultAgeRange(await getStoredAgeRange())) {
-            const booking = await getMyActiveCoachBooking();
-            next = booking ? { kind: 'booked', booking } : { kind: 'card' };
+            const history = await getMyCoachHistory();
+            next =
+              history.kind === 'upcoming'
+                ? { kind: 'booked', booking: history.booking }
+                : history.kind === 'past'
+                  ? { kind: 'coach', last: history.last }
+                  : { kind: 'card' };
           }
         } catch {
           // Can't read the age range or the booking: keep the slot hidden, never offer a
@@ -111,8 +125,37 @@ export function CoachCard({
 
   const phase = state.kind === 'booked' ? callPhase(state.booking, now) : null;
 
-  // After the call's end the slot is the normal coach card again.
-  if (state.kind === 'booked' && phase !== 'ended') {
+  // A booked call that ends while People is open becomes the "your coach" card.
+  const last =
+    state.kind === 'coach'
+      ? state.last
+      : state.kind === 'booked' && phase === 'ended'
+        ? state.booking
+        : null;
+  if (last) {
+    const lastAt = last.endsAt ?? last.startsAt;
+    return (
+      <Section>
+        <View style={styles.card}>
+          <View style={styles.copy}>
+            <Text style={styles.label}>YOUR ACHIEVEMENT COACH</Text>
+            <Text style={styles.title}>{coachName(last.coachSlug)}</Text>
+            {lastAt ? <Text style={styles.line}>Last call: {formatCallDay(lastAt)}</Text> : null}
+          </View>
+          <Pressable
+            onPress={() => onBookNext(last.goalId)}
+            accessibilityRole="button"
+            accessibilityLabel="Book your next call"
+            style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+          >
+            <Text style={styles.buttonText}>Book your next call</Text>
+          </Pressable>
+        </View>
+      </Section>
+    );
+  }
+
+  if (state.kind === 'booked') {
     const { booking } = state;
     return (
       <Section>

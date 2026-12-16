@@ -96,20 +96,26 @@ export function subtreeIds(rootId: string, nodes: Goal[]): string[] {
   return ids;
 }
 
+/** first: the Level up call. follow_up: a next call with the same coach, after a first call. */
+export type CoachCallKind = 'first' | 'follow_up';
+
 /**
  * Saves the pending booking (create_pending_coach_booking) and returns its id, which Cal.com
- * gets as trackit_ref. goalId null is "Not sure yet": only the note is sent.
+ * gets as trackit_ref. goalId null is "Not sure yet": only the note is sent. The server picks
+ * the coach: the launch coach for a first call, the last call's coach for a follow-up.
  */
 export async function createPendingCoachBooking(
   goalId: string | null,
   snapshot: GoalSnapshot | null,
   note: string,
+  kind: CoachCallKind,
 ): Promise<string> {
   const trimmed = note.trim();
   const { data, error } = await supabase.rpc('create_pending_coach_booking', {
     goal_id: goalId,
     goal_snapshot: goalId ? snapshot : null,
     note: trimmed ? trimmed : null,
+    kind,
   });
   if (error) {
     throw error;
@@ -126,7 +132,10 @@ export type CoachBookingStatus = 'pending' | 'booked' | 'cancelled' | 'past';
 export type CoachBooking = {
   id: string;
   status: CoachBookingStatus;
+  kind: CoachCallKind;
   coachSlug: string;
+  /** The goal picked for this call, or null for "Not sure yet" (may since be deleted). */
+  goalId: string | null;
   startsAt: string | null;
   endsAt: string | null;
   videoUrl: string | null;
@@ -138,7 +147,9 @@ export type CoachBooking = {
 type BookingRow = {
   id: string;
   status: CoachBookingStatus;
+  kind: CoachCallKind | null;
   coach_slug: string;
+  goal_id: string | null;
   starts_at: string | null;
   ends_at: string | null;
   video_url: string | null;
@@ -148,7 +159,7 @@ type BookingRow = {
 
 // goal_name reads only the name out of the snapshot (PostgREST JSON path).
 const BOOKING_COLUMNS =
-  'id, status, coach_slug, starts_at, ends_at, video_url, reschedule_url, goal_name:goal_snapshot->>name';
+  'id, status, kind, coach_slug, goal_id, starts_at, ends_at, video_url, reschedule_url, goal_name:goal_snapshot->>name';
 
 /** Calls are 20 minutes; used when Cal.com sent no end time. */
 const CALL_MINUTES = 20;
@@ -158,7 +169,9 @@ function fromRow(row: BookingRow): CoachBooking {
   return {
     id: row.id,
     status: row.status,
+    kind: row.kind === 'follow_up' ? 'follow_up' : 'first',
     coachSlug: row.coach_slug,
+    goalId: row.goal_id,
     startsAt: row.starts_at,
     endsAt: row.ends_at,
     videoUrl: row.video_url,
@@ -215,6 +228,50 @@ export async function getMyActiveCoachBooking(): Promise<CoachBooking | null> {
   return rows.find((booking) => isActiveBooking(booking)) ?? null;
 }
 
+/** What the coach slot on People shows, from my booked calls (cancelled ones don't count). */
+export type CoachHistory =
+  /** No booked call ever: the Level up card. */
+  | { kind: 'none' }
+  /** A booked call that hasn't ended: the booked card. */
+  | { kind: 'upcoming'; booking: CoachBooking }
+  /** Calls that have all ended: the "your achievement coach" card, from the latest one. */
+  | { kind: 'past'; last: CoachBooking };
+
+/** My booked calls, read for the coach slot. */
+export async function getMyCoachHistory(now: Date = new Date()): Promise<CoachHistory> {
+  const { data, error } = await supabase
+    .from('coach_bookings')
+    .select(BOOKING_COLUMNS)
+    .eq('status', 'booked')
+    .order('starts_at', { ascending: false })
+    .limit(50);
+  if (error) {
+    throw error;
+  }
+  const rows = ((data as unknown as BookingRow[] | null) ?? []).map(fromRow);
+  const upcoming = rows
+    .filter((booking) => isActiveBooking(booking, now))
+    .sort((a, b) => (a.startsAt ?? '').localeCompare(b.startsAt ?? ''))[0];
+  if (upcoming) {
+    return { kind: 'upcoming', booking: upcoming };
+  }
+  // Newest first, so the first ended call is the last one he had.
+  const last = rows.find((booking) => {
+    const end = callEndsAt(booking);
+    return end !== null && end.getTime() <= now.getTime();
+  });
+  return last ? { kind: 'past', last } : { kind: 'none' };
+}
+
+/** "Tue, Dec 16" in the phone's own time zone. */
+export function formatCallDay(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
 /** "Wed, Dec 16 · 7:00 PM MST" in the phone's own time zone. */
 export function formatCallTime(iso: string): string {
   const date = new Date(iso);
@@ -247,6 +304,8 @@ export async function isCoachWeekFull(coachSlug: string): Promise<boolean> {
 
 const MESSAGES: Record<string, string> = {
   already_booked: 'You already have a call booked.',
+  already_had_first_call: 'You have had your Level up call. Book your next call from People.',
+  no_first_call: 'Your next call opens after your Level up call.',
   not_adult: 'Calls with an achievement coach are for adults.',
   not_signed_in: 'Please sign in again, then try once more.',
   goal_not_found: 'That goal is no longer available. Pick another one.',

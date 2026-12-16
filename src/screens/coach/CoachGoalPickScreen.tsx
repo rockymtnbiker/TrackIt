@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -51,7 +51,9 @@ function personalActiveGoals(all: Goal[]): Goal[] {
  * Continue saves the pending booking, then opens the day and time step. What he typed and picked
  * stays on errors and when he comes back.
  */
-export default function CoachGoalPickScreen({ navigation }: Props) {
+export default function CoachGoalPickScreen({ navigation, route }: Props) {
+  const kind = route.params?.kind ?? 'first';
+  const preselectGoalId = route.params?.preselectGoalId ?? null;
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { settings } = useSettings();
@@ -71,6 +73,8 @@ export default function CoachGoalPickScreen({ navigation }: Props) {
   const [error, setError] = useState<string | null>(null);
   // A booked call that hasn't ended: the database refuses a second one, so Continue stays off.
   const [alreadyBooked, setAlreadyBooked] = useState(false);
+  // Book your next call: the last call's goal starts chosen once, if it is still active.
+  const preselected = useRef(false);
 
   const load = useCallback(async () => {
     if (!user?.id) {
@@ -90,6 +94,16 @@ export default function CoachGoalPickScreen({ navigation }: Props) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!goals || preselected.current) {
+      return;
+    }
+    preselected.current = true;
+    if (preselectGoalId && goals.some((goal) => goal.id === preselectGoalId)) {
+      setChoice((current) => current ?? preselectGoalId);
+    }
+  }, [goals, preselectGoalId]);
 
   // A goal that disappeared on reload can't stay chosen.
   useEffect(() => {
@@ -118,8 +132,8 @@ export default function CoachGoalPickScreen({ navigation }: Props) {
         snapshot = buildGoalSnapshot(goal, allNodes, entries, todayLocal(), settings.weekStart);
         goalId = goal.id;
       }
-      const bookingId = await createPendingCoachBooking(goalId, snapshot, note);
-      navigation.navigate('CoachPickTime', { bookingId });
+      const bookingId = await createPendingCoachBooking(goalId, snapshot, note, kind);
+      navigation.navigate('CoachPickTime', { bookingId, kind });
     } catch (caught) {
       setError(coachBookingErrorMessage(caught));
     } finally {
@@ -153,7 +167,7 @@ export default function CoachGoalPickScreen({ navigation }: Props) {
         contentContainerStyle={[styles.content, { paddingBottom: bottomPadding }]}
       >
         <Text style={styles.title} accessibilityRole="header">
-          Level up
+          {kind === 'follow_up' ? 'Next call' : 'Level up'}
         </Text>
         <Text style={styles.question}>Which goal do you want help with?</Text>
 

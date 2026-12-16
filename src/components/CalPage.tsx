@@ -10,16 +10,20 @@ import { useFloatingTabBarHeight } from '../navigation/FloatingTabBar';
 import { colors, fonts, radius, space, tap, text } from '../theme';
 
 /**
- * A Cal.com page in a WebView under the "Level up" header (screens 23 and Change time). Stays on
+ * A Cal.com page in a WebView under a header ("Level up", or "Next call" for follow-ups):
+ * screens 23 and Change time. Stays on
  * cal.com; other links open in Safari. Calls onConfirmed once when the confirmed page
  * (cal.com /booking/<uid>) appears. Never logs a URL.
  */
 export function CalPage({
+  title,
   url,
   onBack,
   onConfirmed,
   busy = false,
 }: {
+  /** "Level up" for the first call, "Next call" for a follow-up. */
+  title: string;
   /** Null while the URL is being prepared: the spinner shows. */
   url: string | null;
   onBack: () => void;
@@ -90,7 +94,7 @@ export function CalPage({
           <Ionicons name="chevron-back" size={22} color={colors.text} />
         </Pressable>
         <Text style={styles.title} accessibilityRole="header">
-          Level up
+          {title}
         </Text>
         <View style={styles.headerSpacer} />
       </View>

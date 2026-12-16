@@ -36,6 +36,7 @@ import MayaHomeScreen from '../screens/MayaHomeScreen';
 import { HowItWorksReplayScreen } from '../screens/onboarding/HowItWorksScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import type { LearnTab } from '../constants/learn';
+import type { CoachCallKind } from '../lib/coachBookingApi';
 import type { GroupInviteInfo } from '../lib/invitesApi';
 import type {
   ChatParams,
@@ -60,12 +61,15 @@ export type CommunityStackParamList = {
   Chat: ChatParams;
   /** Board Sharing: every goal and who sees it (browse screen). */
   Sharing: undefined;
-  /** Coach card's Book a call: screen 23b, the goal and note for the achievement coach. */
-  CoachBooking: undefined;
+  /**
+   * Screen 23b, the goal and note for the achievement coach. Book a call opens it for a first
+   * call; Book your next call for a follow-up, with the last call's goal preselected if active.
+   */
+  CoachBooking: { kind?: CoachCallKind; preselectGoalId?: string | null } | undefined;
   /** Screen 23c: this week's call times are full. Done returns to People. */
   CoachWeekFull: undefined;
   /** Screen 23: the Cal.com page for the pending booking (bookingId is sent as trackit_ref). */
-  CoachPickTime: { bookingId: string };
+  CoachPickTime: { bookingId: string; kind?: CoachCallKind };
   /** Screen 24, after Cal.com confirms. Done returns to People; no back. */
   CoachBooked: { bookingId: string };
   /** Booked card's Change time (24a): Cal.com's reschedule page. Back to People when confirmed. */

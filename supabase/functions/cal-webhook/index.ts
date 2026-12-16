@@ -18,6 +18,8 @@ type Status = 'pending' | 'booked' | 'cancelled' | 'past';
 type BookingRow = {
   id: string;
   status: Status;
+  user_id: string;
+  kind: 'first' | 'follow_up' | null;
   cal_booking_uid: string | null;
   starts_at: string | null;
   ends_at: string | null;
@@ -44,7 +46,10 @@ type HandledEvent = (typeof HANDLED)[number];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ROW_COLUMNS =
-  'id, status, cal_booking_uid, starts_at, ends_at, video_url, reschedule_url, goal_snapshot, note';
+  'id, status, user_id, kind, cal_booking_uid, starts_at, ends_at, video_url, reschedule_url, goal_snapshot, note';
+
+/** Calls are 20 minutes; used when a row has no end time. */
+const CALL_MS = 20 * 60 * 1000;
 
 function text(body: string, status: number): Response {
   return new Response(body, { status, headers: { 'Content-Type': 'text/plain' } });
@@ -151,9 +156,67 @@ function callTime(startIso: string | null, timeZone: string | undefined): string
   }
 }
 
-/** The coach's email for a new Level up booking. Plain text, achievement coach naming. */
-function coachEmailText(row: BookingRow, startIso: string | null, timeZone?: string): string {
-  const lines = ['A new Level up call is booked.', '', `Call time: ${callTime(startIso, timeZone)}`];
+/** "Tuesday, December 16" in the coach's time zone. */
+function callDay(iso: string, timeZone: string | undefined): string {
+  const options: Intl.DateTimeFormatOptions = { weekday: 'long', month: 'long', day: 'numeric' };
+  try {
+    return new Date(iso).toLocaleDateString('en-US', { ...options, timeZone: timeZone || 'UTC' });
+  } catch {
+    return new Date(iso).toLocaleDateString('en-US', { ...options, timeZone: 'UTC' });
+  }
+}
+
+/**
+ * When this person's previous call ended: their latest other booked row whose end has passed.
+ * Only that time is read; nothing else from earlier calls goes in the email. Null if none.
+ */
+async function previousCallEnd(
+  admin: SupabaseClient,
+  row: BookingRow,
+): Promise<string | null> {
+  const { data, error } = await admin
+    .from('coach_bookings')
+    .select('starts_at, ends_at')
+    .eq('user_id', row.user_id)
+    .eq('status', 'booked')
+    .neq('id', row.id)
+    .not('starts_at', 'is', null)
+    .order('starts_at', { ascending: false })
+    .limit(20);
+  if (error) {
+    throw error;
+  }
+  const now = Date.now();
+  for (const other of (data ?? []) as { starts_at: string; ends_at: string | null }[]) {
+    const end = other.ends_at ?? new Date(new Date(other.starts_at).getTime() + CALL_MS).toISOString();
+    if (new Date(end).getTime() <= now) {
+      return end;
+    }
+  }
+  return null;
+}
+
+/**
+ * The coach's email for a new booking. Plain text, achievement coach naming. A follow-up adds
+ * one line with the date of the previous call (lastCallEnd).
+ */
+function coachEmailText(
+  row: BookingRow,
+  startIso: string | null,
+  timeZone?: string,
+  lastCallEnd?: string | null,
+): string {
+  const followUp = row.kind === 'follow_up';
+  const lines = [
+    followUp ? 'A new follow-up call is booked.' : 'A new Level up call is booked.',
+    '',
+    `Call time: ${callTime(startIso, timeZone)}`,
+  ];
+  if (followUp) {
+    lines.push(
+      `Follow-up call. Last call: ${lastCallEnd ? callDay(lastCallEnd, timeZone) : 'Not found'}`,
+    );
+  }
   const snapshot = readSnapshot(row.goal_snapshot);
   if (snapshot) {
     lines.push('', `Goal: ${snapshot.name}`);
@@ -354,10 +417,20 @@ Deno.serve(async (request) => {
         console.error(`cal-webhook: ${row.id} has no organizer email`);
       } else {
         try {
+          const followUp = row.kind === 'follow_up';
+          let lastCallEnd: string | null = null;
+          if (followUp) {
+            try {
+              lastCallEnd = await previousCallEnd(admin, row);
+            } catch {
+              // The email still goes; the line says Not found.
+              lastCallEnd = null;
+            }
+          }
           await emailCoach(
             coachEmail,
-            'New Level up call booked',
-            coachEmailText(row, changes.starts_at ?? null, payload.organizer?.timeZone),
+            followUp ? 'New follow-up call booked' : 'New Level up call booked',
+            coachEmailText(row, changes.starts_at ?? null, payload.organizer?.timeZone, lastCallEnd),
           );
         } catch (mailError) {
           const reason = mailError instanceof Error ? mailError.message : 'unknown';

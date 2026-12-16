@@ -31,7 +31,15 @@ import { useSettings } from '../../context/SettingsContext';
 import { formatAmount } from '../../lib/goalShape';
 import { isFinished } from '../../lib/goalStatus';
 import { shareKey } from '../../lib/sharing';
-import { buildChildrenMap, dayTotal, latestDayEntry, yesNoLogAction } from '../../lib/goalTree';
+import {
+  buildChildrenMap,
+  dayTotal,
+  isRepeating,
+  isTracked,
+  latestDayEntry,
+  yesNoLogAction,
+} from '../../lib/goalTree';
+import { useAfterDismiss } from '../../lib/useAfterDismiss';
 import {
   deleteEntry,
   deleteEntryById,
@@ -70,6 +78,7 @@ import { ReflectPlanned } from '../reflect/ReflectPlanned';
 import { leaveGoalFlow } from '../../navigation/leaveGoalFlow';
 import { periodsOnTarget, summaryFor, type RingModel } from './goalSummary';
 import { disconnectGoal } from '../../lib/groupsApi';
+import { waitForGoalSaves } from '../../lib/pendingGoalSaves';
 
 type Props = NativeStackScreenProps<GoalsStackParamList, 'Goal'>;
 
@@ -210,6 +219,8 @@ function GoalShell({ navigation, route }: Props) {
   const markInvite = useInviteFromSheet(() => setShareOpen(true));
   const [statusOpen, setStatusOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
+  // "Mark as closed" on the progress sheet opens the close sheet once it has gone.
+  const afterSheet = useAfterDismiss();
   // Reflect mode (11b): the week being reflected, from the hub.
   const reflectWeek = route.params.reflectWeek ?? null;
   // A reflected week (11d): the same tinted screen, read-only Summary for that week.
@@ -224,6 +235,8 @@ function GoalShell({ navigation, route }: Props) {
     }
     setLoadError(null);
     try {
+      // A Details save still on its way lands first (Back from a step, or leaving Details).
+      await waitForGoalSaves();
       const all = await getAllGoals(user.id);
       const found = all.find((item) => item.id === goalId) ?? null;
       const ids = found ? subtreeIds(found.id, all) : [];
@@ -395,7 +408,7 @@ function GoalShell({ navigation, route }: Props) {
     goal: Goal,
     hooks: { confirmed: () => void; failed: () => void },
   ) => {
-    Alert.alert('Delete this goal?', "This can't be undone.", [
+    Alert.alert(goal.parentId != null ? 'Delete this step?' : 'Delete this goal?', "This can't be undone.", [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -847,6 +860,20 @@ function GoalShell({ navigation, route }: Props) {
         title={node.title}
         initialPct={node.progressPct ?? 0}
         showClearEstimate={false}
+        // A top-level one-time goal with no steps, still open: the same sheet as Home's circle.
+        oneTimeGoal={
+          !reflection &&
+          node.parentId == null &&
+          !isRepeating(node) &&
+          !isTracked(node) &&
+          !isFinished(node) &&
+          !nodes.some((item) => item.parentId === node.id)
+        }
+        onMarkClosed={() => {
+          setEstimateOpen(false);
+          afterSheet.queue(() => setCloseOpen(true));
+        }}
+        onDismiss={afterSheet.onDismiss}
         onSave={(pct) => {
           setEstimateOpen(false);
           void run(() => saveGoalProgress(node.id, pct), 'Could not save').then((saved) => {

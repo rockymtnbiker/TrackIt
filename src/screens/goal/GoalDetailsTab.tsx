@@ -26,6 +26,7 @@ import {
 } from '../../lib/goalShape';
 import { updateGoal, type GoalUpdates } from '../../lib/goalTreeApi';
 import { unitChanged } from '../../lib/groupGoalShape';
+import { trackGoalSave } from '../../lib/pendingGoalSaves';
 import { parseLocalDate, toLocalDateString, todayLocal } from '../../lib/localDate';
 import {
   DEFAULT_REMINDER,
@@ -121,7 +122,7 @@ function changesFor(
 
 /** One updateGoal call; a failure says so and offers to try again. */
 function sendUpdates(goalId: string, updates: GoalUpdates, onSaved: () => void) {
-  updateGoal(goalId, updates)
+  trackGoalSave(updateGoal(goalId, updates))
     .then(onSaved)
     .catch((error: unknown) => {
       Alert.alert(
@@ -352,7 +353,7 @@ export function GoalDetailsTab({
           <Text style={styles.note}>Set by the group goal.</Text>
         ) : draft.shape.kind === 'once' ? (
           <View style={styles.row}>
-            <Text style={styles.rowValue}>One time</Text>
+            <Text style={[styles.rowValue, styles.rowInset]}>One time</Text>
           </View>
         ) : (
           <View style={styles.repeatBox}>
@@ -541,6 +542,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.sm,
     minHeight: tap,
+    paddingHorizontal: space.md,
+  },
+  // The same inset as the text in the other cards (rowPress).
+  rowInset: {
     paddingHorizontal: space.md,
   },
   rowPadded: {

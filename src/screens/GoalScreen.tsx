@@ -34,6 +34,7 @@ import GoalDetailCards from '../components/GoalDetailCards';
 import GoalEditForm, { type GoalEditFormHandle } from '../components/GoalEditForm';
 import { NEXT_STEP_MESSAGE, NextStepActions } from '../components/NextStepPrompt';
 import ProgressSheet from '../components/ProgressSheet';
+import { waitForGoalSaves } from '../lib/pendingGoalSaves';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { KeyboardSafe } from '../components/KeyboardSafe';
@@ -548,6 +549,8 @@ export default function GoalScreen({ navigation, route, section }: Props) {
       return;
     }
     setLoadError(null);
+    // A goal's Details save still on its way lands first.
+    await waitForGoalSaves();
     const seen = savedRevision.current;
     try {
       const nextNodes = await getAllGoals(ownerId);

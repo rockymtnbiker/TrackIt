@@ -919,7 +919,7 @@ const GoalEditForm = forwardRef<GoalEditFormHandle, Props>(function GoalEditForm
             error instanceof Error ? error.message : 'Could not delete this step.',
           );
         });
-    });
+    }, goal.parentId != null);
   };
 
   return (

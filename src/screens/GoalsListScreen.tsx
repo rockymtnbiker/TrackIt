@@ -34,6 +34,7 @@ import {
   getEntries,
   reorderGoals,
 } from '../lib/goalTreeApi';
+import { waitForGoalSaves } from '../lib/pendingGoalSaves';
 import {
   buildChildrenMap,
   isDaily,
@@ -135,6 +136,8 @@ export default function GoalsListScreen({ navigation }: Props) {
   const load = useCallback(async () => {
     setLoadError(null);
     try {
+      // A goal's Details save still on its way lands first.
+      await waitForGoalSaves();
       const nextNodes = await getAllGoals();
       const ids = nextNodes.map((node) => node.id);
       const nextEntries = ids.length > 0 ? await getEntries(ids) : [];

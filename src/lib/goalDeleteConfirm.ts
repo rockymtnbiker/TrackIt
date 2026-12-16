@@ -23,19 +23,20 @@ export function descendantIds(rootId: string, nodes: Goal[]): string[] {
   return ids;
 }
 
-export function deleteMessage(count: number): string {
+export function deleteMessage(count: number, isStep = false): string {
+  const noun = isStep ? 'This step' : 'This goal';
   if (count <= 0) {
-    return 'This goal will be deleted.';
+    return `${noun} will be deleted.`;
   }
   if (count === 1) {
-    return 'This goal and 1 sub-step will be deleted.';
+    return `${noun} and 1 sub-step will be deleted.`;
   }
-  return `This goal and ${count} sub-steps will be deleted.`;
+  return `${noun} and ${count} sub-steps will be deleted.`;
 }
 
-/** Same dialog the Plan list uses for swipe-to-delete. */
-export function confirmDeleteGoal(count: number, onDelete: () => void): void {
-  Alert.alert('Delete goal?', deleteMessage(count), [
+/** Same dialog the Plan list uses for swipe-to-delete. A step asks "Delete this step?". */
+export function confirmDeleteGoal(count: number, onDelete: () => void, isStep = false): void {
+  Alert.alert(isStep ? 'Delete this step?' : 'Delete goal?', deleteMessage(count, isStep), [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Delete', style: 'destructive', onPress: onDelete },
   ]);

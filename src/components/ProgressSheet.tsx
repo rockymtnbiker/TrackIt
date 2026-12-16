@@ -2,6 +2,7 @@ import Slider from '@react-native-community/slider';
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors } from '../theme';
 
 function snapPct(value: number | null): number {
   if (value == null || !Number.isFinite(value)) {
@@ -20,6 +21,9 @@ export default function ProgressSheet({
   onMarkDone,
   onClearEstimate,
   onCancel,
+  oneTimeGoal = false,
+  onMarkClosed,
+  onDismiss,
 }: {
   visible: boolean;
   title: string;
@@ -31,6 +35,14 @@ export default function ProgressSheet({
   onMarkDone: () => void;
   onClearEstimate?: () => void;
   onCancel: () => void;
+  /**
+   * A top-level one-time goal with no steps: adds "Where do you think you are now?", a gray line
+   * under Mark as achieved, and Mark as closed. Save still only stores the percent.
+   */
+  oneTimeGoal?: boolean;
+  onMarkClosed?: () => void;
+  /** Runs once the sheet has finished closing (so the next sheet can open). */
+  onDismiss?: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const [pct, setPct] = useState(() => snapPct(initialPct));
@@ -42,7 +54,13 @@ export default function ProgressSheet({
   }, [initialPct, visible]);
 
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onCancel}>
+    <Modal
+      visible={visible}
+      animationType="fade"
+      transparent
+      onRequestClose={onCancel}
+      onDismiss={onDismiss}
+    >
       <Pressable style={styles.backdrop} onPress={onCancel}>
         <Pressable
           style={[styles.card, { marginBottom: Math.max(insets.bottom, 12) }]}
@@ -51,6 +69,9 @@ export default function ProgressSheet({
           <Text style={styles.title} numberOfLines={2}>
             {title || 'Progress'}
           </Text>
+          {oneTimeGoal ? (
+            <Text style={styles.question}>Where do you think you are now?</Text>
+          ) : null}
           <Text style={styles.readout}>{`${pct}%`}</Text>
           <Slider
             style={styles.slider}
@@ -79,7 +100,19 @@ export default function ProgressSheet({
             accessibilityLabel={markLabel}
           >
             <Text style={styles.markDoneText}>{markLabel}</Text>
+            {oneTimeGoal ? <Text style={styles.subText}>You did it</Text> : null}
           </Pressable>
+          {oneTimeGoal && onMarkClosed ? (
+            <Pressable
+              onPress={onMarkClosed}
+              style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Mark as closed"
+            >
+              <Text style={styles.markClosedText}>Mark as closed</Text>
+              <Text style={styles.subText}>{"You're letting it go"}</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             onPress={onCancel}
             style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}
@@ -155,6 +188,21 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '600',
     color: '#248A3D',
+  },
+  question: {
+    fontSize: 15,
+    color: colors.muted,
+    marginTop: 4,
+  },
+  subText: {
+    fontSize: 13,
+    color: colors.muted,
+    marginTop: 1,
+  },
+  markClosedText: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: colors.text,
   },
   cancelText: {
     fontSize: 17,

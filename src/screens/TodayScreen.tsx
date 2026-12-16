@@ -127,7 +127,11 @@ import { calculateStreak, STREAK_LOOKBACK_DAYS } from '../utils/streak';
 import { colors, fonts, radius, space, tap, text } from '../theme';
 import { isFinished } from '../lib/goalStatus';
 import { achievedInWeekOf, isAchievedGoal, nodesForWeek } from '../lib/homeWeek';
-import { BottomSheet, SheetPrimaryButton, SheetQuietButton } from '../components/BottomSheet';
+import { CloseGoalSheet, isStuckReason } from './goal/StatusSheets';
+import { closeGoal, progressAtClose } from '../lib/finishGoal';
+import { periodsOnTarget } from './goal/goalSummary';
+import { useAfterDismiss } from '../lib/useAfterDismiss';
+import type { CloseReason } from '../types/goal';
 import { PastGoalBadge } from './you/PastGoalBadge';
 import {
   TargetDateBanner,
@@ -137,6 +141,7 @@ import {
 import { ReflectionBanner, WeekProgressLine } from '../components/ReflectionBanner';
 import { currentWeekProgress } from '../lib/reflect/weekReflect';
 import { useReflectionWaiting } from '../lib/reflect/reflectBanner';
+import { waitForGoalSaves } from '../lib/pendingGoalSaves';
 
 // Left circle on Home rows: drawn at 36 inside a 44pt tap target.
 const RING_SIZE = 36;
@@ -1501,8 +1506,13 @@ export default function TodayScreen() {
   const [nextTitle, setNextTitle] = useState('');
   const [addingNext, setAddingNext] = useState(false);
   const [donePromptGoalId, setDonePromptGoalId] = useState<string | null>(null);
-  /** Sheet 64: the circle on a one-time goal with no steps asks before the celebration. */
-  const [achievePromptId, setAchievePromptId] = useState<string | null>(null);
+  /**
+   * The circle on a top-level one-time goal with no steps opens the progress sheet; its
+   * "Mark as closed" opens the close-reason sheet (once the progress sheet has gone).
+   */
+  const [closeGoalId, setCloseGoalId] = useState<string | null>(null);
+  const [closingGoal, setClosingGoal] = useState(false);
+  const afterProgressSheet = useAfterDismiss();
   /** Sheet 55 and its "Not yet" date wheel, for the goal on the target-date banner. */
   const [targetSheetId, setTargetSheetId] = useState<string | null>(null);
   const [targetWheelId, setTargetWheelId] = useState<string | null>(null);
@@ -1558,6 +1568,8 @@ export default function TodayScreen() {
     async (weekStart: string) => {
       setLoadError(null);
       try {
+        // Back from a goal: its Details save lands first, so the new name shows at once.
+        await waitForGoalSaves();
         const nextNodes = await getAllGoals();
         setNodes(nextNodes);
         setGoalsLoaded(true);
@@ -2220,7 +2232,7 @@ export default function TodayScreen() {
       step.parentId == null &&
       !nodes.some((node) => node.parentId === step.id)
     ) {
-      setAchievePromptId(step.id);
+      openProgress(step.id);
       return;
     }
     const next: GoalStatus = markingDone ? 'achieved' : 'active';
@@ -2326,6 +2338,49 @@ export default function TodayScreen() {
       return;
     }
     handleOneTime(step, oneTimeOnDate(step, selectedDate));
+  };
+
+  // The progress sheet's goal is a top-level one-time goal with no steps that is still open
+  // (judged on the saved goal: an earlier week shows an Achieved goal as Active).
+  const progressSaved = baseNodes.find((node) => node.id === progressStepId) ?? null;
+  const progressGoalIsOneTime =
+    progressSaved != null &&
+    progressSaved.parentId == null &&
+    !isRepeating(progressSaved) &&
+    !isTracked(progressSaved) &&
+    !isFinished(progressSaved) &&
+    !baseNodes.some((node) => node.parentId === progressSaved.id);
+
+  // Mark as closed from Home: the same close as the goal screen, then GoalClosed when it
+  // applies, else stay on Home.
+  const confirmHomeClose = (reason: CloseReason) => {
+    const goal = baseNodes.find((node) => node.id === closeGoalId);
+    if (!goal || closingGoal) {
+      return;
+    }
+    setClosingGoal(true);
+    const pct = progressAtClose(
+      goal,
+      baseNodes,
+      entries,
+      periodsOnTarget(goal, entries, today, weekStartsOn),
+    );
+    void closeGoal(goal, reason, pct, today)
+      .then(() => {
+        setCloseGoalId(null);
+        if (isStuckReason(reason) && settings.mayaLevel !== 'self') {
+          navigation.navigate('GoalClosed', { goalId: goal.id, title: goal.title });
+        } else {
+          void loadTodayData(visibleWeekStartRef.current);
+        }
+      })
+      .catch((error: unknown) => {
+        Alert.alert(
+          'Could not close the goal',
+          error instanceof Error ? error.message : 'Please try again.',
+        );
+      })
+      .finally(() => setClosingGoal(false));
   };
 
   const createNextStep = (goalId: string) => {
@@ -3241,25 +3296,22 @@ export default function TodayScreen() {
         }
         onMarkDone={markProgressDone}
         onCancel={closeProgress}
+        oneTimeGoal={progressGoalIsOneTime}
+        onMarkClosed={() => {
+          const goalId = progressStepId;
+          closeProgress();
+          if (goalId) {
+            afterProgressSheet.queue(() => setCloseGoalId(goalId));
+          }
+        }}
+        onDismiss={afterProgressSheet.onDismiss}
       />
-      <BottomSheet
-        visible={achievePromptId != null}
-        title="Mark as achieved?"
-        subtitle={`${nodes.find((node) => node.id === achievePromptId)?.title || 'Untitled'}. It stays on Home through the end of the week, then moves to Past goals.`}
-        onClose={() => setAchievePromptId(null)}
-      >
-        <SheetPrimaryButton
-          label="Mark as achieved"
-          onPress={() => {
-            const goalId = achievePromptId;
-            setAchievePromptId(null);
-            if (goalId) {
-              navigation.navigate('GoalAchieved', { goalId });
-            }
-          }}
-        />
-        <SheetQuietButton label="Not yet" onPress={() => setAchievePromptId(null)} />
-      </BottomSheet>
+      <CloseGoalSheet
+        visible={closeGoalId != null}
+        busy={closingGoal}
+        onConfirm={confirmHomeClose}
+        onClose={() => setCloseGoalId(null)}
+      />
       <TargetDateSheet
         goal={targetSheetGoal}
         onClose={() => setTargetSheetId(null)}

@@ -7,7 +7,7 @@
 ## Structure
 - Home is one screen (no Today/Week toggle; see docs/home-version-2.md) · People · the center + button to create a goal · the "J" circle opens You (Past goals, Badges, Learn, Settings). The bottom bar is Home, People, +, J in one pill: identical 44px gray circles with dark line icons, the active tab blue, the profile as the letter "J", a blue dot on People when something is new, no divider. The screen is still called People for now.
 - Reflection is a full-screen guided ritual launched from a banner on Home. Maya is a small dismissible comment card on Home that appears only when she has something to say, plus an always-available sparkle button (Ask Maya) at the right end of the week-range row.
-- The goal screen has four tabs: Summary, Progress, Steps, Details.
+- The goal screen has four tabs: Summary, Progress, Steps, Details. **Dec 16:** the normal goal screen has three, Details, Progress, Steps, and opens on Details. No Summary tab and no ellipses (Status on Details covers Change status and Close). Details has no Save: edits save in one call when he leaves the tab, the screen or the app; the share card replaces "Shared with"; "Delete goal" is muted text at the bottom. Progress starts with the big ring ("Tap to log" does what Log progress did) and the three tiles, then the amount card (amount goals) and the calendar. Reflect mode keeps its four tabs as before.
 - Plan tab: not decided. The layout has no Plan tab; Plan happens off-cadence at the + button, in the reflection wrap-up, and with Maya's help.
 
 ## Color scheme

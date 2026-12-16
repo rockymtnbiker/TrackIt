@@ -85,11 +85,19 @@ configureTargetSaver({
 
 type TabKey = 'summary' | 'progress' | 'steps' | 'details';
 
-const TABS: { key: TabKey; label: string }[] = [
+/** Reflect mode (current and past weeks) keeps its four tabs. */
+const REFLECT_TABS: { key: TabKey; label: string }[] = [
   { key: 'summary', label: 'Summary' },
   { key: 'progress', label: 'Progress' },
   { key: 'steps', label: 'Steps' },
   { key: 'details', label: 'Details' },
+];
+
+/** The normal goal screen: no Summary tab; it opens on Details. */
+const NORMAL_TABS: { key: TabKey; label: string }[] = [
+  { key: 'details', label: 'Details' },
+  { key: 'progress', label: 'Progress' },
+  { key: 'steps', label: 'Steps' },
 ];
 
 const LOG_BUTTON_HEIGHT = 56;
@@ -182,8 +190,12 @@ function GoalShell({ navigation, route }: Props) {
   const [node, setNode] = useState<Goal | null>(null);
   const [nodes, setNodes] = useState<Goal[]>([]);
   const [entries, setEntries] = useState<GoalEntry[]>([]);
+  // Reflect mode opens on Summary (Details when asked); the normal screen always on Details.
+  const inReflect = route.params.reflectWeek != null || route.params.pastWeek != null;
   const [tab, setTab] = useState<TabKey>(
-    route.params.editReminder || route.params.openTab === 'details' ? 'details' : 'summary',
+    !inReflect || route.params.editReminder || route.params.openTab === 'details'
+      ? 'details'
+      : 'summary',
   );
   const [busy, setBusy] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
@@ -378,12 +390,17 @@ function GoalShell({ navigation, route }: Props) {
     );
   };
 
-  const confirmDelete = (goal: Goal) => {
+  // Details' Delete: `confirmed` stops its leave-time save, `failed` lets it save again.
+  const confirmDelete = (
+    goal: Goal,
+    hooks: { confirmed: () => void; failed: () => void },
+  ) => {
     Alert.alert('Delete this goal?', "This can't be undone.", [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
         onPress: () => {
+          hooks.confirmed();
           // Slice 14e: a connected goal disconnects first, so what it counted stays in the
           // group totals. Slice C: the group goal goes to Past goals as deleted.
           void (goal.groupGoalId != null && goal.groupLink === 'connected'
@@ -393,6 +410,7 @@ function GoalShell({ navigation, route }: Props) {
             .then(() => deleteGoal(goal.id))
             .then(() => navigation.goBack())
             .catch((error) => {
+              hooks.failed();
               Alert.alert(
                 'Could not delete the goal',
                 error instanceof Error ? error.message : 'Please try again.',
@@ -401,26 +419,6 @@ function GoalShell({ navigation, route }: Props) {
         },
       },
     ]);
-  };
-
-  const openMore = (goal: Goal) => {
-    showActionSheet(
-      goal.title || 'Goal',
-      goal.status === 'closed'
-        ? ['Change status', 'Delete goal']
-        : ['Change status', 'Close goal', 'Delete goal'],
-      (index) => {
-        const closeIndex = goal.status === 'closed' ? -1 : 1;
-        if (index === 0) {
-          setStatusOpen(true);
-        } else if (index === closeIndex) {
-          setCloseOpen(true);
-        } else {
-          confirmDelete(goal);
-        }
-      },
-      [],
-    );
   };
 
   const header = (
@@ -445,10 +443,11 @@ function GoalShell({ navigation, route }: Props) {
       {isPast ? (
         // A past week has no More: an empty spacer keeps the band centered.
         <View style={styles.headerSpacer} />
-      ) : node ? (
+      ) : node && reflection ? (
         <Pressable
-          // Reflect mode: More opens the Details tab (board ReflectGoalOff).
-          onPress={() => (reflection ? switchTab('details') : openMore(node))}
+          // Reflect mode: More opens the Details tab (board ReflectGoalOff). The normal screen
+          // has no More: Status on Details covers it.
+          onPress={() => switchTab('details')}
           accessibilityRole="button"
           accessibilityLabel="More"
           style={({ pressed }) => [styles.circle, pressed && styles.pressed]}
@@ -583,7 +582,7 @@ function GoalShell({ navigation, route }: Props) {
         {why ? <Text style={styles.why}>{why}</Text> : null}
       </View>
       <PillTabs
-        tabs={TABS}
+        tabs={inReflect ? REFLECT_TABS : NORMAL_TABS}
         selected={tab}
         onSelect={switchTab}
         accent={reflection ? colors.purpleText : undefined}
@@ -629,42 +628,6 @@ function GoalShell({ navigation, route }: Props) {
         </ScrollView>
       ) : null}
 
-      {tab === 'summary' && !reflection ? (
-        <ScrollView
-          style={styles.flex}
-          contentContainerStyle={[
-            styles.summaryContent,
-            { paddingBottom: tabBarHeight + LOG_BUTTON_HEIGHT + space.xl },
-          ]}
-        >
-          <View style={styles.ringCard}>
-            <BigRing ring={summary.ring} />
-          </View>
-          <View style={styles.tiles}>
-            {summary.tiles.map((tile) => (
-              <View key={tile.label} style={styles.tile}>
-                <Text style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit>
-                  {tile.value}
-                </Text>
-                <Text style={styles.tileLabel} numberOfLines={2}>
-                  {tile.label}
-                </Text>
-              </View>
-            ))}
-          </View>
-          {/* Board Goal: own top-level goals that are Active or Not started. */}
-          {node.parentId == null && !isFinished(node) && node.userId === user?.id ? (
-            <GoalShareRow
-              partners={seenBy}
-              onOpen={() => setShareOpen(true)}
-              messageLink={(style) => (
-                <MessageGoalLink goalId={goalId} buttonStyle={style.button} textStyle={style.text} />
-              )}
-            />
-          ) : null}
-        </ScrollView>
-      ) : null}
-
       {tab === 'progress' ? (
         <GoalProgressTab
           goal={node}
@@ -677,29 +640,43 @@ function GoalShell({ navigation, route }: Props) {
               ? pastSpace
               : reflection
                 ? Math.max(DONE_FADE, doneSpace)
-                : tabBarHeight + LOG_BUTTON_HEIGHT + space.xl
+                : tabBarHeight + space.xl
           }
           onDayPress={logDay}
+          top={
+            reflection ? undefined : (
+              <>
+                <Pressable
+                  // The ring does what "Log progress" did.
+                  onPress={logProgress}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityHint="Logs progress"
+                  style={({ pressed }) => [styles.ringCard, pressed && styles.pressed]}
+                >
+                  <BigRing ring={summary.ring} />
+                  {busy ? (
+                    <ActivityIndicator style={styles.tapHint} color={colors.muted} />
+                  ) : (
+                    <Text style={styles.tapHint}>Tap to log</Text>
+                  )}
+                </Pressable>
+                <View style={[styles.tiles, styles.tilesBelow]}>
+                  {summary.tiles.map((tile) => (
+                    <View key={tile.label} style={styles.tile}>
+                      <Text style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit>
+                        {tile.value}
+                      </Text>
+                      <Text style={styles.tileLabel} numberOfLines={2}>
+                        {tile.label}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </>
+            )
+          }
         />
-      ) : null}
-
-      {(tab === 'summary' || tab === 'progress') && !reflection ? (
-        <Pressable
-          onPress={logProgress}
-          disabled={busy}
-          accessibilityRole="button"
-          style={({ pressed }) => [
-            styles.logButton,
-            { bottom: tabBarHeight + space.sm },
-            pressed && styles.pressed,
-          ]}
-        >
-          {busy ? (
-            <ActivityIndicator color={colors.card} />
-          ) : (
-            <Text style={styles.logText}>Log progress</Text>
-          )}
-        </Pressable>
       ) : null}
 
       {tab === 'steps' ? (
@@ -726,11 +703,29 @@ function GoalShell({ navigation, route }: Props) {
       {tab === 'details' ? (
         <GoalDetailsTab
           goal={node}
+          mode={reflection ? 'reflect' : 'normal'}
           sharedNames={sharedNames}
+          shareCard={
+            // Board Goal: own top-level goals that are Active or Not started.
+            node.parentId == null && !isFinished(node) && node.userId === user?.id ? (
+              <GoalShareRow
+                partners={seenBy}
+                onOpen={() => setShareOpen(true)}
+                messageLink={(style) => (
+                  <MessageGoalLink
+                    goalId={goalId}
+                    buttonStyle={style.button}
+                    textStyle={style.text}
+                  />
+                )}
+              />
+            ) : null
+          }
           bottomInset={bottomSpace}
           onChangeStatus={() => setStatusOpen(true)}
           onChangeSharing={() => setShareOpen(true)}
           onSaved={() => void load()}
+          onDelete={(hooks) => confirmDelete(node, hooks)}
         />
       ) : null}
 
@@ -1188,6 +1183,14 @@ const styles = StyleSheet.create({
   tiles: {
     flexDirection: 'row',
     gap: space.sm,
+  },
+  tilesBelow: {
+    marginTop: space.md,
+  },
+  tapHint: {
+    ...text.rowSub,
+    color: colors.muted,
+    marginTop: space.md,
   },
   tile: {
     flex: 1,

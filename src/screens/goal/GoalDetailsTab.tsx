@@ -1,8 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -61,24 +63,106 @@ const STATUS_WORD: Record<GoalStatus, string> = {
   closed: 'Closed',
 };
 
+/** Locks from the group link (see the comments where they are used). */
+function locksFor(goal: Goal) {
+  const connected = goal.groupGoalId != null && goal.groupLink === 'connected';
+  const nameLocked = goal.groupLink === 'copy';
+  return {
+    connected,
+    planLocked: goal.groupGoalId != null && !connected,
+    nameLocked,
+    titleLocked: nameLocked || connected,
+  };
+}
+
 /**
- * Details tab (boards 9 and 57): Status, Name, Why, Repeats, Target date, Reminder, Shared with
- * and Group goal. Edits wait for Save and go through the version 1 save (updateGoal).
+ * What changed between the draft and the saved goal. A blank name keeps the old name; a unit
+ * change on a connected goal is held back (unitBlocked) while the rest still saves.
+ */
+function changesFor(
+  goal: Goal,
+  draft: Draft,
+  shapeDirty: boolean,
+): { updates: GoalUpdates; blankTitle: boolean; unitBlocked: boolean } {
+  const { connected, planLocked, nameLocked, titleLocked } = locksFor(goal);
+  const updates: GoalUpdates = {};
+  const title = draft.title.trim();
+  if (!titleLocked && title && title !== goal.title) {
+    updates.title = title;
+  }
+  if (!nameLocked) {
+    const why = draft.why.trim() || null;
+    if (why !== (goal.why ?? null)) {
+      updates.why = why;
+    }
+  }
+  let unitBlocked = false;
+  if (!planLocked) {
+    if (draft.targetDate !== (goal.targetEndDate?.slice(0, 10) ?? null)) {
+      updates.targetEndDate = draft.targetDate;
+    }
+    if (shapeDirty) {
+      const fields = repeatFieldsFor(draft.shape);
+      if (connected && unitChanged(goal.unit, fields.unit)) {
+        unitBlocked = true;
+      } else {
+        Object.assign(updates, fields);
+      }
+    }
+  }
+  const reminderTime = draft.remindOn
+    ? (normalizeClock(draft.reminderTime) ?? DEFAULT_REMINDER)
+    : null;
+  if (reminderTime !== (goal.reminderTime ?? null)) {
+    updates.reminderTime = reminderTime;
+  }
+  return { updates, blankTitle: !title, unitBlocked };
+}
+
+/** One updateGoal call; a failure says so and offers to try again. */
+function sendUpdates(goalId: string, updates: GoalUpdates, onSaved: () => void) {
+  updateGoal(goalId, updates)
+    .then(onSaved)
+    .catch((error: unknown) => {
+      Alert.alert(
+        'Could not save your changes',
+        error instanceof Error ? error.message : 'Please try again.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Try again', onPress: () => sendUpdates(goalId, updates, onSaved) },
+        ],
+      );
+    });
+}
+
+/**
+ * Details tab (boards 9 and 57): Status, Name, Why, Repeats, Target date, Reminder, sharing and
+ * Group goal. Normal mode saves nothing while he is on the tab: leaving it (another tab, Back,
+ * another screen, the app going to the background) saves every change in one updateGoal call,
+ * and Delete sits at the bottom. Reflect mode keeps "Shared with" and the Save button.
  */
 export function GoalDetailsTab({
   goal,
+  mode = 'normal',
   sharedNames,
+  shareCard,
   bottomInset,
   onChangeStatus,
   onChangeSharing,
   onSaved,
+  onDelete,
 }: {
   goal: Goal;
+  mode?: 'normal' | 'reflect';
   sharedNames: string[];
+  /** Normal mode: the share card (GoalShareRow) in place of "Shared with". */
+  shareCard?: ReactNode;
   bottomInset: number;
   onChangeStatus: () => void;
   onChangeSharing: () => void;
   onSaved: () => void;
+  /** Normal mode: the delete confirm. `confirmed` runs once he taps Delete, `failed` if it fails. */
+  onDelete?: (hooks: { confirmed: () => void; failed: () => void }) => void;
 }) {
   const [draft, setDraft] = useState<Draft>(() => draftFromGoal(goal));
   const [dirty, setDirty] = useState(false);
@@ -88,11 +172,66 @@ export function GoalDetailsTab({
   const [pickingTime, setPickingTime] = useState(false);
   // A group copy's plan, name and why come from the group. Slice 14e: a connected goal's plan
   // stays the member's own (only its unit is held while it is connected).
-  const connected = goal.groupGoalId != null && goal.groupLink === 'connected';
-  const planLocked = goal.groupGoalId != null && !connected;
-  const nameLocked = goal.groupLink === 'copy';
   // Slice B: while connected, the name is the group goal's name.
-  const titleLocked = nameLocked || connected;
+  const { connected, planLocked, nameLocked, titleLocked } = locksFor(goal);
+  const autosave = mode === 'normal';
+
+  // The latest values for the leave-time save, which runs from cleanups.
+  const latest = useRef({ goal, draft, dirty, shapeDirty, onSaved });
+  latest.current = { goal, draft, dirty, shapeDirty, onSaved };
+  const deleting = useRef(false);
+  const mounted = useRef(true);
+
+  const flush = useCallback(() => {
+    const current = latest.current;
+    if (!autosave || deleting.current || !current.dirty) {
+      return;
+    }
+    // Clear first, so a second trigger (blur and unmount on Back) writes nothing.
+    latest.current = { ...current, dirty: false, shapeDirty: false };
+    const { updates, blankTitle, unitBlocked } = changesFor(
+      current.goal,
+      current.draft,
+      current.shapeDirty,
+    );
+    if (unitBlocked) {
+      Alert.alert('Disconnect first to change the unit.');
+    }
+    if (mounted.current) {
+      setDirty(false);
+      setShapeDirty(false);
+      if (blankTitle || unitBlocked) {
+        const saved = draftFromGoal(current.goal);
+        setDraft((draftNow) => ({
+          ...draftNow,
+          title: blankTitle ? saved.title : draftNow.title,
+          shape: unitBlocked ? saved.shape : draftNow.shape,
+        }));
+      }
+    }
+    if (Object.keys(updates).length > 0) {
+      sendUpdates(current.goal.id, updates, current.onSaved);
+    }
+  }, [autosave]);
+
+  // Leaving the tab (it unmounts) or the screen (Back unmounts, another screen blurs).
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      flush();
+      mounted.current = false;
+    };
+  }, [flush]);
+  useFocusEffect(useCallback(() => () => flush(), [flush]));
+  // The app going to the background.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'background') {
+        flush();
+      }
+    });
+    return () => subscription.remove();
+  }, [flush]);
 
   useEffect(() => {
     if (!dirty) {
@@ -120,40 +259,16 @@ export function GoalDetailsTab({
     }
   };
 
+  // Reflect mode's Save button, as before.
   const save = async () => {
-    const title = draft.title.trim();
-    if (!title) {
+    const { updates, blankTitle, unitBlocked } = changesFor(goal, draft, shapeDirty);
+    if (blankTitle) {
       Alert.alert('Add a name', 'A goal needs a name.');
       return;
     }
-    const updates: GoalUpdates = {};
-    if (!titleLocked && title !== goal.title) {
-      updates.title = title;
-    }
-    if (!nameLocked) {
-      const why = draft.why.trim() || null;
-      if (why !== (goal.why ?? null)) {
-        updates.why = why;
-      }
-    }
-    if (!planLocked) {
-      if (draft.targetDate !== (goal.targetEndDate?.slice(0, 10) ?? null)) {
-        updates.targetEndDate = draft.targetDate;
-      }
-      if (shapeDirty) {
-        const fields = repeatFieldsFor(draft.shape);
-        if (connected && unitChanged(goal.unit, fields.unit)) {
-          Alert.alert('Disconnect first to change the unit.');
-          return;
-        }
-        Object.assign(updates, fields);
-      }
-    }
-    const reminderTime = draft.remindOn
-      ? (normalizeClock(draft.reminderTime) ?? DEFAULT_REMINDER)
-      : null;
-    if (reminderTime !== (goal.reminderTime ?? null)) {
-      updates.reminderTime = reminderTime;
+    if (unitBlocked) {
+      Alert.alert('Disconnect first to change the unit.');
+      return;
     }
     if (Object.keys(updates).length === 0) {
       setDirty(false);
@@ -300,40 +415,71 @@ export function GoalDetailsTab({
           </Pressable>
         </View>
 
-        <Text style={styles.label}>Shared with</Text>
-        <View style={styles.row}>
-          <Text style={[styles.rowValue, styles.flex, styles.rowPadded]} numberOfLines={3}>
-            {sharedNames.length > 0 ? sharedNames.join(', ') : 'No one'}
-          </Text>
-          <Pressable
-            onPress={onChangeSharing}
-            accessibilityRole="button"
-            accessibilityLabel="Change who can see this goal"
-            style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
-          >
-            <Text style={styles.link}>Change</Text>
-          </Pressable>
-        </View>
+        {autosave ? (
+          shareCard ? (
+            <View style={styles.shareCard}>{shareCard}</View>
+          ) : null
+        ) : (
+          <>
+            <Text style={styles.label}>Shared with</Text>
+            <View style={styles.row}>
+              <Text style={[styles.rowValue, styles.flex, styles.rowPadded]} numberOfLines={3}>
+                {sharedNames.length > 0 ? sharedNames.join(', ') : 'No one'}
+              </Text>
+              <Pressable
+                onPress={onChangeSharing}
+                accessibilityRole="button"
+                accessibilityLabel="Change who can see this goal"
+                style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
+              >
+                <Text style={styles.link}>Change</Text>
+              </Pressable>
+            </View>
+          </>
+        )}
 
         <GoalGroupLink goal={goal} onChanged={onSaved} />
 
-        <Pressable
-          onPress={() => void save()}
-          disabled={!dirty || saving}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !dirty || saving }}
-          style={({ pressed }) => [
-            styles.saveButton,
-            (!dirty || saving) && styles.saveButtonDisabled,
-            pressed && dirty && styles.pressed,
-          ]}
-        >
-          {saving ? (
-            <ActivityIndicator color={colors.card} />
-          ) : (
-            <Text style={styles.saveText}>Save</Text>
-          )}
-        </Pressable>
+        {autosave ? (
+          onDelete ? (
+            <Pressable
+              onPress={() =>
+                onDelete({
+                  confirmed: () => {
+                    deleting.current = true;
+                  },
+                  failed: () => {
+                    deleting.current = false;
+                  },
+                })
+              }
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.deleteLink, pressed && styles.pressed]}
+            >
+              <Text style={styles.deleteText}>
+                {goal.parentId != null ? 'Delete step' : 'Delete goal'}
+              </Text>
+            </Pressable>
+          ) : null
+        ) : (
+          <Pressable
+            onPress={() => void save()}
+            disabled={!dirty || saving}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !dirty || saving }}
+            style={({ pressed }) => [
+              styles.saveButton,
+              (!dirty || saving) && styles.saveButtonDisabled,
+              pressed && dirty && styles.pressed,
+            ]}
+          >
+            {saving ? (
+              <ActivityIndicator color={colors.card} />
+            ) : (
+              <Text style={styles.saveText}>Save</Text>
+            )}
+          </Pressable>
+        )}
       </ScrollView>
 
       {pickingDate ? (
@@ -487,6 +633,20 @@ const styles = StyleSheet.create({
   saveText: {
     ...text.button,
     color: colors.card,
+  },
+  shareCard: {
+    marginTop: space.lg,
+  },
+  // As "Delete account" on Settings.
+  deleteLink: {
+    height: tap,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: space.xl,
+  },
+  deleteText: {
+    fontSize: 14,
+    color: colors.muted,
   },
   pressed: {
     opacity: 0.7,

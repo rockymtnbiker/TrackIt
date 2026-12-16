@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { isRepeating, isTracked } from '../../lib/goalTree';
 import type { WeekStart } from '../../lib/settingsApi';
@@ -33,6 +33,7 @@ export function GoalProgressTab({
   weekStartsOn,
   bottomInset,
   onDayPress,
+  top,
 }: {
   goal: Goal;
   nodes: Goal[];
@@ -41,6 +42,11 @@ export function GoalProgressTab({
   weekStartsOn: WeekStart;
   bottomInset: number;
   onDayPress: (date: string) => void;
+  /**
+   * Normal mode: the big ring and stat tiles. With it, the "This week" dots and the one-time
+   * percent card are left out (the ring shows them); amount goals keep their card under it.
+   */
+  top?: ReactNode;
 }) {
   const [month, setMonth] = useState(() => monthOf(today));
   const tracked = isTracked(goal);
@@ -56,7 +62,16 @@ export function GoalProgressTab({
       style={styles.flex}
       contentContainerStyle={[styles.content, { paddingBottom: bottomInset }]}
     >
-      {countGoal ? (
+      {top != null ? (
+        <>
+          {top}
+          {tracked ? (
+            <View style={styles.underTop}>
+              <AmountCardView card={amountCard(goal, nodes, entries, today, weekStartsOn)} />
+            </View>
+          ) : null}
+        </>
+      ) : countGoal ? (
         <CountCardView card={countCard(goal, entries, today, weekStartsOn)} />
       ) : (
         <AmountCardView card={amountCard(goal, nodes, entries, today, weekStartsOn)} />
@@ -249,6 +264,9 @@ const styles = StyleSheet.create({
     ...text.rowSub,
     color: colors.muted,
     marginLeft: 6,
+  },
+  underTop: {
+    marginTop: space.md,
   },
   amountCard: {
     padding: space.lg,

@@ -135,21 +135,10 @@ export default function YouScreen({ navigation }: Props) {
           />
         </View>
 
-        {/* TEMP: remove when replaced. Version 1's Plan, and the Reflect hub until Home's banner (11c). */}
+        {/* TEMP: remove when replaced. Version 1's Plan. */}
         <Text style={styles.tempLabel}>TEMP</Text>
         <View style={styles.tempList}>
           <TempRow label="Plan (version 1)" onPress={() => tabs.navigate('Goals')} />
-          <View style={styles.divider} />
-          <TempRow
-            label="Reflect"
-            onPress={() =>
-              tabs.navigate('Today', {
-                screen: 'ReflectHub',
-                params: { from: 'You' },
-                initial: false,
-              })
-            }
-          />
         </View>
       </ScrollView>
       {userId ? (

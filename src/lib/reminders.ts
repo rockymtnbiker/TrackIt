@@ -175,14 +175,17 @@ export async function cancelReminders(): Promise<void> {
   await Notifications.cancelAllScheduledNotificationsAsync();
 }
 
-/** The reflection reminder's tap: the Reflect hub on Home's stack (its default week). */
+/**
+ * The reflection reminder's tap: the reflect screen over the Progress tab (its default week: the
+ * waiting week, else this week), so Back lands on Progress.
+ */
 export function openReflect(): void {
   if (!navigationRef.isReady()) {
     return;
   }
   navigationRef.dispatch(
     CommonActions.navigate({
-      name: 'Today',
+      name: 'Progress',
       params: { screen: 'ReflectHub', initial: false },
     }),
   );

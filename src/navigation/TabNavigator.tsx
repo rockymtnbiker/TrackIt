@@ -52,6 +52,8 @@ import InvitePartnerScreen from '../screens/InvitePartnerScreen';
 import CreateGoalScreen from '../screens/CreateGoalScreen';
 import { GoalAddedToast } from '../components/GoalAddedToast';
 import TodayScreen from '../screens/TodayScreen';
+import ProgressScreen from '../screens/progress/ProgressScreen';
+import { ReflectWaitingProvider, useReflectWaiting } from '../lib/reflect/reflectWaiting';
 import ReflectHubScreen from '../screens/reflect/ReflectHubScreen';
 import WeekReflectedScreen from '../screens/reflect/WeekReflectedScreen';
 import WrapUpScreen from '../screens/reflect/WrapUpScreen';
@@ -71,6 +73,8 @@ import GoalsStackNavigator, {
 
 export type RootTabParamList = {
   Today: NavigatorScreenParams<TodayStackParamList> | undefined;
+  /** Progress: the week chart and the reflect flow (its stack shares Home's routes). */
+  Progress: NavigatorScreenParams<TodayStackParamList> | undefined;
   Goals: undefined;
   Dashboard: NavigatorScreenParams<DashboardStackParamList> | undefined;
   Community: NavigatorScreenParams<CommunityStackParamList> | undefined;
@@ -82,8 +86,8 @@ export type RootTabParamList = {
 
 export type { TodayStackParamList };
 
-/** Swipeable pages behind the bar: Home (v1 Do) and People (v1 Connect). */
-const PAGE_ROUTES: readonly string[] = ['Today', 'Community'];
+/** Swipeable pages behind the bar, in this order: Home, Progress, People. */
+const PAGE_ROUTES: readonly string[] = ['Today', 'Progress', 'Community'];
 /** Full-screen routes that cover the bar. */
 const FULL_SCREEN_ROUTES: readonly string[] = ['Create'];
 /**
@@ -364,21 +368,6 @@ function TodayStackNavigator() {
         }}
       />
       <TodayStack.Screen
-        name="ReflectHub"
-        component={ReflectHubScreen}
-        options={{ headerShown: false }}
-      />
-      <TodayStack.Screen
-        name="WrapUp"
-        component={WrapUpScreen}
-        options={{ headerShown: false }}
-      />
-      <TodayStack.Screen
-        name="WeekReflected"
-        component={WeekReflectedScreen}
-        options={{ headerShown: false, gestureEnabled: false }}
-      />
-      <TodayStack.Screen
         name="Goal"
         component={GoalScreen}
         options={{ title: '', headerTitleAlign: 'center' }}
@@ -409,6 +398,69 @@ function TodayStackNavigator() {
         name="HowItWorks"
         component={HowItWorksReplayScreen}
         options={{ headerShown: false }}
+      />
+    </TodayStack.Navigator>
+  );
+}
+
+/**
+ * The Progress tab (bar chart): the week chart and goals, and the reflect flow, which hides the
+ * bar (reflect screen, its goals, Wrap up, Week reflected). Back or finishing returns here.
+ */
+function ProgressStackNavigator() {
+  return (
+    <TodayStack.Navigator initialRouteName="ProgressMain">
+      <TodayStack.Screen
+        name="ProgressMain"
+        component={ProgressScreen}
+        options={{ headerShown: false }}
+      />
+      <TodayStack.Screen
+        name="ReflectHub"
+        component={ReflectHubScreen}
+        options={{ headerShown: false }}
+      />
+      <TodayStack.Screen
+        name="WrapUp"
+        component={WrapUpScreen}
+        options={{ headerShown: false }}
+      />
+      <TodayStack.Screen
+        name="WeekReflected"
+        component={WeekReflectedScreen}
+        options={{ headerShown: false, gestureEnabled: false }}
+      />
+      <TodayStack.Screen
+        name="CreateGoal"
+        component={CreateGoalScreen}
+        options={{ presentation: 'modal', headerShown: false }}
+      />
+      <TodayStack.Screen
+        name="Goal"
+        component={GoalScreen}
+        options={{ title: '', headerTitleAlign: 'center' }}
+      />
+      <TodayStack.Screen name="GoalAchieved" component={GoalAchievedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
+      <TodayStack.Screen name="GoalClosed" component={GoalClosedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
+      <TodayStack.Screen
+        name="InvitePartner"
+        component={InvitePartnerScreen}
+        options={{ headerShown: false }}
+      />
+      <TodayStack.Screen
+        name="Chat"
+        component={ChatScreen}
+        options={{ headerTitleAlign: 'center' }}
+      />
+      <TodayStack.Screen
+        name="Learn"
+        component={LearnScreen}
+        options={{ title: 'Learn', headerTitleAlign: 'center' }}
+      />
+      <TodayStack.Screen
+        name="LearnArticle"
+        component={LearnArticleScreen}
+        options={{ title: 'Learn', headerBackTitle: 'Learn', headerTitleAlign: 'center' }}
       />
     </TodayStack.Navigator>
   );
@@ -499,6 +551,7 @@ function DashboardStackNavigator() {
 
 function TabScreens() {
   const { hasAttention } = useCommunity();
+  const { waiting } = useReflectWaiting();
   const { user } = useAuth();
   // His icon letters (Your icon, 66); the first letter of his name until he picks some.
   const letter = useMyIconLetters(user?.id);
@@ -528,7 +581,19 @@ function TabScreens() {
           ),
         }}
       />
-      {/* TEMP: remove when replaced. Version 1 Reflect; no bar button, opened from the You placeholder. */}
+      <Tab.Screen
+        name="Progress"
+        component={ProgressStackNavigator}
+        options={{
+          tabBarLabel: 'Progress',
+          // The same blue dot as People: last week or the week before is waiting to be reflected.
+          tabBarBadge: waiting.length > 0 ? 1 : undefined,
+          tabBarIcon: ({ focused, color, size }) => (
+            <Ionicons name={focused ? 'bar-chart' : 'bar-chart-outline'} size={size} color={color} />
+          ),
+        }}
+      />
+      {/* TEMP: remove when replaced. Version 1 Reflect; no bar button. */}
       <Tab.Screen
         name="Dashboard"
         component={DashboardStackNavigator}
@@ -581,7 +646,9 @@ function TabScreens() {
 export default function TabNavigator() {
   return (
     <CommunityProvider>
-      <TabScreens />
+      <ReflectWaitingProvider>
+        <TabScreens />
+      </ReflectWaitingProvider>
     </CommunityProvider>
   );
 }

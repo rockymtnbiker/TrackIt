@@ -9,6 +9,7 @@ import { useSettings } from '../../context/SettingsContext';
 import { checkBadges } from '../../lib/badges';
 import { todayLocal } from '../../lib/localDate';
 import { clearReflectSession } from '../../lib/reflect/reflectSession';
+import { useReflectWaiting } from '../../lib/reflect/reflectWaiting';
 import { changedTargetGoals, flushTargets, targetChangesFor } from '../../lib/reflect/targetSession';
 import {
   newGoalsOf,
@@ -49,6 +50,8 @@ export default function WrapUpScreen({ navigation, route }: Props) {
   const [rows, setRows] = useState<WrapRow[]>([]);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  // Progress's dot and Reflect buttons check again once this week is saved.
+  const { refresh: refreshWaiting } = useReflectWaiting();
 
   // Rebuilt on focus, so a goal created from here shows when Create goal closes.
   useFocusEffect(
@@ -97,6 +100,7 @@ export default function WrapUpScreen({ navigation, route }: Props) {
         maya: false,
       });
       clearReflectSession(weekStart);
+      refreshWaiting();
     } catch (error) {
       savingRef.current = false;
       setSaving(false);

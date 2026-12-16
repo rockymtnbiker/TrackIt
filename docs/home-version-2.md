@@ -3,12 +3,12 @@
 **Terms.** *Version 1* is the app already built (its Do screen). *Version 2* is the redesign on the canvas "TrackIt — fresh-eyes layout and screens". Version 2's Home replaces version 1's Do.
 
 ## Navigation (1c adopted)
-- Bottom bar: Home, People, +, and the profile as the letter "J". Every item is the same 44px circle with the same #EBEBEF fill and a 2px dark line icon; the active tab is a blue circle with a white icon; People shows a blue dot when there is something new.
+- Bottom bar (Dec 16: a pill with Home, Progress, People, You, and the + as its own 64pt blue circle to the right; see screens-and-decisions): Home, People, +, and the profile as the letter "J". Every item is the same 44px circle with the same #EBEBEF fill and a 2px dark line icon; the active tab is a blue circle with a white icon; People shows a blue dot when there is something new.
 - No divider before the profile. No profile avatar in headers. Icons only, no labels.
 
 ## One Home, no Today/Week split
 - One screen like version 1's Do. No toggle.
-- Top to bottom: week range with earlier/later arrows ("Nov 29 – Dec 5") and the **Ask Maya sparkle button** at its right end; the Sun–Sat day strip (selected day in blue); the reflection banner slot (or the target-date banner, else on the current week the one-line "This week: 31% · On track" link to the hub); Maya's comment card (only when she has something to say); the goal cards; the bar.
+- Top to bottom: week range with earlier/later arrows ("Nov 29 – Dec 5") and the **Ask Maya sparkle button** at its right end; the Sun–Sat day strip (selected day in blue); the banner slot (the target-date banner; Dec 16: the reflection banner and the "This week" line moved to the Progress tab); Maya's comment card (only when she has something to say); the goal cards; the bar.
 - **The day strip stays,** because people log on inconsistent days and one tap on a day covers every goal. It is shorter than in version 1 (52px cells). Dropped from version 1's header: the "Do" title, the tip line, the "Today" heading and the help icon (help goes to Learn). Pace lines are dropped from Home; pace lives on the goal Summary and in Reflect.
 - **Banner and Maya rules.** The reflection banner is not collapsible: it is the one prompt to act on, it clears when the reflection is done, and only one banner shows at a time (the target-date banner shares its slot). Maya's line is a comment: it shows only when she has something to say (Occasional level: first log, streak, week's target hit, goal at risk, return after time away), has an × to dismiss, and clears on its own after the next log or the next day. Ask Maya stays one tap away through the sparkle button (a #EFEBFF circle with a purple sparkle, 44px). Board 1f shows Home with no banner and Maya quiet.
 - **No hero ring on Home.** Better metrics live on Reflect.

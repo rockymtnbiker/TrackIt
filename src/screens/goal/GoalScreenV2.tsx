@@ -226,6 +226,8 @@ function GoalShell({ navigation, route }: Props) {
   // A reflected week (11d): the same tinted screen, read-only Summary for that week.
   const pastWeek = reflectWeek ? null : (route.params.pastWeek ?? null);
   const isPast = pastWeek != null;
+  // Progress opens past weeks that were never reflected too: those show only the week.
+  const pastReflected = isPast && route.params.pastSavedOn != null;
   const pastSavedOn = route.params.pastSavedOn ?? null;
   const pastChanges = route.params.pastChanges ?? null;
 
@@ -293,7 +295,7 @@ function GoalShell({ navigation, route }: Props) {
   );
   const decided = useMemo(
     () =>
-      reflection && node && isPast
+      reflection && node && pastReflected
         ? decidedRows({
             goalId: node.id,
             goalTitle: node.title,
@@ -301,7 +303,7 @@ function GoalShell({ navigation, route }: Props) {
             changes: pastChanges,
           })
         : null,
-    [reflection, node, isPast, pastChanges],
+    [reflection, node, pastReflected, pastChanges],
   );
   const plannedIds = useMemo(() => new Set(reflection?.plannedIds ?? []), [reflection]);
 
@@ -448,7 +450,9 @@ function GoalShell({ navigation, route }: Props) {
         <View style={styles.band}>
           <Text style={styles.bandText} numberOfLines={1}>
             {isPast
-              ? `${reflection.rangeLabel} · Reflected`
+              ? pastReflected
+                ? `${reflection.rangeLabel} · Reflected`
+                : reflection.rangeLabel
               : `Reflecting on ${reflection.rangeLabel}`}
           </Text>
         </View>
@@ -742,7 +746,7 @@ function GoalShell({ navigation, route }: Props) {
         />
       ) : null}
 
-      {isPast && tab === 'summary' ? (
+      {pastReflected && tab === 'summary' ? (
         <View style={[styles.pastFooter, { paddingBottom: pastSpace }]} pointerEvents="none">
           <Text style={styles.pastFooterText}>
             {savedLine(pastSavedOn ? shortDayLabel(pastSavedOn) : null)}

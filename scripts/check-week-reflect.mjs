@@ -175,6 +175,17 @@ const cases = [
   ['A full week', { ...base, userId: 'full', goals: fullGoals, entries: fullEntries, reflections: [], weekStart: null }],
   [
     'Current week (last week already reflected)',
+    {
+      ...base,
+      reflections: [
+        { weekStart: L, goalIds: ['Running'] },
+        { weekStart: E, goalIds: [] },
+      ],
+      weekStart: null,
+    },
+  ],
+  [
+    'Week before waiting (last week reflected)',
     { ...base, reflections: [{ weekStart: L, goalIds: ['Running'] }], weekStart: null },
   ],
   ['Earlier week', { ...base, reflections: [], weekStart: E }],
@@ -209,7 +220,10 @@ const earlier = 'Earlier week';
 const checks = [
   ['last week title', results[last].title === 'Reflect on last week' && results[last].cardLabel === 'Last week'],
   ['last week later arrow opens the current week, even unreflected', results[last].canGoLater === true],
-  ['only the current week has progress', results[cur].progress != null && results[last].progress == null && results[earlier].progress == null],
+  ['every week has its own progress', results[cur].progress.weekStart === C && results[last].progress.weekStart === L && results[earlier].progress.weekStart === E],
+  ['last week reflected: opens on the week before', results['Week before waiting (last week reflected)'].weekStart === E],
+  ['percent is partial credit, the saved percent is steps done over planned', results[last].savedPercent === Math.round((results[last].stepsDone / results[last].stepsTotal) * 100) && results[last].percent >= results[last].savedPercent],
+  ['this week and the last two can be reflected, older ones cannot', results[last].canReflect && results[earlier].canReflect && results[cur].canReflect && !results['Quiet older week'].canReflect],
   ['current week progress is a percent with a day number', results[cur].progress.percent >= 0 && results[cur].progress.percent <= 100 && results[cur].progress.dayNumber >= 1 && results[cur].progress.dayNumber <= 7],
   ['closed during last week is left out', !titles(last).includes('Learn guitar')],
   ['pending, other people and later goals left out', ['Run a marathon', 'Someone else', 'Stretching'].every((t) => !titles(last).includes(t))],

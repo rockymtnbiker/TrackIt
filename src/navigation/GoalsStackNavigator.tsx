@@ -82,6 +82,8 @@ export type GoalsStackParamList = {
 
 export type TodayStackParamList = {
   TodayMain: { focusToday?: number; freshGoalId?: string } | undefined;
+  /** The Progress tab's first screen (its stack shares these routes). */
+  ProgressMain: undefined;
   GoalSetup: undefined;
   /** Version 2 Create sheet, opened by the bottom bar's +. */
   /** fromWrapUp: the reflected week; Create goal then returns to Wrap up instead of Home. */
@@ -96,7 +98,7 @@ export type TodayStackParamList = {
   LearnArticle: { id: string };
   HowItWorks: undefined;
   /** Reflect hub (11a). from 'You' sends Back to You; weekStart opens that week. */
-  ReflectHub: { weekStart?: string; from?: 'You' } | undefined;
+  ReflectHub: { weekStart?: string } | undefined;
   /** After Finish reflection: the badges this Finish earned. */
   WeekReflected: { badgeKeys: string[] };
   /** Wrap up (board ReflectWrapOff): the hub's week and goals; saving happens on its Finish. */

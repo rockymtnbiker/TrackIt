@@ -4,25 +4,11 @@ import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getScreenName } from '../lib/profileApi';
 import {
-  FLOATING_TAB_EDGE,
   FLOATING_TAB_GAP,
   FLOATING_TAB_PILL_HEIGHT,
+  plusCenterX,
 } from '../navigation/FloatingTabBar';
 import { colors, fonts, space, tap } from '../theme';
-
-/** The bar's layout (FloatingTabBar): 4 items (Home, People, +, You) spaced evenly. */
-const BAR_ITEMS = 4;
-const PLUS_INDEX = 2;
-const BAR_ROW_PADDING = 8;
-const BAR_ITEM_WIDTH = 64;
-
-/** Where the + sits across the screen, so the arrow points at it. */
-function plusCenter(width: number): number {
-  const inner = width - FLOATING_TAB_EDGE * 2 - BAR_ROW_PADDING * 2 - 2;
-  const item = Math.max(tap, Math.min(BAR_ITEM_WIDTH, Math.floor(inner / BAR_ITEMS)));
-  const around = (inner - item * BAR_ITEMS) / BAR_ITEMS;
-  return FLOATING_TAB_EDGE + 1 + BAR_ROW_PADDING + around * (PLUS_INDEX + 0.5) + item * (PLUS_INDEX + 0.5);
-}
 
 /** Board EmptyHome: Home before the first goal. */
 export function EmptyHome() {
@@ -60,7 +46,7 @@ export function EmptyHome() {
       </View>
       <View
         pointerEvents="none"
-        style={[styles.arrow, { bottom: arrowBottom, left: plusCenter(width) - 14 }]}
+        style={[styles.arrow, { bottom: arrowBottom, left: plusCenterX(width) - 14 }]}
       >
         <Ionicons name="arrow-down" size={28} color={colors.blue} />
       </View>

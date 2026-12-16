@@ -17,6 +17,18 @@ import { colors, radius, tap } from '../theme';
 export const FLOATING_TAB_PILL_HEIGHT = 64;
 /** Space between the bar and the screen's left and right edges. */
 export const FLOATING_TAB_EDGE = 20;
+/** The + circle: its own 64pt blue circle to the right of the pill. */
+export const FLOATING_PLUS_SIZE = 64;
+/** The pill stops this far from the right edge, leaving room for the + (20 + 64 + 10). */
+const PILL_RIGHT = 94;
+/** The route drawn as the + circle instead of an item in the pill. */
+const PLUS_ROUTE = 'Create';
+
+/** Where the + circle's center sits across a screen of this width (the empty Home arrow). */
+export function plusCenterX(width: number): number {
+  return width - FLOATING_TAB_EDGE - FLOATING_PLUS_SIZE / 2;
+}
+
 /** Space between the bar and the bottom safe area (the home indicator). */
 export const FLOATING_TAB_GAP = 24;
 /** Padding inside the bar at each end. */
@@ -84,16 +96,32 @@ export function FloatingTabBar({ state, navigation, descriptors }: Props) {
     return null;
   }
 
-  const items = state.routes.filter((route) => descriptors[route.key]?.options.tabBarIcon);
+  const withIcon = state.routes.filter((route) => descriptors[route.key]?.options.tabBarIcon);
+  const items = withIcon.filter((route) => route.name !== PLUS_ROUTE);
+  const plus = withIcon.find((route) => route.name === PLUS_ROUTE) ?? null;
   // On a very small phone the touch boxes get narrower; the 44pt circles never shrink.
-  const inner = width - FLOATING_TAB_EDGE * 2 - ROW_PADDING * 2 - 2;
+  const inner = width - FLOATING_TAB_EDGE - PILL_RIGHT - ROW_PADDING * 2 - 2;
   const itemWidth = Math.max(tap, Math.min(ITEM_WIDTH, Math.floor(inner / Math.max(1, items.length))));
+  const bottom = insets.bottom + FLOATING_TAB_GAP;
+
+  const press = (route: (typeof state.routes)[number], focused: boolean) => {
+    const event = navigation.emit({
+      type: 'tabPress',
+      target: route.key,
+      canPreventDefault: true,
+    });
+    if (focused || event.defaultPrevented) {
+      return;
+    }
+    navigation.dispatch({
+      ...CommonActions.navigate(route.name),
+      target: state.key,
+    });
+  };
 
   return (
-    <View
-      pointerEvents="box-none"
-      style={[styles.bar, { bottom: insets.bottom + FLOATING_TAB_GAP }]}
-    >
+    <>
+    <View pointerEvents="box-none" style={[styles.bar, { bottom }]}>
       {items.map((route) => {
         const { options } = descriptors[route.key];
         const focused = state.routes[state.index]?.key === route.key;
@@ -110,20 +138,7 @@ export function FloatingTabBar({ state, navigation, descriptors }: Props) {
             accessibilityState={{ selected: focused }}
             accessibilityLabel={options.tabBarAccessibilityLabel ?? label}
             accessibilityHint={badged ? 'New activity' : undefined}
-            onPress={() => {
-              const event = navigation.emit({
-                type: 'tabPress',
-                target: route.key,
-                canPreventDefault: true,
-              });
-              if (focused || event.defaultPrevented) {
-                return;
-              }
-              navigation.dispatch({
-                ...CommonActions.navigate(route.name),
-                target: state.key,
-              });
-            }}
+            onPress={() => press(route, focused)}
             onLongPress={() => {
               navigation.emit({ type: 'tabLongPress', target: route.key });
             }}
@@ -137,6 +152,26 @@ export function FloatingTabBar({ state, navigation, descriptors }: Props) {
         );
       })}
     </View>
+    {plus ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          descriptors[plus.key].options.tabBarAccessibilityLabel ??
+          (typeof descriptors[plus.key].options.tabBarLabel === 'string'
+            ? (descriptors[plus.key].options.tabBarLabel as string)
+            : 'Create a goal')
+        }
+        onPress={() => press(plus, false)}
+        style={({ pressed }) => [styles.plus, { bottom }, pressed && styles.pressed]}
+      >
+        {descriptors[plus.key].options.tabBarIcon?.({
+          focused: false,
+          color: colors.card,
+          size: 28,
+        })}
+      </Pressable>
+    ) : null}
+    </>
   );
 }
 
@@ -144,7 +179,7 @@ const styles = StyleSheet.create({
   bar: {
     position: 'absolute',
     left: FLOATING_TAB_EDGE,
-    right: FLOATING_TAB_EDGE,
+    right: PILL_RIGHT,
     height: FLOATING_TAB_PILL_HEIGHT,
     borderRadius: FLOATING_TAB_PILL_HEIGHT / 2,
     backgroundColor: colors.card,
@@ -161,6 +196,26 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 2 },
     elevation: 2,
+  },
+  // The + : a 64pt blue circle with a white +, at the bar's bottom.
+  plus: {
+    position: 'absolute',
+    right: FLOATING_TAB_EDGE,
+    width: FLOATING_PLUS_SIZE,
+    height: FLOATING_PLUS_SIZE,
+    borderRadius: FLOATING_PLUS_SIZE / 2,
+    backgroundColor: colors.blue,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 20,
+    shadowColor: colors.text,
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  pressed: {
+    opacity: 0.8,
   },
   item: {
     height: ITEM_HEIGHT,

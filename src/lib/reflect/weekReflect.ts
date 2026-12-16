@@ -45,8 +45,10 @@ export type WeekReflection = {
   rangeLabel: string;
   title: string;
   cardLabel: string;
-  /** Steps done over steps planned, 0–100. */
+  /** The week's percent with partial credit, 0–100 (shown on Progress and the reflect screen). */
   percent: number;
+  /** Steps done over steps planned, 0–100: what Finish reflection saves. */
+  savedPercent: number;
   stepsDone: number;
   stepsTotal: number;
   /** Goals with a target amount and a target date that are at or ahead of pace. Null when none have both. */
@@ -64,8 +66,10 @@ export type WeekReflection = {
   /** A reflected week's saved decisions by goal; empty for older reflections. */
   savedChanges: Record<string, SavedChange[]>;
   isCurrentWeek: boolean;
-  /** The current week's progress with partial credit; null for other weeks. */
-  progress: WeekProgress | null;
+  /** The week's progress with partial credit (any week). */
+  progress: WeekProgress;
+  /** Not reflected yet and within the last two weeks (or the current week). */
+  canReflect: boolean;
   canGoLater: boolean;
   /** False once the week before would end before his first goal was created. */
   canGoEarlier: boolean;
@@ -134,15 +138,60 @@ export function weekCardLabel(weekStart: string, today: string, weekStartsOn: We
   return weekStart === addDays(current, -7) ? 'Last week' : 'That week';
 }
 
-/** Last week until it is reflected, then the current week. */
+/**
+ * The week the reflect screen opens on when none is asked for (the reminder): the first waiting
+ * week (last week, then the week before), else the current week.
+ */
 export function defaultReflectWeek(
   today: string,
   weekStartsOn: WeekStart,
   reflections: SavedReflection[],
+  goals: Goal[] = [],
+  userId: string | null = null,
 ): string {
   const current = startOfWeek(today, weekStartsOn);
+  if (userId) {
+    return waitingWeeks({ goals, userId, reflections, today, weekStartsOn })[0] ?? current;
+  }
   const last = addDays(current, -7);
   return reflectedWeek(reflections, last, weekStartsOn) ? current : last;
+}
+
+/** Only the current week, last week and the week before can be reflected; older weeks are read-only. */
+export function inReflectWindow(weekStart: string, today: string, weekStartsOn: WeekStart): boolean {
+  const current = startOfWeek(today, weekStartsOn);
+  return weekStart <= current && weekStart >= addDays(current, -14);
+}
+
+/**
+ * Past weeks waiting to be reflected, newest first: last week and the week before, when not yet
+ * reflected and some goal of his was active that week. Drives the Progress dot and buttons.
+ */
+export function waitingWeeks(input: {
+  goals: Goal[];
+  userId: string;
+  reflections: SavedReflection[];
+  today: string;
+  weekStartsOn: WeekStart;
+}): string[] {
+  const current = startOfWeek(input.today, input.weekStartsOn);
+  return [addDays(current, -7), addDays(current, -14)].filter(
+    (week) =>
+      reflectedWeek(input.reflections, week, input.weekStartsOn) == null &&
+      goalsForWeek(input.goals, input.userId, week, endOfWeek(week, input.weekStartsOn)).length > 0,
+  );
+}
+
+/** The week his first goal was created in, or null without goals. */
+export function firstGoalWeek(goals: Goal[], userId: string, weekStartsOn: WeekStart): string | null {
+  let earliest: string | null = null;
+  for (const goal of goals) {
+    const created = goal.userId === userId ? normalizeDateOnly(goal.createdDate) : null;
+    if (created && (earliest == null || created < earliest)) {
+      earliest = created;
+    }
+  }
+  return earliest ? startOfWeek(earliest, weekStartsOn) : null;
 }
 
 function reflectedWeek(
@@ -496,7 +545,7 @@ export function getWeekReflection(
   const last = addDays(current, -7);
   const requested = input.weekStart
     ? startOfWeek(input.weekStart, weekStartsOn)
-    : defaultReflectWeek(today, weekStartsOn, reflections);
+    : defaultReflectWeek(today, weekStartsOn, reflections, goals, userId);
   // No reflecting a week that has not started.
   const weekStart = requested > current ? current : requested;
   const weekEnd = endOfWeek(weekStart, weekStartsOn);
@@ -507,23 +556,27 @@ export function getWeekReflection(
 
   const shown = goalsForWeek(goals, userId, weekStart, weekEnd);
   const week = weekItems(shown, goals, entries, weekStart, isCurrentWeek ? asOf : null, weekStartsOn);
-  const percent = week.totalCount === 0 ? 0 : Math.round((week.doneCount / week.totalCount) * 100);
+  // Saved with the reflection and used for the system line: steps done over steps planned.
+  const savedPercent =
+    week.totalCount === 0 ? 0 : Math.round((week.doneCount / week.totalCount) * 100);
+  // Shown everywhere: partial credit (3 of 4 runs is 75%).
+  const progress = weekProgress({ goals, entries, userId, weekStart, today, weekStartsOn });
+  const percent = progress.percent;
 
   const priorStart = addDays(weekStart, -7);
   const priorEnd = endOfWeek(priorStart, weekStartsOn);
-  const prior = weekItems(
-    goalsForWeek(goals, userId, priorStart, priorEnd),
+  // The same point in the week before, as version 1 compares (the whole week for past weeks),
+  // with the same partial credit.
+  const prior = weekProgress({
     goals,
     entries,
-    priorStart,
-    // The same point in the week before, as version 1 compares (the whole week for past weeks).
-    addDays(asOf, -7),
+    userId,
+    weekStart: priorStart,
+    today,
     weekStartsOn,
-  );
-  const vsPrior =
-    prior.totalCount === 0
-      ? null
-      : formatVsPrior(Math.round(week.donePct * 100) - Math.round(prior.donePct * 100));
+    asOf: addDays(asOf, -7),
+  });
+  const vsPrior = prior.hasPlanned ? formatVsPrior(percent - prior.percent) : null;
 
   const paced = shown.filter(hasPace);
   const goalsOnPace =
@@ -556,13 +609,7 @@ export function getWeekReflection(
     };
   });
 
-  let earliest: string | null = null;
-  for (const goal of goals) {
-    const created = goal.userId === userId ? normalizeDateOnly(goal.createdDate) : null;
-    if (created && (earliest == null || created < earliest)) {
-      earliest = created;
-    }
-  }
+  const earliest = firstGoalWeek(goals, userId, weekStartsOn);
 
   const byPill = (pills: ReflectPill[]) =>
     reflectGoals.filter((goal) => goal.pill != null && pills.includes(goal.pill)).map((goal) => goal.title);
@@ -586,6 +633,7 @@ export function getWeekReflection(
     title,
     cardLabel,
     percent,
+    savedPercent,
     stepsDone: week.doneCount,
     stepsTotal: week.totalCount,
     goalsOnPace,
@@ -593,7 +641,7 @@ export function getWeekReflection(
     streakWeeks: getWeekStreak(goals, entries, parseLocalDate(asOf), weekStartsOn),
     goals: reflectGoals,
     systemLine: systemLine({
-      percent,
+      percent: savedPercent,
       stepsDone: week.doneCount,
       stepsTotal: week.totalCount,
       isCurrentWeek,
@@ -606,8 +654,8 @@ export function getWeekReflection(
     savedOnLabel: saved?.savedOn ? shortDayLabel(saved.savedOn) : null,
     savedChanges: saved?.changes ?? {},
     isCurrentWeek,
-    progress: isCurrentWeek ? currentWeekProgress({ goals, entries, userId, today, weekStartsOn }) : null,
-    // Any week before the current one can step later, reflected or not.
+    progress,
+    canReflect: saved == null && inReflectWindow(weekStart, today, weekStartsOn),
     canGoLater: weekStart < current,
     canGoEarlier: earliest != null && priorEnd >= earliest,
   };
@@ -615,39 +663,47 @@ export function getWeekReflection(
 
 export type WeekProgressStatus = 'all_done' | 'on_track' | 'keep_going';
 
-/** The current week so far, with partial credit (Home's progress line and the hub's This week view). */
+/** A week's progress with partial credit (Progress tab, the chart and the reflect screen). */
 export type WeekProgress = {
   weekStart: string;
-  /** 0–100, rounded. */
+  /** 0–100, rounded; 0 without planned steps. */
   percent: number;
-  /** Today's place in the week, 1–7. */
+  /** Some goal has planned steps that week. */
+  hasPlanned: boolean;
+  /** Today's place in the week, 1–7 (7 for a past week). */
   dayNumber: number;
+  /** The current week's status; a past week is judged at its end. */
   status: WeekProgressStatus;
-  /** Some goal of his is active this week. */
+  /** Some goal of his is active that week. */
   hasActiveGoals: boolean;
   /** Each shown goal's percent of its planned steps, 0–100; null without planned steps. */
   goalPct: Record<string, number | null>;
 };
 
 /**
- * The current week's progress, shared by Home and the hub so they always match. Partial credit:
- * 1 of 4 runs is 25%. A goal's percent is the average of its planned steps (each capped at 100%);
- * the week's is the average of the goals that have planned steps. On track when the percent is at
- * least the share of the week's days already finished (today not counted). Same goals and steps
- * as the hub. Past weeks, saved reflections and streaks keep their own math.
+ * One week's progress with partial credit: 3 of 4 runs is 75%. A goal's percent is the average of
+ * its planned steps (each capped at 100%); the week's is the average of the goals that have
+ * planned steps. A past week counts the whole week (a one-time step only when done); the current
+ * week counts to today. On track when the percent is at least the share of the week's days already
+ * finished (today not counted). Step counts, pills, saved reflections and streaks keep their math.
  */
-export function currentWeekProgress(input: {
+export function weekProgress(input: {
   goals: Goal[];
   entries: GoalEntry[];
   userId: string;
+  weekStart: string;
   today: string;
   weekStartsOn: WeekStart;
+  /** Count up to this day instead (vs prior week compares the same point in the week). */
+  asOf?: string;
 }): WeekProgress {
   const { goals, entries, userId, today, weekStartsOn } = input;
-  const weekStart = startOfWeek(today, weekStartsOn);
+  const weekStart = startOfWeek(input.weekStart, weekStartsOn);
   const weekEnd = endOfWeek(weekStart, weekStartsOn);
+  const isCurrent = weekStart === startOfWeek(today, weekStartsOn);
+  const cutoff = input.asOf ?? (isCurrent ? today : null);
   const shown = goalsForWeek(goals, userId, weekStart, weekEnd);
-  const week = weekItems(shown, goals, entries, weekStart, today, weekStartsOn);
+  const week = weekItems(shown, goals, entries, weekStart, cutoff, weekStartsOn);
   const itemsByGoal = itemsByTopGoal(week.items, goals);
 
   const goalPct: Record<string, number | null> = {};
@@ -669,7 +725,9 @@ export function currentWeekProgress(input: {
   }
 
   const fraction = fractions.length === 0 ? 0 : fractions.reduce((a, b) => a + b, 0) / fractions.length;
-  const finishedDays = Math.max(0, weekDays(today, weekStartsOn).indexOf(today.slice(0, 10)));
+  const finishedDays = isCurrent
+    ? Math.max(0, weekDays(today, weekStartsOn).indexOf(today.slice(0, 10)))
+    : 7;
   const status: WeekProgressStatus =
     planned > 0 && done === planned
       ? 'all_done'
@@ -679,24 +737,67 @@ export function currentWeekProgress(input: {
   return {
     weekStart,
     percent: Math.round(fraction * 100),
-    dayNumber: finishedDays + 1,
+    hasPlanned: fractions.length > 0,
+    dayNumber: Math.min(7, finishedDays + 1),
     status,
     hasActiveGoals: shown.length > 0,
     goalPct,
   };
 }
 
-/** Home's line: "On track" or "You got this!". */
-export function progressLineStatus(status: WeekProgressStatus): string {
-  return status === 'keep_going' ? 'You got this!' : 'On track';
+/** The current week's progress (same math as any week). */
+export function currentWeekProgress(input: {
+  goals: Goal[];
+  entries: GoalEntry[];
+  userId: string;
+  today: string;
+  weekStartsOn: WeekStart;
+}): WeekProgress {
+  return weekProgress({ ...input, weekStart: input.today });
 }
 
-/** The hub card's message. */
+/** The current week card's message on Progress. */
 export function progressCardStatus(status: WeekProgressStatus): string {
   if (status === 'all_done') {
     return 'Way to go! 🎉';
   }
-  return status === 'on_track' ? 'Right on track! Keep it up!' : 'You got this!';
+  return status === 'on_track' ? 'Right on track!' : 'You got this!';
+}
+
+/** One bar on the Progress chart. */
+export type WeekBar = {
+  weekStart: string;
+  /** Null without planned steps (drawn as an empty track with "–"). */
+  percent: number | null;
+  reflected: boolean;
+  isCurrent: boolean;
+};
+
+/** The chart's bars for the given weeks, oldest first. */
+export function weekBars(input: {
+  goals: Goal[];
+  entries: GoalEntry[];
+  userId: string;
+  reflections: SavedReflection[];
+  weeks: string[];
+  today: string;
+  weekStartsOn: WeekStart;
+}): WeekBar[] {
+  const current = startOfWeek(input.today, input.weekStartsOn);
+  return input.weeks.map((weekStart) => {
+    const progress = weekProgress({ ...input, weekStart });
+    return {
+      weekStart,
+      percent: progress.hasPlanned ? progress.percent : null,
+      reflected: reflectedWeek(input.reflections, weekStart, input.weekStartsOn) != null,
+      isCurrent: weekStart === current,
+    };
+  });
+}
+
+/** "Nov 29 – Dec 5", "Nov 15 – 21". */
+export function weekRangeDash(weekStart: string, weekStartsOn: WeekStart): string {
+  return weekRangeLabel(weekStart, weekStartsOn).replace(' to ', ' – ');
 }
 
 /**

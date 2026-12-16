@@ -10,7 +10,7 @@ import { useFloatingTabBarHeight } from '../navigation/FloatingTabBar';
 import { colors, fonts, radius, space, tap, text } from '../theme';
 
 /**
- * A Cal.com page in a WebView under a header ("Level up", or "Next call" for follow-ups):
+ * A Cal.com page in a WebView under a header ("Level up", or "Coaching call" for follow-ups):
  * screens 23 and Change time. Stays on
  * cal.com; other links open in Safari. Calls onConfirmed once when the confirmed page
  * (cal.com /booking/<uid>) appears. Never logs a URL.
@@ -22,7 +22,7 @@ export function CalPage({
   onConfirmed,
   busy = false,
 }: {
-  /** "Level up" for the first call, "Next call" for a follow-up. */
+  /** callTitle(kind): "Level up" or "Coaching call". */
   title: string;
   /** Null while the URL is being prepared: the spinner shows. */
   url: string | null;

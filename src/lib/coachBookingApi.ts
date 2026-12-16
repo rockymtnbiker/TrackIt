@@ -1,3 +1,4 @@
+import { callMinutes } from '../constants/coach';
 import { summaryFor } from '../screens/goal/goalSummary';
 import type { Goal, GoalEntry } from '../types/goal';
 import { isSkipped } from './goalStatus';
@@ -6,7 +7,7 @@ import type { WeekStart } from './settingsApi';
 import { supabase } from './supabase';
 
 /**
- * Coach booking (docs/coach-booking.md). The snapshot is what the achievement coach sees of the
+ * Coach booking (docs/coach-booking.md). The snapshot is what the Achievement Coach sees of the
  * one goal picked on 23b, taken now and sent once. Never log it or the note.
  */
 
@@ -161,9 +162,6 @@ type BookingRow = {
 const BOOKING_COLUMNS =
   'id, status, kind, coach_slug, goal_id, starts_at, ends_at, video_url, reschedule_url, goal_name:goal_snapshot->>name';
 
-/** Calls are 20 minutes; used when Cal.com sent no end time. */
-const CALL_MINUTES = 20;
-
 function fromRow(row: BookingRow): CoachBooking {
   const name = row.goal_name?.trim();
   return {
@@ -180,13 +178,16 @@ function fromRow(row: BookingRow): CoachBooking {
   };
 }
 
-/** The call's end: ends_at, else 20 minutes after the start. Null without a start. */
+/**
+ * The call's end: ends_at, else the start plus the call length (20 minutes for Level up, 30 for
+ * a Coaching call). Null without a start.
+ */
 export function callEndsAt(booking: CoachBooking): Date | null {
   if (booking.endsAt) {
     return new Date(booking.endsAt);
   }
   if (booking.startsAt) {
-    return new Date(new Date(booking.startsAt).getTime() + CALL_MINUTES * 60 * 1000);
+    return new Date(new Date(booking.startsAt).getTime() + callMinutes(booking.kind) * 60 * 1000);
   }
   return null;
 }
@@ -234,7 +235,7 @@ export type CoachHistory =
   | { kind: 'none' }
   /** A booked call that hasn't ended: the booked card. */
   | { kind: 'upcoming'; booking: CoachBooking }
-  /** Calls that have all ended: the "your achievement coach" card, from the latest one. */
+  /** Calls that have all ended: the "your Achievement Coach" card, from the latest one. */
   | { kind: 'past'; last: CoachBooking };
 
 /** My booked calls, read for the coach slot. */
@@ -306,7 +307,7 @@ const MESSAGES: Record<string, string> = {
   already_booked: 'You already have a call booked.',
   already_had_first_call: 'You have had your Level up call. Book your next call from People.',
   no_first_call: 'Your next call opens after your Level up call.',
-  not_adult: 'Calls with an achievement coach are for adults.',
+  not_adult: 'Calls with an Achievement Coach are for adults.',
   not_signed_in: 'Please sign in again, then try once more.',
   goal_not_found: 'That goal is no longer available. Pick another one.',
   note_too_long: `Keep the note to ${COACH_NOTE_MAX} characters.`,

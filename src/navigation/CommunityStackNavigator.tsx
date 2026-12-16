@@ -62,7 +62,7 @@ export type CommunityStackParamList = {
   /** Board Sharing: every goal and who sees it (browse screen). */
   Sharing: undefined;
   /**
-   * Screen 23b, the goal and note for the achievement coach. Book a call opens it for a first
+   * Screen 23b, the goal and note for the Achievement Coach. Book a call opens it for a first
    * call; Book your next call for a follow-up, with the last call's goal preselected if active.
    */
   CoachBooking: { kind?: CoachCallKind; preselectGoalId?: string | null } | undefined;

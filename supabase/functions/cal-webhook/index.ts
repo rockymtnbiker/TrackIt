@@ -48,8 +48,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROW_COLUMNS =
   'id, status, user_id, kind, cal_booking_uid, starts_at, ends_at, video_url, reschedule_url, goal_snapshot, note';
 
-/** Calls are 20 minutes; used when a row has no end time. */
-const CALL_MS = 20 * 60 * 1000;
+/**
+ * Call lengths, used when a row has no end time: Level up 20 minutes, Coaching call 30. Must
+ * match LEVEL_UP_CALL_MINUTES and COACHING_CALL_MINUTES in src/constants/coach.ts.
+ */
+const CALL_MS = { first: 20 * 60 * 1000, follow_up: 30 * 60 * 1000 } as const;
 
 function text(body: string, status: number): Response {
   return new Response(body, { status, headers: { 'Content-Type': 'text/plain' } });
@@ -176,7 +179,7 @@ async function previousCallEnd(
 ): Promise<string | null> {
   const { data, error } = await admin
     .from('coach_bookings')
-    .select('starts_at, ends_at')
+    .select('kind, starts_at, ends_at')
     .eq('user_id', row.user_id)
     .eq('status', 'booked')
     .neq('id', row.id)
@@ -187,8 +190,10 @@ async function previousCallEnd(
     throw error;
   }
   const now = Date.now();
-  for (const other of (data ?? []) as { starts_at: string; ends_at: string | null }[]) {
-    const end = other.ends_at ?? new Date(new Date(other.starts_at).getTime() + CALL_MS).toISOString();
+  type Other = { kind: string | null; starts_at: string; ends_at: string | null };
+  for (const other of (data ?? []) as Other[]) {
+    const length = other.kind === 'follow_up' ? CALL_MS.follow_up : CALL_MS.first;
+    const end = other.ends_at ?? new Date(new Date(other.starts_at).getTime() + length).toISOString();
     if (new Date(end).getTime() <= now) {
       return end;
     }
@@ -197,7 +202,7 @@ async function previousCallEnd(
 }
 
 /**
- * The coach's email for a new booking. Plain text, achievement coach naming. A follow-up adds
+ * The coach's email for a new booking. Plain text, Achievement Coach naming. A follow-up adds
  * one line with the date of the previous call (lastCallEnd).
  */
 function coachEmailText(
@@ -234,7 +239,7 @@ function coachEmailText(
   lines.push('', `Note: ${str(row.note) ?? 'No note'}`);
   lines.push(
     '',
-    'This is a snapshot from TrackIt taken at booking. As their achievement coach, this is all you see.',
+    'This is a snapshot from TrackIt taken at booking. As their Achievement Coach, this is all you see.',
   );
   return lines.join('\n');
 }

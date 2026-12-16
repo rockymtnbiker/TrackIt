@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardSafe } from '../../components/KeyboardSafe';
+import { callTitle } from '../../constants/coach';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
 import {
@@ -47,7 +48,7 @@ function personalActiveGoals(all: Goal[]): Goal[] {
 }
 
 /**
- * Screen 23b: which goal the achievement coach should see (or Not sure yet) and an optional note.
+ * Screen 23b: which goal the Achievement Coach should see (or Not sure yet) and an optional note.
  * Continue saves the pending booking, then opens the day and time step. What he typed and picked
  * stays on errors and when he comes back.
  */
@@ -167,7 +168,7 @@ export default function CoachGoalPickScreen({ navigation, route }: Props) {
         contentContainerStyle={[styles.content, { paddingBottom: bottomPadding }]}
       >
         <Text style={styles.title} accessibilityRole="header">
-          {kind === 'follow_up' ? 'Next call' : 'Level up'}
+          {callTitle(kind)}
         </Text>
         <Text style={styles.question}>Which goal do you want help with?</Text>
 

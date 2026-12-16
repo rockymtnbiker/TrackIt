@@ -38,3 +38,4 @@ The design canvas is online ("TrackIt — fresh-eyes layout and screens"). Rich 
 - Goals end as Achieved or Closed (not "done" or "complete").
 - No red anywhere. Purple is only for Maya and reflection.
 - Maya is described as an automated assistant, never as a person.
+- The coach's title is "Achievement Coach", capitalized (never "goal coach" or "life coach"); coaches are "trained", never "certified".

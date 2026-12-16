@@ -2,7 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { coachName } from '../../constants/coach';
+import { callMinutes, coachName } from '../../constants/coach';
 import { formatCallTime, getCoachBooking, type CoachBooking } from '../../lib/coachBookingApi';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
 import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
@@ -75,7 +75,7 @@ export default function CoachBookedScreen({ navigation, route }: Props) {
             <View style={styles.card}>
               <Text style={styles.coach}>Call with {coachName(booking.coachSlug)}</Text>
               <Text style={styles.time}>{formatCallTime(booking.startsAt as string)}</Text>
-              <Text style={styles.sub}>20 minute call · video</Text>
+              <Text style={styles.sub}>{callMinutes(booking.kind)} minute call · video</Text>
               <Text style={styles.about}>About: {booking.goalName ?? 'Not sure yet'}</Text>
             </View>
           </>

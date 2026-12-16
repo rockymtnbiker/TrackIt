@@ -12,7 +12,7 @@ import type { CoachCallKind } from './coachBookingApi';
  * pending row id go in the URL; never the goal, why, steps, progress or note. Never log the URL.
  */
 
-/** https://cal.com/<coach's username>/<level-up or next-call>. */
+/** https://cal.com/<coach's username>/<level-up or coaching-call>. */
 export function calEventPage(coachSlug: string, kind: CoachCallKind): string {
   const user = COACH_CAL_USERS[coachSlug] ?? COACH_CAL_USERS[LAUNCH_COACH_SLUG];
   const event = kind === 'follow_up' ? FOLLOW_UP_EVENT_SLUG : LEVEL_UP_EVENT_SLUG;

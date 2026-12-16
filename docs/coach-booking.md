@@ -3,13 +3,14 @@
 Research and options: docs/coach-booking-and-video-options.md. Screens: docs/screens-and-decisions.md (5, 5b, 23, 23b, 23c, 24, 24a).
 
 ## Naming (all copy, emails included)
-- The coach is an "achievement coach". Never "goal coach" or "life coach".
-- The first call is "Level up". No "intro", no "free", no price anywhere.
+- The coach's title is "Achievement Coach", capitalized as an official title (all-caps labels such as "YOUR ACHIEVEMENT COACH" stay all caps). Never "goal coach" or "life coach".
+- The first call is "Level up" (20 minutes). Follow-ups are "Coaching call" (30 minutes). No "intro", no "free", no price anywhere.
 - Coaches are "trained", never "certified".
 
 ## Booking page
 - Cal.com: https://cal.com/coachbrittany/level-up (20 minutes, Cal Video): the first call, "Level up", always with Brittany during the test launch.
-- Follow-ups are their own Cal.com event on the same coach's page: https://cal.com/coachbrittany/next-call (FOLLOW_UP_EVENT_SLUG; Rich creates it in Cal.com with the same hidden trackit_ref question and the same webhook). The coach's Cal.com username is COACH_CAL_USERS in src/constants/coach.ts.
+- Follow-ups are their own Cal.com event, "Coaching call" (30 minutes), on the same coach's page: https://cal.com/coachbrittany/coaching-call (FOLLOW_UP_EVENT_SLUG; Rich creates it in Cal.com with the same hidden trackit_ref question and the same webhook). The coach's Cal.com username is COACH_CAL_USERS in src/constants/coach.ts.
+- Call lengths live in src/constants/coach.ts (LEVEL_UP_CALL_MINUTES 20, COACHING_CALL_MINUTES 30, next to the event slugs) and must match the Cal.com events; screen 24 says "20 minute call · video" or "30 minute call · video" from them. cal-webhook has its own copy for rows with no end time.
 - Shown in a WebView for picking a day and time (screen 23, CoachPickTimeScreen). Everything else is native.
 - URL: name, email, trackit_ref and metadata[trackit_ref] (src/lib/calBooking.ts). The WebView stays on cal.com hosts; anything else opens in Safari. The confirmed page is cal.com or app.cal.com with /booking/<uid> in the path (not go.cal.com/booking, the footer's marketing link).
 - react-native-webview is in Expo Go; TestFlight needs a new native build for it.
@@ -31,17 +32,17 @@ Research and options: docs/coach-booking-and-video-options.md. Screens: docs/scr
 ## App rules
 - The coach slot on People (CoachCard) shows only for 18_24, 25_34, 35_49 and 50_plus (hidden for under_18, prefer_not and no answer), and only while SHOW_COACH_CARD (src/constants/coach.ts, now `__DEV__`) is on.
 - The slot sits under a People section label "ACHIEVEMENT COACH" (same style as "ACCOUNTABILITY PARTNERS"), shown in both states and only when the slot shows.
-- The slot has three cards, read from booked rows only (cancelled-only history counts as never had a call; nothing sets status to past, so ends_at, else start + 20 minutes, decides a call has ended):
+- The slot has three cards, read from booked rows only (cancelled-only history counts as never had a call; nothing sets status to past, so ends_at, else start + the call length, decides a call has ended):
   - Never had a booked call: the Level up coach card (5), Book a call.
   - A booked call that hasn't ended, first or follow-up: the booked card (24a, label "CALL BOOKED"). No booking can be started.
   - Booked calls that have all ended: the "your coach" card, label "YOUR ACHIEVEMENT COACH", the coach's first name, "Last call: <Tue, Dec 16>" (the latest ended call) and a filled "Book your next call" button.
-- Book your next call opens 23b for a follow-up: header "Next call", the last call's goal chosen if it is still an active personal goal (any other goal or Not sure yet can still be picked), same snapshot and note rules. Continue saves a 'follow_up' pending row, then the Cal.com next-call page (header "Next call") with the same URL params. It skips the full-week check (23c is for Level up only). Join call, Change time and screen 24 work as for the first call.
+- Book your next call opens 23b for a follow-up: header "Coaching call", the last call's goal chosen if it is still an active personal goal (any other goal or Not sure yet can still be picked), same snapshot and note rules. Continue saves a 'follow_up' pending row, then the Cal.com coaching-call page (header "Coaching call", also on Change time for a follow-up) with the same URL params. It skips the full-week check (23c is for Level up only). Join call, Change time and screen 24 work as for the first call.
 - Continue (23b) and Done (24) are the last items in their scroll content, with bottom padding that clears the floating bar (none needed while the keyboard is open, when the bar hides; see useKeyboardOpen). The Cal.com page ends above the bar. 23b also keeps Continue off when a call is booked. Re-read on each People focus.
 - Screen 24 (CoachBookedScreen) and 24a show the coach's name (COACH_NAMES by coach_slug; the name appears only after booking), the time in the phone's time zone ("Wed, Dec 16 · 7:00 PM MST") and "About: <goal name or Not sure yet>". The app reads only the snapshot's name.
 - While the call is booked and more than 10 minutes away, the booked card (24a) shows under "About:" the line "Your link to join will appear here 10 minutes before the call."
 - From 10 minutes before the start until the call's end, that line becomes a filled "Join call" button that opens video_url in Safari (nothing shows if video_url is empty). After the end the slot becomes the "your coach" card. A timer on People re-checks at each change, so this happens without leaving the screen.
 - Join call (10 minutes before) opens the Cal Video link in Safari with `Linking.openURL`, not in the WebView.
-- Change time (CoachChangeTimeScreen) opens the row's reschedule_url, https://cal.com/reschedule/{uid}, in the same Cal.com WebView as screen 23 (CalPage). That is the link Cal.com's own emails use (packages/lib/LinkBuilder.ts); Cal.com redirects it to the call's own event page (Level up or next-call) with rescheduleUid. When the confirmed page appears, the app polls the row every 2 seconds for up to 15 for a new starts_at (or a cancel), then returns to People. Cancelling is only on Cal.com's page; there is no in-app cancel.
+- Change time (CoachChangeTimeScreen) opens the row's reschedule_url, https://cal.com/reschedule/{uid}, in the same Cal.com WebView as screen 23 (CalPage). That is the link Cal.com's own emails use (packages/lib/LinkBuilder.ts); Cal.com redirects it to the call's own event page (Level up or coaching-call) with rescheduleUid. When the confirmed page appears, the app polls the row every 2 seconds for up to 15 for a new starts_at (or a cancel), then returns to People. Cancelling is only on Cal.com's page; there is no in-app cancel.
 - Full week (23c, CoachWeekFullScreen): Book a call first calls coach_week_full(LAUNCH_COACH_SLUG). True opens 23c ("Call times are full this week." / "New call times open every Monday." / Done back to People) instead of 23b. A failed check lets him continue to 23b (Cal.com enforces the real limit).
 - coach_week_full counts the coach's booked Level up rows (kind 'first'; follow-ups are a separate event with their own limits) starting this week, Monday 00:00 to Monday 00:00 America/Denver, against 10. Brittany's Cal.com event: 10 per week, 4 per day, 1 day minimum notice. The limit lives in three places that must match: Cal.com, c_weekly_limit in the function, COACH_WEEKLY_LIMIT in src/constants/coach.ts (with LAUNCH_COACH_SLUG and COACH_NAMES).
 - Add to calendar, a local reminder, "Remind me Monday", a "How did it go?" push after a call and a coach picker are not built.

@@ -1,6 +1,7 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CalPage } from '../../components/CalPage';
+import { callTitle } from '../../constants/coach';
 import { getCoachBooking } from '../../lib/coachBookingApi';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
 
@@ -12,7 +13,7 @@ const POLL_FOR_MS = 15000;
 /**
  * Change time (24a): Cal.com's reschedule page for the booking (row reschedule_url,
  * https://cal.com/reschedule/{uid}, which Cal.com sends on to the call's own event page,
- * Level up or next-call, with rescheduleUid). Cancelling stays on Cal.com's own page. When the new time (or a cancel) is
+ * Level up or coaching-call, with rescheduleUid). Cancelling stays on Cal.com's own page. When the new time (or a cancel) is
  * confirmed, wait for the webhook to update the row (every 2 seconds, up to 15), then back to
  * People, where the card re-reads the row. Never logs the URL or the row.
  */
@@ -44,7 +45,7 @@ export default function CoachChangeTimeScreen({ navigation, route }: Props) {
           return;
         }
         originalStart.current = booking.startsAt;
-        setTitle(booking.kind === 'follow_up' ? 'Next call' : 'Level up');
+        setTitle(callTitle(booking.kind));
         setUrl(booking.rescheduleUrl);
       })
       .catch(() => {

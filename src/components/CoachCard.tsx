@@ -16,7 +16,7 @@ import { colors, fonts, radius, space, tap, text } from '../theme';
 
 /**
  * What the slot shows: nothing, the Level up card (5), the booked card (24a), or the "your
- * achievement coach" card after a call has ended.
+ * Achievement Coach" card after a call has ended.
  */
 type SlotState =
   | { kind: 'hidden' }
@@ -28,7 +28,7 @@ type SlotState =
  * The coach slot on People (5, 5b, 24a, your coach). Shown with or without partners, only to
  * known adult age ranges, and only while SHOW_COACH_CARD is on. Never had a call (cancelled ones
  * don't count): Level up card. A booked call that hasn't ended (first or follow-up): the booked
- * card, so no second booking can start. All calls ended: the "your achievement coach" card with
+ * card, so no second booking can start. All calls ended: the "your Achievement Coach" card with
  * Book your next call. Re-read each time People gains focus. Copy rules: docs/coach-booking.md.
  */
 export function CoachCard({
@@ -205,7 +205,7 @@ export function CoachCard({
           </View>
           <View style={styles.copy}>
             <Text style={styles.title}>Stuck, slow or just curious? Level up.</Text>
-            <Text style={styles.line}>Talk through your next step with a trained achievement coach.</Text>
+            <Text style={styles.line}>Talk through your next step with a trained Achievement Coach.</Text>
           </View>
         </View>
         <Pressable

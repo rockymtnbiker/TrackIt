@@ -104,7 +104,7 @@ Added later (Dec 2, see status doc): 1g, 1h, 5c to 5g, 18b, 18c, 19d to 19j, 21k
 
 ## Decisions from Nov 27 (journey 7: coach)
 - **Goal coach, not life coach.** The app does not say "life coach", "intro" or "intro call". Coaches are trained (and eventually certified; the app says "trained" until the certification exists). Several coaches, so the coach's name is not on the sell screens.
-- **People card (5, 5b):** an amber card with an up-arrow icon: "Stuck, slow or just curious? Level up." and "Talk through your next step with a trained achievement coach." Button: Book a call. No price shown.
+- **People card (5, 5b):** an amber card with an up-arrow icon: "Stuck, slow or just curious? Level up." and "Talk through your next step with a trained Achievement Coach." Button: Book a call. No price shown.
 - **Booking (23, 23b, 23c, 24):** 23 header "Level up your goal / 20 minute call · video", pick a day, pick a time, Confirm. 23b: which goal (his goals or "Not sure yet") and an optional "Anything else to add?" box; note "Your coach will see this goal and nothing else: its why, progress and steps." 24: "You're booked", "Call with Brittany" (the name appears only after booking), day, time, goal, Add to calendar, reminder. 23c: "Call times are full this week. New call times open every Monday." with Remind me Monday.
 - **After booking (24a):** the People card shows GOAL COACH · CALL BOOKED, the coach's name, time and goal, and a Change time button. The Join call button (10 minutes before) is decided, not drawn.
 - **No coach and student chat. No post-call note screen.** Access is by appointment.

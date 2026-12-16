@@ -2,7 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useState } from 'react';
 import { CalPage } from '../../components/CalPage';
 import { useAuth } from '../../context/AuthContext';
-import { LAUNCH_COACH_SLUG } from '../../constants/coach';
+import { callTitle, LAUNCH_COACH_SLUG } from '../../constants/coach';
 import { calBookingUrl } from '../../lib/calBooking';
 import { getCoachBooking } from '../../lib/coachBookingApi';
 import { getMyProfile } from '../../lib/profileApi';
@@ -12,7 +12,7 @@ type Props = NativeStackScreenProps<CommunityStackParamList, 'CoachPickTime'>;
 
 /**
  * Screen 23: pick a day and time on the coach's Cal.com page: Level up for a first call, the
- * next-call event for a follow-up (the coach the server put on the pending row). The page gets the name, the
+ * coaching-call event ("Coaching call") for a follow-up (the coach the server put on the pending row). The page gets the name, the
  * account email and the pending row id (trackit_ref), nothing else. The confirmed page replaces
  * this screen with CoachBooked. Back leaves the pending row; the next 23b Continue replaces it.
  */
@@ -50,7 +50,7 @@ export default function CoachPickTimeScreen({ navigation, route }: Props) {
 
   return (
     <CalPage
-      title={kind === 'follow_up' ? 'Next call' : 'Level up'}
+      title={callTitle(kind)}
       url={url}
       onBack={() => navigation.goBack()}
       onConfirmed={onConfirmed}

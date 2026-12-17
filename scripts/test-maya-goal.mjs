@@ -9,12 +9,9 @@
 // printed, and the crisis table and alert email are not touched (those live in index.ts).
 // Checks are automatic and rough: read the --show replies before trusting a pass.
 
-import {
-  askMaya,
-  EMPTY_FIELDS,
-  MAX_EXCHANGES,
-  moderationFlagsSelfHarm,
-} from '../supabase/functions/maya-goal/core.ts';
+// Loaded by URL so the app's tsc (which excludes supabase/functions) does not follow it.
+const CORE_URL = new URL('../supabase/functions/maya-goal/core.ts', import.meta.url).href;
+const { askMaya, EMPTY_FIELDS, MAX_EXCHANGES, moderationFlagsSelfHarm } = await import(CORE_URL);
 
 const model = process.argv[2];
 const show = process.argv.includes('--show');

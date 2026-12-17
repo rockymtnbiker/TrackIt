@@ -10,7 +10,9 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
  * Anything we can't use (other events, no trackit_ref, no row) → 200 so Cal.com doesn't retry.
  *
  * Never log the snapshot or the note. Deploy with --no-verify-jwt: Cal.com sends no Supabase JWT.
- * Secrets: CAL_WEBHOOK_SECRET, RESEND_API_KEY, COACH_EMAIL_FROM (plus the Supabase defaults).
+ * Secrets: CAL_WEBHOOK_SECRET, COACH_RESEND_API_KEY (the coach email's own Resend key; falls
+ * back to RESEND_API_KEY, which safety alerts use, when unset), COACH_EMAIL_FROM (plus the
+ * Supabase defaults). Never log either Resend key.
  */
 
 type Status = 'pending' | 'booked' | 'cancelled' | 'past';
@@ -244,9 +246,13 @@ function coachEmailText(
   return lines.join('\n');
 }
 
-/** Sends the coach email through Resend. Throws when it can't; the caller logs it. */
+/**
+ * Sends the coach email through Resend with the coach email's own key, COACH_RESEND_API_KEY,
+ * else RESEND_API_KEY. Throws when it can't; the caller logs the reason, never the key.
+ */
 async function emailCoach(to: string, subject: string, body: string): Promise<void> {
-  const apiKey = Deno.env.get('RESEND_API_KEY');
+  const apiKey =
+    Deno.env.get('COACH_RESEND_API_KEY')?.trim() || Deno.env.get('RESEND_API_KEY')?.trim();
   const from = Deno.env.get('COACH_EMAIL_FROM') || 'TrackIt <onboarding@resend.dev>';
   if (!apiKey) {
     throw new Error('resend_not_configured');

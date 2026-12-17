@@ -10,7 +10,6 @@ import { checkBadges } from '../../lib/badges';
 import { todayLocal } from '../../lib/localDate';
 import { clearReflectSession } from '../../lib/reflect/reflectSession';
 import { useReflectWaiting } from '../../lib/reflect/reflectWaiting';
-import { changedTargetGoals, flushTargets, targetChangesFor } from '../../lib/reflect/targetSession';
 import {
   newGoalsOf,
   savedChangesFor,
@@ -56,7 +55,7 @@ export default function WrapUpScreen({ navigation, route }: Props) {
   // Rebuilt on focus, so a goal created from here shows when Create goal closes.
   useFocusEffect(
     useCallback(() => {
-      setRows(wrapUpRows(goals, wrapChangesFor(weekStart), targetChangesFor(weekStart)));
+      setRows(wrapUpRows(goals, wrapChangesFor(weekStart)));
     }, [goals, weekStart]),
   );
 
@@ -67,13 +66,9 @@ export default function WrapUpScreen({ navigation, route }: Props) {
     savingRef.current = true;
     setSaving(true);
     try {
-      // Target changes save first; a goal whose final target differs from its start-of-session
-      // target is marked target_changed.
-      await flushTargets(weekStart);
-      const changed = changedTargetGoals(weekStart);
-      // Each goal also keeps what was decided (the lines above), for the past week's screens.
+      // Each goal keeps what was decided (the lines above). Next week's target is gone (Dec 16),
+      // so target_changed is always false.
       const decided = wrapChangesFor(weekStart);
-      const targets = targetChangesFor(weekStart);
       const newGoals = newGoalsOf(
         goals.map((goal) => goal.id),
         decided,
@@ -85,14 +80,14 @@ export default function WrapUpScreen({ navigation, route }: Props) {
           ...goals.map((goal) => ({
             goal_id: goal.id,
             week_pct: goal.weekPct,
-            target_changed: changed.has(goal.id),
-            changes: savedChangesFor(goal.id, decided, targets),
+            target_changed: false,
+            changes: savedChangesFor(goal.id, decided),
           })),
           ...newGoals.map((goal) => ({
             goal_id: goal.id,
             week_pct: null,
             target_changed: false,
-            changes: savedChangesFor(goal.id, decided, targets),
+            changes: savedChangesFor(goal.id, decided),
           })),
         ],
         partnerCheckin: null,

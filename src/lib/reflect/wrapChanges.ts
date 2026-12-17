@@ -1,10 +1,9 @@
-import { qty } from './weekReflect';
 
 /**
  * What changed during a reflection, for Wrap up's NEXT WEEK list (board ReflectWrapOff). Kept in
- * memory by week; cleared on Finish or when the hub closes. Target changes come from the target
- * session store; this holds the rest: steps started, steps added, My estimate changes, and goals
- * created from Wrap up. Only changes the app can see are recorded; anything else is "No change".
+ * memory by week; cleared on Finish or when the hub closes: steps started, steps added, My estimate
+ * changes, and goals created from Wrap up (Dec 16: next week's target is gone). Only changes the
+ * app can see are recorded; anything else is "No change".
  */
 export type WrapChange =
   | { kind: 'started'; goalId: string; stepId: string; title: string }
@@ -12,22 +11,10 @@ export type WrapChange =
   | { kind: 'estimate'; goalId: string; pct: number }
   | { kind: 'newGoal'; goalId: string; title: string };
 
-/** A step whose next-week target ended up different from its start-of-session target. */
-export type TargetChangeLine = {
-  goalId: string;
-  stepId: string;
-  title: string;
-  /** The stepper's final value: per day for a daily amount, else per week. */
-  value: number;
-  perDay: boolean;
-  unit: string | null;
-  /** The first day the new target applies. */
-  effectiveFrom: string;
-};
-
 /**
- * One decision saved with the reflection: goal_checkins[].changes (slice 11d). The same changes
- * Wrap up lists, so a past week can show "What you decided". Older reflections have none.
+ * One decision saved with the reflection: goal_checkins[].changes (slice 11d), the same changes
+ * Wrap up lists. 'target' is only in reflections saved before Dec 16, when next week's target was
+ * removed; it is still read so old rows stay valid. Older reflections have none.
  */
 export type SavedChange =
   | {
@@ -86,16 +73,9 @@ const name = (title: string) => title.trim() || 'Untitled';
 export function wrapUpRows(
   goals: { id: string; title: string }[],
   changes: WrapChange[],
-  targets: TargetChangeLine[],
 ): WrapRow[] {
   const rows: WrapRow[] = goals.map((goal) => {
     const lines: WrapLine[] = [];
-    for (const target of targets.filter((item) => item.goalId === goal.id)) {
-      lines.push({
-        text: `${name(target.title)}: now ${qty(target.value)} ${target.perDay ? 'a day' : 'a week'}`,
-        muted: false,
-      });
-    }
     for (const change of changes) {
       if (change.goalId !== goal.id) {
         continue;
@@ -129,22 +109,8 @@ export function wrapUpRows(
 export function savedChangesFor(
   goalId: string,
   changes: WrapChange[],
-  targets: TargetChangeLine[],
 ): SavedChange[] {
   const saved: SavedChange[] = [];
-  for (const target of targets) {
-    if (target.goalId === goalId) {
-      saved.push({
-        kind: 'target',
-        step_id: target.stepId,
-        title: target.title,
-        value: target.value,
-        per: target.perDay ? 'day' : 'week',
-        unit: target.unit,
-        effective_from: target.effectiveFrom,
-      });
-    }
-  }
   for (const change of changes) {
     if (change.goalId !== goalId) {
       continue;

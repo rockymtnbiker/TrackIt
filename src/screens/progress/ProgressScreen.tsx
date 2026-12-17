@@ -96,6 +96,29 @@ export default function ProgressScreen({ navigation }: Props) {
     }, [userId, refreshWaiting, reloadKey]),
   );
 
+  // Arriving on Progress (a bar tap, a swipe, the reminder) shows the current week; Back from a
+  // goal or from reflecting keeps the week he was on. A bar tap also closes what Progress opened.
+  useEffect(() => {
+    const tabs = navigation.getParent();
+    if (!tabs) {
+      return;
+    }
+    const toCurrent = () => setSelected(startOfWeek(todayLocal(), weekStartsOn));
+    const offFocus = tabs.addListener('focus', toCurrent);
+    const offPress = tabs.addListener('tabPress' as never, () => {
+      toCurrent();
+      // On Progress already, its stack closes what it opened by itself; from another tab, close
+      // it here so the tap lands on the current week.
+      if (!tabs.isFocused() && navigation.getState().index > 0) {
+        navigation.popToTop();
+      }
+    });
+    return () => {
+      offFocus();
+      offPress();
+    };
+  }, [navigation, weekStartsOn]);
+
   // A new week start setting (or a new week) moves the selection onto a real week start.
   useEffect(() => {
     setSelected((week) => (week > current ? current : startOfWeek(week, weekStartsOn)));
@@ -155,7 +178,6 @@ export default function ProgressScreen({ navigation }: Props) {
   const isCurrent = selected === current;
   const canEarlier = selected > firstWeek;
   const canLater = selected < current;
-  const lastWeek = addDays(current, -7);
   // The week the purple button reflects: the selected week when it is waiting; on the current
   // week, last week if waiting, else the week before.
   const reflectTarget = isCurrent
@@ -256,9 +278,7 @@ export default function ProgressScreen({ navigation }: Props) {
               style={({ pressed }) => [styles.reflectButton, pressed && styles.pressed]}
             >
               <Text style={styles.reflectText}>
-                {reflectTarget === lastWeek
-                  ? 'Reflect on last week'
-                  : `Reflect on ${weekRangeDash(reflectTarget, weekStartsOn)}`}
+                {`Reflect on ${weekRangeDash(reflectTarget, weekStartsOn)}`}
               </Text>
             </Pressable>
           ) : null}
@@ -273,16 +293,8 @@ export default function ProgressScreen({ navigation }: Props) {
                 return (
                   <Pressable
                     key={goal.id}
-                    onPress={() =>
-                      isCurrent
-                        ? navigation.push('Goal', { goalId: goal.id })
-                        : navigation.push('Goal', {
-                            goalId: goal.id,
-                            pastWeek: result.weekStart,
-                            pastSavedOn: result.savedOn,
-                            pastChanges: result.savedChanges[goal.id] ?? null,
-                          })
-                    }
+                    // Every week opens the normal goal page.
+                    onPress={() => navigation.push('Goal', { goalId: goal.id })}
                     accessibilityRole="button"
                     accessibilityLabel={[goal.title || 'Untitled', goal.subLine, pill?.label]
                       .filter(Boolean)

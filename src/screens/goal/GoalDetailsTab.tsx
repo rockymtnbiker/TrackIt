@@ -140,42 +140,34 @@ function sendUpdates(goalId: string, updates: GoalUpdates, onSaved: () => void) 
  * Details tab (boards 9 and 57): Status, Name, Why, Repeats, Target date, Reminder, sharing and
  * Group goal. Normal mode saves nothing while he is on the tab: leaving it (another tab, Back,
  * another screen, the app going to the background) saves every change in one updateGoal call,
- * and Delete sits at the bottom. Reflect mode keeps "Shared with" and the Save button.
+ * and Delete sits at the bottom. The same while reflecting (Dec 16: one goal page).
  */
 export function GoalDetailsTab({
   goal,
-  mode = 'normal',
-  sharedNames,
   shareCard,
   bottomInset,
   onChangeStatus,
-  onChangeSharing,
   onSaved,
   onDelete,
 }: {
   goal: Goal;
-  mode?: 'normal' | 'reflect';
-  sharedNames: string[];
-  /** Normal mode: the share card (GoalShareRow) in place of "Shared with". */
+  /** The share card (GoalShareRow). */
   shareCard?: ReactNode;
   bottomInset: number;
   onChangeStatus: () => void;
-  onChangeSharing: () => void;
   onSaved: () => void;
-  /** Normal mode: the delete confirm. `confirmed` runs once he taps Delete, `failed` if it fails. */
+  /** The delete confirm. `confirmed` runs once he taps Delete, `failed` if it fails. */
   onDelete?: (hooks: { confirmed: () => void; failed: () => void }) => void;
 }) {
   const [draft, setDraft] = useState<Draft>(() => draftFromGoal(goal));
   const [dirty, setDirty] = useState(false);
   const [shapeDirty, setShapeDirty] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [pickingDate, setPickingDate] = useState(false);
   const [pickingTime, setPickingTime] = useState(false);
   // A group copy's plan, name and why come from the group. Slice 14e: a connected goal's plan
   // stays the member's own (only its unit is held while it is connected).
   // Slice B: while connected, the name is the group goal's name.
   const { connected, planLocked, nameLocked, titleLocked } = locksFor(goal);
-  const autosave = mode === 'normal';
 
   // The latest values for the leave-time save, which runs from cleanups.
   const latest = useRef({ goal, draft, dirty, shapeDirty, onSaved });
@@ -185,7 +177,7 @@ export function GoalDetailsTab({
 
   const flush = useCallback(() => {
     const current = latest.current;
-    if (!autosave || deleting.current || !current.dirty) {
+    if (deleting.current || !current.dirty) {
       return;
     }
     // Clear first, so a second trigger (blur and unmount on Back) writes nothing.
@@ -213,7 +205,7 @@ export function GoalDetailsTab({
     if (Object.keys(updates).length > 0) {
       sendUpdates(current.goal.id, updates, current.onSaved);
     }
-  }, [autosave]);
+  }, []);
 
   // Leaving the tab (it unmounts) or the screen (Back unmounts, another screen blurs).
   useEffect(() => {
@@ -257,35 +249,6 @@ export function GoalDetailsTab({
     const granted = await ensureNotificationPermission();
     if (!granted) {
       Alert.alert('Notifications', NOTIFICATION_DENIED_MESSAGE);
-    }
-  };
-
-  // Reflect mode's Save button, as before.
-  const save = async () => {
-    const { updates, blankTitle, unitBlocked } = changesFor(goal, draft, shapeDirty);
-    if (blankTitle) {
-      Alert.alert('Add a name', 'A goal needs a name.');
-      return;
-    }
-    if (unitBlocked) {
-      Alert.alert('Disconnect first to change the unit.');
-      return;
-    }
-    if (Object.keys(updates).length === 0) {
-      setDirty(false);
-      setShapeDirty(false);
-      return;
-    }
-    setSaving(true);
-    try {
-      await updateGoal(goal.id, updates);
-      setDirty(false);
-      setShapeDirty(false);
-      onSaved();
-    } catch (error) {
-      Alert.alert('Could not save', error instanceof Error ? error.message : 'Please try again.');
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -416,71 +379,30 @@ export function GoalDetailsTab({
           </Pressable>
         </View>
 
-        {autosave ? (
-          shareCard ? (
-            <View style={styles.shareCard}>{shareCard}</View>
-          ) : null
-        ) : (
-          <>
-            <Text style={styles.label}>Shared with</Text>
-            <View style={styles.row}>
-              <Text style={[styles.rowValue, styles.flex, styles.rowPadded]} numberOfLines={3}>
-                {sharedNames.length > 0 ? sharedNames.join(', ') : 'No one'}
-              </Text>
-              <Pressable
-                onPress={onChangeSharing}
-                accessibilityRole="button"
-                accessibilityLabel="Change who can see this goal"
-                style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
-              >
-                <Text style={styles.link}>Change</Text>
-              </Pressable>
-            </View>
-          </>
-        )}
+        {shareCard ? <View style={styles.shareCard}>{shareCard}</View> : null}
 
         <GoalGroupLink goal={goal} onChanged={onSaved} />
 
-        {autosave ? (
-          onDelete ? (
-            <Pressable
-              onPress={() =>
-                onDelete({
-                  confirmed: () => {
-                    deleting.current = true;
-                  },
-                  failed: () => {
-                    deleting.current = false;
-                  },
-                })
-              }
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.deleteLink, pressed && styles.pressed]}
-            >
-              <Text style={styles.deleteText}>
-                {goal.parentId != null ? 'Delete step' : 'Delete goal'}
-              </Text>
-            </Pressable>
-          ) : null
-        ) : (
+        {onDelete ? (
           <Pressable
-            onPress={() => void save()}
-            disabled={!dirty || saving}
+            onPress={() =>
+              onDelete({
+                confirmed: () => {
+                  deleting.current = true;
+                },
+                failed: () => {
+                  deleting.current = false;
+                },
+              })
+            }
             accessibilityRole="button"
-            accessibilityState={{ disabled: !dirty || saving }}
-            style={({ pressed }) => [
-              styles.saveButton,
-              (!dirty || saving) && styles.saveButtonDisabled,
-              pressed && dirty && styles.pressed,
-            ]}
+            style={({ pressed }) => [styles.deleteLink, pressed && styles.pressed]}
           >
-            {saving ? (
-              <ActivityIndicator color={colors.card} />
-            ) : (
-              <Text style={styles.saveText}>Save</Text>
-            )}
+            <Text style={styles.deleteText}>
+              {goal.parentId != null ? 'Delete step' : 'Delete goal'}
+            </Text>
           </Pressable>
-        )}
+        ) : null}
       </ScrollView>
 
       {pickingDate ? (

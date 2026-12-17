@@ -1,5 +1,4 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import type { SavedChange } from '../lib/reflect/wrapChanges';
 import BlockedMembersScreen from '../screens/BlockedMembersScreen';
 import ChatScreen from '../screens/ChatScreen';
 import CommunityGuidelinesScreen from '../screens/CommunityGuidelinesScreen';
@@ -30,14 +29,8 @@ export type GoalRouteParams = {
   fromReflection?: boolean;
   /** Goal page opened while the Reflect tab is in reflect mode. */
   reflect?: boolean;
-  /** Version 2 reflect mode (11b): the week being reflected (its first day). */
+  /** Reflecting (11b): the week being reflected (its first day); the normal page, tinted purple. */
   reflectWeek?: string;
-  /** A reflected week (11d): the goal opens read-only for that week (its first day). */
-  pastWeek?: string;
-  /** The day that week's reflection was saved (YYYY-MM-DD). */
-  pastSavedOn?: string | null;
-  /** The goal's saved decisions for that week; null for a reflection saved before 11d. */
-  pastChanges?: SavedChange[] | null;
 };
 
 /** Journey 8: the Achieved celebration (16) and Goal closed with Maya (11b). */

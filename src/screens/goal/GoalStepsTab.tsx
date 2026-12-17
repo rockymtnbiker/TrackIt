@@ -109,7 +109,6 @@ export function GoalStepsTab({
   onOpenStep,
   onRun,
   onAchieve,
-  plannedIds,
   reflectWeek,
   accent,
 }: {
@@ -128,8 +127,6 @@ export function GoalStepsTab({
   onRun: RunWork;
   /** Sheet 63's Mark as achieved: opens the celebration (16). */
   onAchieve: () => void;
-  /** Reflect mode: steps planned in the viewed week get a "This week" tag. */
-  plannedIds?: ReadonlySet<string>;
   /** Reflect mode: the reflected week, so steps started or added here show on Wrap up. */
   reflectWeek?: string;
   /** Reflect mode: color for the add links (purple). */
@@ -255,16 +252,9 @@ export function GoalStepsTab({
     applyStatus(item, isDone(item) ? 'active' : 'achieved');
   };
 
-  // The tag slot on the right: "This week" for steps planned in the reflected week, else a
-  // tappable status tag for Not started, Achieved and No longer needed (Active has none).
+  // The tag slot on the right: a tappable status tag for Not started, Achieved and No longer
+  // needed (Active has none).
   const tag = (item: Goal) => {
-    if (plannedIds?.has(item.id)) {
-      return (
-        <View style={styles.weekTag}>
-          <Text style={styles.weekTagText}>This week</Text>
-        </View>
-      );
-    }
     const status = statusOf(item);
     if (status === 'active') {
       return null;
@@ -805,19 +795,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: space.sm,
-  },
-  weekTag: {
-    borderRadius: 10,
-    backgroundColor: colors.purpleTint,
-    paddingVertical: 3,
-    paddingHorizontal: space.sm,
-    marginLeft: space.sm,
-    marginRight: space.sm,
-  },
-  weekTagText: {
-    fontSize: 11,
-    fontWeight: fonts.semibold,
-    color: colors.purpleText,
   },
   tagHit: {
     minHeight: tap,

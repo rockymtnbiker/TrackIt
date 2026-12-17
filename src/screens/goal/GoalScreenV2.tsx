@@ -62,19 +62,9 @@ import { GoalProgressTab } from './GoalProgressTab';
 import { GoalStepsTab } from './GoalStepsTab';
 import { CloseGoalSheet, isStuckReason, StatusSheet } from './StatusSheets';
 import { closeGoal, progressAtClose } from '../../lib/finishGoal';
-import { getGoalReflection } from '../../lib/reflect/goalReflect';
 import { markGoalReflected } from '../../lib/reflect/reflectSession';
 import { recordWrapChange } from '../../lib/reflect/wrapChanges';
-import { decidedRows, savedLine, type DecidedRow } from '../../lib/reflect/pastReflect';
-import { shortDayLabel } from '../../lib/reflect/weekReflect';
-import {
-  beginTargetSession,
-  configureTargetSaver,
-  flushTargets,
-} from '../../lib/reflect/targetSession';
-import { applyTargetWrites } from '../../lib/goalTreeApi';
-import { ReflectComment } from '../reflect/ReflectComment';
-import { ReflectPlanned } from '../reflect/ReflectPlanned';
+import { weekRangeLabel } from '../../lib/reflect/weekReflect';
 import { leaveGoalFlow } from '../../navigation/leaveGoalFlow';
 import { periodsOnTarget, summaryFor, type RingModel } from './goalSummary';
 import { disconnectGoal } from '../../lib/groupsApi';
@@ -82,35 +72,17 @@ import { waitForGoalSaves } from '../../lib/pendingGoalSaves';
 
 type Props = NativeStackScreenProps<GoalsStackParamList, 'Goal'>;
 
-// Reflect mode's target stepper saves to goal_targets (slice 11b-2).
-configureTargetSaver({
-  apply: (baseline, writes) => applyTargetWrites(baseline, writes),
-  onError: (error) =>
-    Alert.alert(
-      'Could not save the target',
-      error instanceof Error ? error.message : 'Please try again.',
-    ),
-});
+type TabKey = 'progress' | 'steps' | 'details';
 
-type TabKey = 'summary' | 'progress' | 'steps' | 'details';
-
-/** Reflect mode (current and past weeks) keeps its four tabs. */
-const REFLECT_TABS: { key: TabKey; label: string }[] = [
-  { key: 'summary', label: 'Summary' },
-  { key: 'progress', label: 'Progress' },
-  { key: 'steps', label: 'Steps' },
-  { key: 'details', label: 'Details' },
-];
-
-/** The normal goal screen: no Summary tab; it opens on Details. */
-const NORMAL_TABS: { key: TabKey; label: string }[] = [
+/** One goal page everywhere (Dec 16): it opens on Details; reflecting only tints it purple. */
+const TABS: { key: TabKey; label: string }[] = [
   { key: 'details', label: 'Details' },
   { key: 'progress', label: 'Progress' },
   { key: 'steps', label: 'Steps' },
 ];
 
 const LOG_BUTTON_HEIGHT = 56;
-/** Reflect mode: "Done with this goal" over a fade (board ReflectGoalOff). */
+/** While reflecting: "Done with this goal" over a fade (board ReflectGoalOff). */
 const DONE_HEIGHT = 56;
 const DONE_FADE = 116;
 
@@ -137,35 +109,6 @@ export default function GoalRoute(props: Props) {
     return <GoalScreen {...props} />;
   }
   return <GoalShell {...props} />;
-}
-
-/** Room for the pinned "Saved … Past weeks are read-only." line. */
-const PAST_FOOTER = 32;
-
-/** "WHAT YOU DECIDED" on a reflected week (board ReflectPastGoal). */
-function PastDecided({ rows }: { rows: DecidedRow[] }) {
-  if (rows.length === 0) {
-    return null;
-  }
-  return (
-    <>
-      <Text style={styles.sectionLabel}>WHAT YOU DECIDED</Text>
-      <View style={styles.decidedCard}>
-        {rows.map((row, index) => (
-          <View key={row.id} style={[styles.decidedRow, index > 0 && styles.decidedDivider]}>
-            <Text style={styles.decidedTitle} numberOfLines={2}>
-              {row.title}
-            </Text>
-            {row.lines.map((line) => (
-              <Text key={line} style={styles.decidedLine}>
-                {line}
-              </Text>
-            ))}
-          </View>
-        ))}
-      </View>
-    </>
-  );
 }
 
 function subtreeIds(rootId: string, nodes: Goal[]): string[] {
@@ -199,13 +142,7 @@ function GoalShell({ navigation, route }: Props) {
   const [node, setNode] = useState<Goal | null>(null);
   const [nodes, setNodes] = useState<Goal[]>([]);
   const [entries, setEntries] = useState<GoalEntry[]>([]);
-  // Reflect mode opens on Summary (Details when asked); the normal screen always on Details.
-  const inReflect = route.params.reflectWeek != null || route.params.pastWeek != null;
-  const [tab, setTab] = useState<TabKey>(
-    !inReflect || route.params.editReminder || route.params.openTab === 'details'
-      ? 'details'
-      : 'summary',
-  );
+  const [tab, setTab] = useState<TabKey>('details');
   const [busy, setBusy] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [logDate, setLogDate] = useState(today);
@@ -221,15 +158,9 @@ function GoalShell({ navigation, route }: Props) {
   const [closeOpen, setCloseOpen] = useState(false);
   // "Mark as closed" on the progress sheet opens the close sheet once it has gone.
   const afterSheet = useAfterDismiss();
-  // Reflect mode (11b): the week being reflected, from the hub.
+  // Reflecting (11b): the week being reflected, from the reflect screen. The page is the normal
+  // one on purple, with the "Reflecting on" band and "Done with this goal".
   const reflectWeek = route.params.reflectWeek ?? null;
-  // A reflected week (11d): the same tinted screen, read-only Summary for that week.
-  const pastWeek = reflectWeek ? null : (route.params.pastWeek ?? null);
-  const isPast = pastWeek != null;
-  // Progress opens past weeks that were never reflected too: those show only the week.
-  const pastReflected = isPast && route.params.pastSavedOn != null;
-  const pastSavedOn = route.params.pastSavedOn ?? null;
-  const pastChanges = route.params.pastChanges ?? null;
 
   const load = useCallback(async () => {
     if (!user?.id) {
@@ -262,7 +193,6 @@ function GoalShell({ navigation, route }: Props) {
       ),
     [goalId, sharing.data],
   );
-  const sharedNames = useMemo(() => seenBy.map((partner) => partner.name), [seenBy]);
 
   useFocusEffect(
     useCallback(() => {
@@ -277,67 +207,7 @@ function GoalShell({ navigation, route }: Props) {
     navigation.setOptions({ headerShown: isStep, title: '' });
   }, [navigation, isStep]);
 
-  const reflection = useMemo(
-    () =>
-      node && (reflectWeek ?? pastWeek) && !isStep
-        ? getGoalReflection({
-            goal: node,
-            goals: nodes,
-            entries,
-            weekStart: (reflectWeek ?? pastWeek) as string,
-            today,
-            weekStartsOn,
-            savedOn: pastSavedOn,
-            past: isPast,
-          })
-        : null,
-    [node, nodes, entries, reflectWeek, pastWeek, pastSavedOn, isPast, isStep, today, weekStartsOn],
-  );
-  const decided = useMemo(
-    () =>
-      reflection && node && pastReflected
-        ? decidedRows({
-            goalId: node.id,
-            goalTitle: node.title,
-            planned: reflection.planned,
-            changes: pastChanges,
-          })
-        : null,
-    [reflection, node, pastReflected, pastChanges],
-  );
-  const plannedIds = useMemo(() => new Set(reflection?.plannedIds ?? []), [reflection]);
-
-  // Next week's target: each weekly step's session keeps the step as it was when first opened.
-  useEffect(() => {
-    if (!reflection || !node || isPast) {
-      return;
-    }
-    for (const item of reflection.planned) {
-      const step = nodes.find((candidate) => candidate.id === item.id);
-      if (item.kind === 'repeating' && item.stepper.editable && step) {
-        beginTargetSession({
-          weekStart: reflection.weekStart,
-          goalId: node.id,
-          step,
-          effectiveFrom: reflection.nextWeek,
-          weekStartsOn,
-        });
-      }
-    }
-  }, [reflection, node, nodes, weekStartsOn, isPast]);
-
-  // Leaving the screen (Done, back, a step) saves a target still waiting for its pause.
-  const reflectKey = reflection?.weekStart ?? null;
-  useFocusEffect(
-    useCallback(
-      () => () => {
-        if (reflectKey) {
-          void flushTargets(reflectKey);
-        }
-      },
-      [reflectKey],
-    ),
-  );
+  const reflecting = reflectWeek != null;
 
   if (isStep) {
     return <GoalScreen navigation={navigation} route={route} />;
@@ -345,7 +215,7 @@ function GoalShell({ navigation, route }: Props) {
 
   const switchTab = (next: TabKey) => {
     setTab(next);
-    if (next === 'summary' || next === 'details') {
+    if (next === 'details') {
       void load();
     }
   };
@@ -446,31 +316,16 @@ function GoalShell({ navigation, route }: Props) {
       >
         <Ionicons name="chevron-back" size={22} color={colors.text} />
       </Pressable>
-      {reflection ? (
-        <View style={styles.band}>
-          <Text style={styles.bandText} numberOfLines={1}>
-            {isPast
-              ? pastReflected
-                ? `${reflection.rangeLabel} · Reflected`
-                : reflection.rangeLabel
-              : `Reflecting on ${reflection.rangeLabel}`}
-          </Text>
-        </View>
-      ) : null}
-      {isPast ? (
-        // A past week has no More: an empty spacer keeps the band centered.
-        <View style={styles.headerSpacer} />
-      ) : node && reflection ? (
-        <Pressable
-          // Reflect mode: More opens the Details tab (board ReflectGoalOff). The normal screen
-          // has no More: Status on Details covers it.
-          onPress={() => switchTab('details')}
-          accessibilityRole="button"
-          accessibilityLabel="More"
-          style={({ pressed }) => [styles.circle, pressed && styles.pressed]}
-        >
-          <Ionicons name="ellipsis-horizontal" size={22} color={colors.text} />
-        </Pressable>
+      {reflectWeek ? (
+        <>
+          <View style={styles.band}>
+            <Text style={styles.bandText} numberOfLines={1}>
+              {`Reflecting on ${weekRangeLabel(reflectWeek, weekStartsOn)}`}
+            </Text>
+          </View>
+          {/* Keeps the band centered. */}
+          <View style={styles.headerSpacer} />
+        </>
       ) : null}
     </View>
   );
@@ -578,10 +433,9 @@ function GoalShell({ navigation, route }: Props) {
 
   const loggedOnDay = dayTotal(entries, node.id, logDate);
   const why = node.why?.trim();
-  // In reflect mode the bar is hidden and "Done with this goal" sits at the bottom instead.
+  // While reflecting the bar is hidden and "Done with this goal" sits at the bottom instead.
   const doneSpace = DONE_HEIGHT + insets.bottom + space.lg;
-  const pastSpace = insets.bottom + space.lg;
-  const bottomSpace = isPast ? pastSpace : reflection ? doneSpace : tabBarHeight;
+  const bottomSpace = reflecting ? Math.max(DONE_FADE, doneSpace) : tabBarHeight;
   const finishGoal = () => {
     if (reflectWeek) {
       markGoalReflected(reflectWeek, node.id);
@@ -590,7 +444,7 @@ function GoalShell({ navigation, route }: Props) {
   };
 
   return (
-    <View style={[styles.screen, reflection && styles.reflectScreen]}>
+    <View style={[styles.screen, reflecting && styles.reflectScreen]}>
       {header}
       <View style={styles.titleBlock}>
         <Text style={styles.title} accessibilityRole="header">
@@ -599,51 +453,11 @@ function GoalShell({ navigation, route }: Props) {
         {why ? <Text style={styles.why}>{why}</Text> : null}
       </View>
       <PillTabs
-        tabs={inReflect ? REFLECT_TABS : NORMAL_TABS}
+        tabs={TABS}
         selected={tab}
         onSelect={switchTab}
-        accent={reflection ? colors.purpleText : undefined}
+        accent={reflecting ? colors.purpleText : undefined}
       />
-
-      {tab === 'summary' && reflection && isPast ? (
-        <ScrollView
-          style={styles.flex}
-          contentContainerStyle={[
-            styles.summaryContent,
-            { paddingBottom: pastSpace + PAST_FOOTER + space.lg },
-          ]}
-        >
-          <ReflectComment label="That week" text={reflection.comment} bordered />
-          <ReflectPlanned
-            items={reflection.planned}
-            weekStart={reflection.weekStart}
-            onOpenStep={() => {}}
-            onUpdateEstimate={() => {}}
-            readOnly
-          />
-          {decided ? <PastDecided rows={decided} /> : null}
-        </ScrollView>
-      ) : null}
-
-      {tab === 'summary' && reflection && !isPast ? (
-        <ScrollView
-          style={styles.flex}
-          contentContainerStyle={[
-            styles.summaryContent,
-            { paddingBottom: Math.max(DONE_FADE, doneSpace) + space.lg },
-          ]}
-        >
-          <ReflectComment label={reflection.cardLabel} text={reflection.comment} bordered />
-          <ReflectPlanned
-            items={reflection.planned}
-            weekStart={reflection.weekStart}
-            onOpenStep={(id) =>
-              id === node.id ? switchTab('details') : navigation.push('Goal', { goalId: id })
-            }
-            onUpdateEstimate={() => setEstimateOpen(true)}
-          />
-        </ScrollView>
-      ) : null}
 
       {tab === 'progress' ? (
         <GoalProgressTab
@@ -652,17 +466,10 @@ function GoalShell({ navigation, route }: Props) {
           entries={entries}
           today={today}
           weekStartsOn={weekStartsOn}
-          bottomInset={
-            isPast
-              ? pastSpace
-              : reflection
-                ? Math.max(DONE_FADE, doneSpace)
-                : tabBarHeight + space.xl
-          }
+          bottomInset={reflecting ? bottomSpace : tabBarHeight + space.xl}
           onDayPress={logDay}
           top={
-            reflection ? undefined : (
-              <>
+            <>
                 <Pressable
                   // The ring does what "Log progress" did.
                   onPress={logProgress}
@@ -690,8 +497,7 @@ function GoalShell({ navigation, route }: Props) {
                     </View>
                   ))}
                 </View>
-              </>
-            )
+            </>
           }
         />
       ) : null}
@@ -702,26 +508,22 @@ function GoalShell({ navigation, route }: Props) {
           nodes={nodes}
           today={today}
           entries={entries}
-          weekStart={
-            (isPast ? null : reflection?.weekStart) ?? startOfWeek(today, weekStartsOn)
-          }
+          weekStart={startOfWeek(today, weekStartsOn)}
           weekStartsOn={weekStartsOn}
           bottomInset={bottomSpace + space.xl}
           fadeBottom={bottomSpace}
           onOpenStep={(id) => navigation.push('Goal', { goalId: id })}
           onRun={run}
           onAchieve={() => navigation.navigate('GoalAchieved', { goalId: node.id })}
-          plannedIds={reflection && !isPast ? plannedIds : undefined}
-          reflectWeek={isPast ? undefined : reflection?.weekStart}
-          accent={reflection ? colors.purpleText : undefined}
+          // While reflecting, steps started or added show on Wrap up.
+          reflectWeek={reflectWeek ?? undefined}
+          accent={reflecting ? colors.purpleText : undefined}
         />
       ) : null}
 
       {tab === 'details' ? (
         <GoalDetailsTab
           goal={node}
-          mode={reflection ? 'reflect' : 'normal'}
-          sharedNames={sharedNames}
           shareCard={
             // Board Goal: own top-level goals that are Active or Not started.
             node.parentId == null && !isFinished(node) && node.userId === user?.id ? (
@@ -740,21 +542,12 @@ function GoalShell({ navigation, route }: Props) {
           }
           bottomInset={bottomSpace}
           onChangeStatus={() => setStatusOpen(true)}
-          onChangeSharing={() => setShareOpen(true)}
           onSaved={() => void load()}
           onDelete={(hooks) => confirmDelete(node, hooks)}
         />
       ) : null}
 
-      {pastReflected && tab === 'summary' ? (
-        <View style={[styles.pastFooter, { paddingBottom: pastSpace }]} pointerEvents="none">
-          <Text style={styles.pastFooterText}>
-            {savedLine(pastSavedOn ? shortDayLabel(pastSavedOn) : null)}
-          </Text>
-        </View>
-      ) : null}
-
-      {reflection && !isPast ? (
+      {reflecting ? (
         <View
           style={[styles.doneArea, { height: Math.max(DONE_FADE, doneSpace) }]}
           pointerEvents="box-none"
@@ -866,7 +659,6 @@ function GoalShell({ navigation, route }: Props) {
         showClearEstimate={false}
         // A top-level one-time goal with no steps, still open: the same sheet as Home's circle.
         oneTimeGoal={
-          !reflection &&
           node.parentId == null &&
           !isRepeating(node) &&
           !isTracked(node) &&
@@ -881,9 +673,9 @@ function GoalShell({ navigation, route }: Props) {
         onSave={(pct) => {
           setEstimateOpen(false);
           void run(() => saveGoalProgress(node.id, pct), 'Could not save').then((saved) => {
-            // Reflect mode: Wrap up shows "Estimate: now N%".
-            if (saved && reflection && !isPast) {
-              recordWrapChange(reflection.weekStart, { kind: 'estimate', goalId: node.id, pct });
+            // While reflecting, Wrap up shows "Estimate: now N%".
+            if (saved && reflectWeek) {
+              recordWrapChange(reflectWeek, { kind: 'estimate', goalId: node.id, pct });
             }
           });
         }}
@@ -1038,51 +830,6 @@ const styles = StyleSheet.create({
     width: tap,
     height: tap,
   },
-  pastFooter: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingTop: space.md,
-    paddingHorizontal: space.lg,
-    alignItems: 'center',
-    backgroundColor: colors.reflectBg,
-  },
-  pastFooterText: {
-    fontSize: 13,
-    color: colors.muted,
-    textAlign: 'center',
-  },
-  decidedCard: {
-    backgroundColor: colors.card,
-    borderRadius: radius.card,
-    paddingVertical: space.xs,
-    paddingHorizontal: space.lg,
-  },
-  decidedRow: {
-    paddingVertical: space.md,
-  },
-  decidedDivider: {
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-  },
-  decidedTitle: {
-    fontSize: 15,
-    fontWeight: fonts.semibold,
-    color: colors.text,
-  },
-  decidedLine: {
-    fontSize: 14,
-    color: colors.muted,
-    marginTop: 2,
-  },
-  sectionLabel: {
-    fontSize: 13,
-    fontWeight: fonts.semibold,
-    color: colors.muted,
-    marginTop: space.md,
-    marginLeft: space.xs,
-  },
   band: {
     flex: 1,
     alignSelf: 'center',
@@ -1161,10 +908,6 @@ const styles = StyleSheet.create({
   why: {
     ...text.body,
     color: colors.muted,
-  },
-  summaryContent: {
-    paddingHorizontal: space.lg,
-    gap: space.md,
   },
   ringCard: {
     backgroundColor: colors.card,

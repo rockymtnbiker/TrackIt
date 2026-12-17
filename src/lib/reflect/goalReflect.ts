@@ -14,7 +14,6 @@ import {
 import { entriesOnOrBefore } from '../asOfDate';
 import type { WeekStart } from '../settingsApi';
 import { endOfWeek, startOfWeek } from '../week';
-import { stepperFor, type TargetStepper } from './targetPlan';
 import { weekSteps } from './weekSteps';
 import {
   amountOf,
@@ -39,10 +38,6 @@ export type PlannedRepeating = {
   /** 0–1 of the week's target. */
   fraction: number;
   met: boolean;
-  /** The target for the week after the reflected week (never earlier than this week). */
-  nextTarget: number | null;
-  /** Next week's target stepper, starting at nextTarget (per day for a daily amount). */
-  stepper: TargetStepper;
 };
 
 export type PlannedOneTime = {
@@ -85,8 +80,6 @@ export type GoalReflection = {
   isCurrentWeek: boolean;
   /** The Summary's "N of M steps" when its comment leads with a step count, else null. */
   stepCount: { done: number; total: number } | null;
-  /** Where a new target starts: the week after this one, never before the current week. */
-  nextWeek: string;
 };
 
 /** What the goal's comment is built from. */
@@ -204,9 +197,6 @@ export function getGoalReflection(
   const weekEnd = endOfWeek(weekStart, weekStartsOn);
   const isCurrentWeek = weekStart === current;
   const asOf = isCurrentWeek ? today : weekEnd;
-  // A new target starts the week after the reflected week, and never before this week.
-  const asOfSave = input.savedOn ? startOfWeek(input.savedOn, weekStartsOn) : current;
-  const nextWeek = addDays(weekStart, 7) > asOfSave ? addDays(weekStart, 7) : asOfSave;
 
   // Steps in play that week, from the same counter as the hub and the Steps tab caption.
   const week = {
@@ -252,8 +242,6 @@ export function getGoalReflection(
         result: shortResult(node, total, target),
         fraction,
         met: total >= target,
-        nextTarget: weekTargetFor(node, nextWeek, weekStartsOn).target,
-        stepper: stepperFor(node, nextWeek, weekStartsOn),
       });
       counts.push({ text: countPhrase(node, total, target), pct: Math.round((total / target) * 100) });
       continue;
@@ -334,6 +322,5 @@ export function getGoalReflection(
     plannedIds: week.items.map((item) => item.goalId).filter((id) => id !== goal.id),
     isCurrentWeek,
     stepCount: lead.kind === 'steps' ? { done: lead.done, total: lead.total } : null,
-    nextWeek,
   };
 }

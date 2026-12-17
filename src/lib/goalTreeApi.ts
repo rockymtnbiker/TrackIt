@@ -17,7 +17,6 @@ import { toDateString } from '../utils/date';
 import { ENTRIES_TABLE, GOALS_TABLE, amountToNumber } from './goalTables';
 import { normalizeClock } from './clock';
 import { goalStartDate, isRepeating, isTracked, storedTimesPerDay } from './goalTree';
-import type { TargetWrites } from './reflect/targetPlan';
 import type { StepStatus } from './stepStatus';
 import { getActiveSettings } from './settingsApi';
 import { statusForDb, statusFromDb } from './goalStatus';
@@ -507,42 +506,6 @@ async function recordTargetChange(
     const day = normalizeDateOnly(row.effective_from);
     if (day) {
       await upsertGoalTarget({ ...next, userId }, day);
-    }
-  }
-}
-
-/**
- * Next week's target from reflect mode (slice 11b-2). The writes come from
- * reflect/targetPlan: versions to add or replace, versions this session added and now takes back,
- * and the goals row's target_amount. Versions go first and removals last, so the goals row never
- * changes while no version covers the older weeks.
- */
-export async function applyTargetWrites(baseline: Goal, writes: TargetWrites): Promise<void> {
-  const userId = baseline.userId || (await requireUserId());
-  for (const row of writes.upserts) {
-    await upsertGoalTarget({ ...baseline, ...row, userId }, row.effectiveFrom);
-  }
-
-  if (writes.goalTargetAmount !== undefined) {
-    const { error } = await supabase
-      .from(GOALS_TABLE)
-      .update({ target_amount: writes.goalTargetAmount })
-      .eq('id', baseline.id)
-      .eq('user_id', userId);
-    if (error) {
-      throw error;
-    }
-  }
-
-  for (const day of writes.deletes) {
-    const { error } = await supabase
-      .from(GOAL_TARGETS_TABLE)
-      .delete()
-      .eq('goal_id', baseline.id)
-      .eq('user_id', userId)
-      .eq('effective_from', day);
-    if (error) {
-      throw error;
     }
   }
 }

@@ -86,8 +86,8 @@ export type RootTabParamList = {
 
 export type { TodayStackParamList };
 
-/** Swipeable pages behind the bar, in this order: Home, Progress, People. */
-const PAGE_ROUTES: readonly string[] = ['Today', 'Progress', 'Community'];
+/** Swipeable pages behind the bar, in this order (the Tab.Screen order): Home, Progress, People, You. */
+const PAGE_ROUTES: readonly string[] = ['Today', 'Progress', 'Community', 'You'];
 /** Full-screen routes that cover the bar. */
 const FULL_SCREEN_ROUTES: readonly string[] = ['Create'];
 /**
@@ -110,7 +110,7 @@ const TOP_BARLESS_ROUTES: readonly string[] = [
 ];
 /** You is a top-level tab; which of its screens keep the bar is set in YouStackNavigator. */
 const YOU_ROUTE = 'You';
-// Every other route (Plan and Reflect) draws over the pages with the bar still showing.
+// Every other route (version 1's Plan and Reflect) draws over the pages with the bar still showing.
 
 export type DashboardStackParamList = {
   DashboardMain: undefined;

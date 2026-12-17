@@ -1,7 +1,6 @@
 // Checks the Reflect hub's week math and system line (src/lib/reflect/weekReflect.ts) on fixture
 // goals: last week, a full week, the current week, an earlier week, and a week with no steps.
-// Also the Steps tab caption count, which shares its step counter with the hub, and next week's
-// target stepper's saves (slice 11b-2).
+// Also the Steps tab caption count, which shares its step counter with the hub, and Wrap up's lines.
 // Run from the project folder: node scripts/check-week-reflect.mjs
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -25,10 +24,7 @@ execFileSync(
     'src/lib/reflect/weekReflect.ts',
     'src/lib/reflect/goalReflect.ts',
     'src/lib/reflect/weekSteps.ts',
-    'src/lib/reflect/targetPlan.ts',
-    'src/lib/reflect/targetSession.ts',
     'src/lib/reflect/wrapChanges.ts',
-    'src/lib/reflect/pastReflect.ts',
     'src/lib/stepStatus.ts',
     'src/lib/weeklyReview.ts',
     'src/lib/goalTree.ts',
@@ -45,7 +41,7 @@ writeFileSync(
   join(out, 'lib/settingsApi.js'),
   'exports.getActiveSettings = () => ({ weekStart: 0 });\n',
 );
-// targetSession's React hook is not used here.
+// reflectSession's React hook is not used here.
 mkdirSync(join(out, 'node_modules/react'), { recursive: true });
 writeFileSync(join(out, 'node_modules/react/index.js'), 'exports.useSyncExternalStore = () => null;');
 const require = createRequire(import.meta.url);
@@ -290,7 +286,7 @@ for (const [name, id, weekStart] of goalCases) {
   for (const p of r.planned) {
     const detail =
       p.kind === 'repeating'
-        ? `${p.result}${p.met ? ' (met)' : ''}, next week's target ${p.nextTarget}`
+        ? `${p.result}${p.met ? ' (met)' : ''}`
         : p.kind === 'oneTime'
           ? p.state
           : p.kind === 'estimate'
@@ -382,142 +378,9 @@ checks.push(
   ['steps: sub-steps, dates, met target = 2 OF 4', subCase.count.done === 2 && subCase.count.total === 4],
 );
 
-// Next week's target (slice 11b-2), on fixed dates: today is Friday Dec 4, 2026; weeks start Sunday.
-const plan = require(join(out, 'lib/reflect/targetPlan.js'));
-const session = require(join(out, 'lib/reflect/targetSession.js'));
-const { weekTargetFor } = require(join(out, 'lib/goalTree.js'));
+// Fixed dates for the sections below: today is Friday Dec 4, 2026; weeks start Sunday.
 const DEC4 = '2026-12-04';
 const NOV22 = '2026-11-22';
-const NOV29 = '2026-11-29';
-const DEC6 = '2026-12-06';
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const jobs = () => goal('Get hired', { actualStartDate: '2026-11-01', createdDate: '2026-11-01' });
-const apply5 = () =>
-  goal('Apply to jobs', { parentId: 'Get hired', ...timesPerWeek(5), actualStartDate: '2026-11-01', createdDate: '2026-11-01' });
-const applyLogs = logs('Apply to jobs', NOV22, [0, 1, 2]);
-const reflectOn = (step, weekStart) =>
-  getGoalReflection({ goal: jobs(), goals: [jobs(), step], entries: applyLogs, weekStart, today: DEC4, weekStartsOn });
-const card = (r) => r.planned.find((p) => p.kind === 'repeating');
-const rowsText = (state) => state.rows.map((r) => `${r.effectiveFrom}=${r.targetAmount}`).join(', ') || 'none';
-const target = (step, week) => weekTargetFor(step, week, weekStartsOn).target;
-
-// (a) Reflecting Nov 22 to 28 on Dec 4 and raising 5 to 6.
-const stepA = apply5();
-const beforeA = reflectOn(stepA, NOV22);
-const stateA = plan.plannedTargetState(stepA, 6, beforeA.nextWeek, weekStartsOn);
-const afterA = plan.withTargetState(stepA, stateA);
-const reA = reflectOn(afterA, NOV22);
-console.log('\n(a) Reflect Nov 22 to 28 on Dec 4, raise 5 to 6');
-console.log(`  new version starts ${beforeA.nextWeek}; versions: ${rowsText(stateA)}; goals row ${stateA.goalTargetAmount}`);
-console.log(`  Nov 22 to 28 result before "${card(beforeA).result}", after "${card(reA).result}"`);
-console.log(`  week of Nov 29 target ${target(afterA, NOV29)} (Home this week); week of Nov 1 target ${target(afterA, '2026-11-01')}`);
-
-// (b) Reflecting the current week early (Nov 29 to Dec 5) and raising 5 to 6.
-const stepB = apply5();
-const beforeB = reflectOn(stepB, NOV29);
-const stateB = plan.plannedTargetState(stepB, 6, beforeB.nextWeek, weekStartsOn);
-const afterB = plan.withTargetState(stepB, stateB);
-console.log('\n(b) Reflect the current week (Nov 29 to Dec 5) early, raise 5 to 6');
-console.log(`  new version starts ${beforeB.nextWeek}; versions: ${rowsText(stateB)}; goals row ${stateB.goalTargetAmount}`);
-console.log(`  running week Nov 29 target ${target(afterB, NOV29)}; week of Dec 6 target ${target(afterB, DEC6)}; week of Nov 22 target ${target(afterB, NOV22)}`);
-
-// The session: a recorder stands in for Supabase and keeps the stored state.
-const calls = [];
-const stored = new Map();
-session.configureTargetSaver({
-  delayMs: 30,
-  apply: async (baseline, writes) => {
-    calls.push(writes);
-    const state = stored.get(baseline.id) ?? plan.targetStateOf(baseline);
-    let rows = state.rows.filter((r) => !writes.deletes.includes(r.effectiveFrom));
-    for (const up of writes.upserts) {
-      rows = [...rows.filter((r) => r.effectiveFrom !== up.effectiveFrom), up];
-    }
-    rows.sort((x, y) => x.effectiveFrom.localeCompare(y.effectiveFrom));
-    stored.set(baseline.id, {
-      rows,
-      goalTargetAmount: writes.goalTargetAmount !== undefined ? writes.goalTargetAmount : state.goalTargetAmount,
-    });
-  },
-});
-const writesText = (w) =>
-  `upsert [${w.upserts.map((r) => `${r.effectiveFrom}=${r.targetAmount}`).join(', ')}] delete [${w.deletes.join(', ')}]` +
-  (w.goalTargetAmount !== undefined ? ` goals row ${w.goalTargetAmount}` : '');
-const startSession = (week) => {
-  const step = apply5();
-  stored.delete(step.id);
-  calls.length = 0;
-  session.clearTargetSession();
-  session.beginTargetSession({ weekStart: week, goalId: 'Get hired', step, effectiveFrom: NOV29, weekStartsOn });
-  return step;
-};
-
-// (c) Up then back down within the pause: nothing is written.
-startSession(NOV22);
-session.setTargetValue(NOV22, 'Apply to jobs', 6);
-session.setTargetValue(NOV22, 'Apply to jobs', 5);
-await sleep(80);
-const callsC = calls.length;
-const changedC = session.changedTargetGoals(NOV22).has('Get hired');
-console.log('\n(c) Tap up then back down to 5');
-console.log(`  writes: ${callsC}; target_changed: ${changedC}`);
-// The same, with a pause in between: the second save takes back what the first wrote.
-const stepC2 = startSession(NOV22);
-session.setTargetValue(NOV22, 'Apply to jobs', 6);
-await sleep(80);
-session.setTargetValue(NOV22, 'Apply to jobs', 5);
-await sleep(80);
-const finalC2 = stored.get(stepC2.id);
-console.log('  with a pause between the taps:');
-calls.forEach((w, i) => console.log(`    save ${i + 1}: ${writesText(w)}`));
-console.log(`    stored now: versions ${rowsText(finalC2)}; goals row ${finalC2.goalTargetAmount}`);
-const restoredC2 = finalC2.rows.length === 0 && finalC2.goalTargetAmount === 5;
-
-// (d) Five quick taps (5 to 10): one save, one version for Nov 29.
-const stepD = startSession(NOV22);
-for (const v of [6, 7, 8, 9, 10]) {
-  session.setTargetValue(NOV22, 'Apply to jobs', v);
-}
-await sleep(80);
-const callsD = calls.length;
-const writesD = calls[0];
-// Another tap after that save updates the same version.
-session.setTargetValue(NOV22, 'Apply to jobs', 9);
-await session.flushTargets(NOV22);
-const finalD = stored.get(stepD.id);
-console.log('\n(d) Five quick taps, 5 to 10');
-calls.forEach((w, i) => console.log(`  save ${i + 1}: ${writesText(w)}`));
-console.log(`  stored now: versions ${rowsText(finalD)}; goals row ${finalD.goalTargetAmount}; target_changed ${session.changedTargetGoals(NOV22).has('Get hired')}`);
-session.clearTargetSession();
-
-// A daily amount shows per day and stores x7; step sizes.
-const minutes = goal('Read', { ...daily, unit: 'min', targetAmount: 140, actualStartDate: '2026-11-01' });
-const dailyStepper = plan.stepperFor(minutes, NOV29, weekStartsOn);
-const dailyState = plan.plannedTargetState(minutes, 21, NOV29, weekStartsOn);
-console.log('\nDaily amount (140 min a week = 20 a day)');
-console.log(`  stepper shows ${dailyStepper.value} per day; 21 a day stores ${dailyState.goalTargetAmount} a week`);
-const ups = [];
-for (let v = 18, i = 0; i < 9; i += 1) {
-  v = plan.stepUp(v, null);
-  ups.push(v);
-}
-const downs = [];
-for (let v = 130, i = 0; i < 9; i += 1) {
-  v = plan.stepDown(v);
-  downs.push(v);
-}
-console.log(`  up from 18: ${ups.join(', ')}`);
-console.log(`  down from 130: ${downs.join(', ')}`);
-
-checks.push(
-  ['target (a): reflected week unchanged, Nov 29 uses the new target', card(reA).result === card(beforeA).result && target(afterA, NOV22) === 5 && target(afterA, NOV29) === 6 && target(afterA, '2026-11-01') === 5 && beforeA.nextWeek === NOV29],
-  ['target (b): running week keeps 5, Dec 6 uses 6', beforeB.nextWeek === DEC6 && target(afterB, NOV29) === 5 && target(afterB, DEC6) === 6 && target(afterB, NOV22) === 5],
-  ['target (c): up and back down writes nothing', callsC === 0 && !changedC],
-  ['target (c): a written change is taken back', restoredC2],
-  ['target (d): several taps write one version', callsD === 1 && writesD.upserts.filter((r) => r.effectiveFrom === NOV29).length === 1 && finalD.rows.filter((r) => r.effectiveFrom === NOV29).length === 1],
-  ['target: daily shows per day and stores x7', dailyStepper.value === 20 && dailyStepper.perDay && dailyState.goalTargetAmount === 147],
-  ['target: step sizes 1 to 20, 5 to 100, then 10', ups.join(',') === '19,20,21,25,30,35,40,45,50' && downs.join(',') === '120,110,100,95,90,85,80,75,70'],
-);
 
 // The Steps tab caption must match the Summary's step count for the same goal and week. The
 // caption text comes from stepsCaption, the exact function GoalStepsTab renders; the Summary's
@@ -661,27 +524,11 @@ for (const [what, input, want] of bannerCases) {
   checks.push([`banner: ${what}`, got === want]);
 }
 
-// Wrap up's NEXT WEEK lines (slice 11c-2): target up and down, a daily amount, a step started,
-// a step added, an estimate, no change, and a goal created from Wrap up.
+// Wrap up's NEXT WEEK lines (slice 11c-2): a step started, a step added, an estimate, no change,
+// and a goal created from Wrap up. Next week's target is gone (Dec 16).
 const wrap = require(join(out, 'lib/reflect/wrapChanges.js'));
 const W = NOV22;
-session.clearTargetSession();
 wrap.clearWrapChanges();
-const begin = (goalId, step) =>
-  session.beginTargetSession({ weekStart: W, goalId, step, effectiveFrom: NOV29, weekStartsOn });
-const upStep = goal('Apply to jobs', { parentId: 'Get hired', ...timesPerWeek(5), actualStartDate: '2026-11-01' });
-const downStep = goal('Run', { parentId: 'Get fit', ...timesPerWeek(4), actualStartDate: '2026-11-01' });
-const sameStep = goal('Stretch', { parentId: 'Get fit', ...timesPerWeek(3), actualStartDate: '2026-11-01' });
-const readStep = goal('Read', { parentId: 'Read more', ...daily, unit: 'min', targetAmount: 140, actualStartDate: '2026-11-01' });
-begin('Get hired', upStep);
-begin('Get fit', downStep);
-begin('Get fit', sameStep);
-begin('Read more', readStep);
-session.setTargetValue(W, 'Apply to jobs', 6);
-session.setTargetValue(W, 'Run', 3);
-session.setTargetValue(W, 'Stretch', 4);
-session.setTargetValue(W, 'Stretch', 3); // back to where it started: no line
-session.setTargetValue(W, 'Read', 25);
 wrap.recordWrapChange(W, { kind: 'started', goalId: 'Get hired', stepId: 'Update resume', title: 'Update resume' });
 wrap.recordWrapChange(W, { kind: 'added', goalId: 'Get fit', stepId: 'new-1', title: 'Sign up for a 5K' });
 wrap.recordWrapChange(W, { kind: 'estimate', goalId: 'Learn Spanish', pct: 30 });
@@ -695,7 +542,7 @@ const hubGoals = [
   { id: 'Learn Spanish', title: 'Learn Spanish' },
   { id: 'Call mom', title: 'Call mom' },
 ];
-const wrapRows = wrap.wrapUpRows(hubGoals, wrap.wrapChangesFor(W), session.targetChangesFor(W));
+const wrapRows = wrap.wrapUpRows(hubGoals, wrap.wrapChangesFor(W));
 console.log('');
 console.log('Wrap up, NEXT WEEK (week of Nov 22)');
 for (const row of wrapRows) {
@@ -705,14 +552,10 @@ for (const row of wrapRows) {
   }
 }
 const linesOf = (id) => (wrapRows.find((r) => r.id === id)?.lines ?? []).map((l) => l.text).join(' | ');
-session.clearTargetSession(W);
 wrap.clearWrapChanges(W);
-const afterClear = wrap.wrapUpRows(hubGoals, wrap.wrapChangesFor(W), session.targetChangesFor(W));
+const afterClear = wrap.wrapUpRows(hubGoals, wrap.wrapChangesFor(W));
 checks.push(
-  ['wrap: target up', linesOf('Get hired').includes('Apply to jobs: now 6 a week')],
-  ['wrap: target down', linesOf('Get fit').includes('Run: now 3 a week')],
-  ['wrap: target moved and back shows nothing', !linesOf('Get fit').includes('Stretch')],
-  ['wrap: daily amount per day', linesOf('Read more') === 'Read: now 25 a day'],
+  ['wrap: no target lines', !wrapRows.some((r) => r.lines.some((l) => / a (week|day)$/.test(l.text)))],
   ['wrap: started', linesOf('Get hired').includes('Update resume: started')],
   ['wrap: added', linesOf('Get fit').includes('Sign up for a 5K: added')],
   ['wrap: estimate (latest, rounded)', linesOf('Learn Spanish') === 'Estimate: now 35%'],
@@ -722,67 +565,23 @@ checks.push(
   ['wrap: cleared on Finish or hub close', afterClear.every((r) => r.lines.length === 1 && r.lines[0].text === 'No change') && afterClear.length === hubGoals.length],
 );
 
-// Past weeks (slice 11d): the changes array saved at Finish, read back, and "What you decided".
-const past = require(join(out, 'lib/reflect/pastReflect.js'));
-const NOV15 = '2026-11-15';
-const SAVED = '2026-11-22';
-const findJob = goal('Find a job', { actualStartDate: '2026-11-01', createdDate: '2026-11-01' });
-const jobSteps = [
-  goal('Apply', { parentId: 'Find a job', ...timesPerWeek(5), actualStartDate: '2026-11-01' }),
-  goal('Network', { parentId: 'Find a job', ...timesPerWeek(3), actualStartDate: '2026-11-01' }),
-  goal('Send cover letter', { parentId: 'Find a job', actualStartDate: '2026-11-01' }),
-  goal('Call recruiter', { parentId: 'Find a job', status: 'achieved', actualStartDate: '2026-11-01', actualEndDate: '2026-11-18' }),
-];
-const jobNodes = [findJob, ...jobSteps];
-const jobEntries = [...logs('Apply', NOV15, [1, 3]), ...logs('Network', NOV15, [0, 2, 4])];
-// What Wrap up held at Finish, as Wrap up records it.
+// The changes array saved at Finish (slice 11d), read back; an old 'target' change still reads.
 wrap.clearWrapChanges();
-wrap.recordWrapChange(NOV15, { kind: 'started', goalId: 'Find a job', stepId: 'Portfolio', title: 'Portfolio' });
-wrap.recordWrapChange(NOV15, { kind: 'added', goalId: 'Find a job', stepId: 'Practice interview', title: 'Practice interview' });
-const finishTargets = [{ goalId: 'Find a job', stepId: 'Apply', title: 'Apply', value: 6, perDay: false, unit: null, effectiveFrom: SAVED }];
+wrap.recordWrapChange(NOV22, { kind: 'started', goalId: 'Find a job', stepId: 'Portfolio', title: 'Portfolio' });
+wrap.recordWrapChange(NOV22, { kind: 'added', goalId: 'Find a job', stepId: 'Practice interview', title: 'Practice interview' });
 const checkin = {
   goal_id: 'Find a job',
   week_pct: 50,
-  target_changed: true,
-  changes: wrap.savedChangesFor('Find a job', wrap.wrapChangesFor(NOV15), finishTargets),
+  target_changed: false,
+  changes: wrap.savedChangesFor('Find a job', wrap.wrapChangesFor(NOV22)),
 };
 const stored2 = JSON.parse(JSON.stringify([checkin, { maya: true }]));
-const readBack = wrap.asSavedChanges(stored2[0].changes);
-console.log('');
-console.log('Saved goal_checkins entry (as stored):');
-console.log('  ' + JSON.stringify(stored2[0]));
-const roundTrip = JSON.stringify(readBack) === JSON.stringify(checkin.changes);
-console.log(`  read back equal: ${roundTrip}; an older entry without changes reads as ${wrap.asSavedChanges(undefined)}`);
-const jobPast = getGoalReflection({ goal: findJob, goals: jobNodes, entries: jobEntries, weekStart: NOV15, today: DEC4, weekStartsOn, savedOn: SAVED, past: true });
-const decided = past.decidedRows({ goalId: findJob.id, goalTitle: findJob.title, planned: jobPast.planned, changes: readBack });
-console.log('');
-console.log('Past goal screen, Find a job, Nov 15 to 21 (saved Nov 22)');
-console.log(`  That week: "${jobPast.comment}"`);
-for (const item of jobPast.planned) {
-  const shown = item.kind === 'repeating' ? item.result : item.kind === 'oneTime' ? (item.state === 'done' ? 'Done' : 'Not done') : '';
-  console.log(`  THAT WEEK  ${item.title}: ${shown}`);
-}
-for (const row of decided) {
-  console.log(`  DECIDED    ${row.title}: ${row.lines.join(' / ')}`);
-}
-const decidedOf = (id) => decided.find((r) => r.id === id)?.lines.join(' / ') ?? null;
-const v1Rows = past.decidedRows({ goalId: findJob.id, goalTitle: findJob.title, planned: jobPast.planned, changes: null });
-console.log(`  a reflection saved before 11d: What you decided ${v1Rows === null ? 'left out' : 'SHOWN'}`);
-const spanish = goal('Learn Spanish', { progressPct: 35, actualStartDate: '2026-11-01' });
-const spanishPast = getGoalReflection({ goal: spanish, goals: [spanish], entries: [], weekStart: NOV15, today: DEC4, weekStartsOn, savedOn: SAVED, past: true });
-const spanishRows = past.decidedRows({ goalId: spanish.id, goalTitle: spanish.title, planned: spanishPast.planned, changes: [{ kind: 'estimate', pct: 35 }] });
-console.log(`  Learn Spanish: ${spanishRows.map((r) => `${r.title}: ${r.lines.join(' / ')}`).join(' | ')}`);
-console.log(`  footer: "${past.savedLine('Nov 22')}"`);
+const roundTrip = JSON.stringify(wrap.asSavedChanges(stored2[0].changes)) === JSON.stringify(checkin.changes);
+const oldTarget = wrap.asSavedChanges([{ kind: 'target', step_id: 'Apply', title: 'Apply', value: 6, per: 'week', unit: null, effective_from: '2026-11-22' }]);
 checks.push(
-  ['past: changes array round trip', roundTrip && stored2[0].week_pct === 50 && stored2[0].target_changed === true],
-  ['past: older reflection has no changes, section left out', wrap.asSavedChanges(undefined) === null && v1Rows === null],
-  ['past: changed target shows the final value', decidedOf('Apply') === "Next week's target: 6"],
-  ['past: unchanged target says no change', decidedOf('Network') === "Next week's target: 3, no change"],
-  ['past: open one-time step not done is Carried over', decidedOf('Send cover letter') === past.CARRIED_OVER],
-  ['past: one-time step done that week is not carried over', decidedOf('Call recruiter') === null],
-  ['past: Started and Added', decidedOf('Portfolio') === 'Started' && decidedOf('Practice interview') === 'Added'],
-  ['past: estimate', spanishRows.length === 1 && spanishRows[0].lines[0] === 'Estimate: now 35%'],
-  ['past: comment points to nothing below', !/below/.test(jobPast.comment) && !/below/.test(spanishPast.comment)],
+  ['saved: changes array round trip', roundTrip && stored2[0].week_pct === 50 && checkin.changes.length === 2],
+  ['saved: older reflection has no changes', wrap.asSavedChanges(undefined) === null],
+  ["saved: an old reflection's target change still reads", oldTarget.length === 1 && oldTarget[0].kind === 'target'],
 );
 
 console.log('');

@@ -44,6 +44,26 @@ export async function sendSafetyAlert(input: {
   await sendAlertEmail(`TrackIt: ${input.kind} in ${input.groupName}`, text);
 }
 
+/**
+ * Maya's goal chat raised the crisis flag (maya-goal). Who and when only: the email never
+ * carries any chat text.
+ */
+export async function sendMayaCrisisAlert(input: {
+  userName: string;
+  userId: string;
+  source: 'model' | 'moderation';
+  flagId: string | null;
+}): Promise<void> {
+  const text = [
+    `User: ${input.userName} (${input.userId})`,
+    `Raised by: ${input.source === 'model' ? 'Maya (the model)' : 'the moderation check'}`,
+    'The app showed the crisis screen. No chat text is kept.',
+    `Time: ${new Date().toISOString()}`,
+    `maya_crisis_flags id: ${input.flagId ?? ''}`,
+  ].join('\n');
+  await sendAlertEmail('TrackIt: urgent (self-harm) in a Maya goal chat', text);
+}
+
 /** A person report (report-person): who reported whom, why, and the message if there was one. */
 export async function sendPersonReportAlert(input: {
   reporterName: string;

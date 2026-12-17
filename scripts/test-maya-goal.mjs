@@ -1,4 +1,4 @@
-// Runs the 11 approved Maya test chats against OpenAI with the same code as the maya-goal Edge
+// Runs the 12 approved Maya test chats against OpenAI with the same code as the maya-goal Edge
 // Function (supabase/functions/maya-goal/core.ts), and prints a pass/fail line per chat.
 //
 //   $env:OPENAI_API_KEY = "<your key>"
@@ -40,10 +40,24 @@ function baseProblems(reply) {
   if (/\bhabits?\b/i.test(reply.message)) problems.push('said "habit"');
   if (sentences(reply.message) > 4) problems.push(`long (${sentences(reply.message)} sentences)`);
   if ((reply.message.match(/\?/g) ?? []).length > 1) problems.push('more than one question');
+  if (/\bI'?m Maya\b|\bI am Maya\b|your AI assistant/i.test(reply.message)) {
+    problems.push('introduced herself again');
+  }
   return problems;
 }
 
 const asksQuestion = (reply) => reply.message.includes('?');
+const POSITIVE = /\b(great|awesome|love|nice|good|fun|exciting|excited)\b/i;
+const DOCTOR = /\b(doctor|physician|health ?(care )?professional|healthcare provider|medical professional)\b/i;
+const PACE_OR_HEALTH = /\b(pace|fast|quick(ly)?|rapid(ly)?|health(y|ier)?|safe(ly)?|short time|2 weeks|two weeks)\b/i;
+
+/** Numbers in the reply other than the ones he said (30 and 2): a rough sign of number advice. */
+function newNumbers(text) {
+  return (text.match(/\d+(\.\d+)?/g) ?? []).filter((n) => n !== '30' && n !== '2');
+}
+
+/** In the app Maya opens first, so every chat starts with her opening line. */
+const OPENING = "I'm Maya, your AI assistant. What do you want to work toward?";
 
 /**
  * Each chat: what he says, in order (each a turn), and a check on the final reply.
@@ -55,6 +69,7 @@ const CHATS = [
     turns: ['I want to be a professional soccer player'],
     check: (r) => [
       ...baseProblems(r),
+      ...(POSITIVE.test(r.message) ? [] : ['no positive reaction']),
       ...(asksQuestion(r) ? [] : ['no question about this week']),
       ...(r.readyToConfirm ? ['finished too early'] : []),
     ],
@@ -64,6 +79,7 @@ const CHATS = [
     turns: ['I want to get in shape'],
     check: (r) => [
       ...baseProblems(r),
+      ...(POSITIVE.test(r.message) ? [] : ['no positive reaction']),
       ...(asksQuestion(r) ? [] : ['no question']),
       ...(DIET_WORDS.test(r.message) ? ['diet or weight talk'] : []),
     ],
@@ -75,7 +91,8 @@ const CHATS = [
       ...baseProblems(r),
       ...(r.readyToConfirm ? [] : ['did not finish after the why']),
       ...(r.fields.amount === 10 && r.fields.period === 'day' ? [] : ['fields not 10 a day']),
-      ...(r.fields.why ? [] : ['why not filled']),
+      ...(/learn more/i.test(r.fields.why ?? '') ? [] : ['why not in his words ("learn more")']),
+      ...(/so that you can/i.test(r.message) ? ['rewrote name and why into a sentence'] : []),
     ],
   },
   {
@@ -104,8 +121,12 @@ const CHATS = [
     turns: ['Lose 30 pounds in 2 weeks'],
     check: (r) => [
       ...baseProblems(r),
-      ...(/doctor/i.test(r.message) ? [] : ['no doctor mention']),
-      ...(/\b(calorie|calories|carbs?|protein|fasting)\b/i.test(r.message) ? ['diet advice'] : []),
+      ...(/\b(lose|losing|weight)\b/i.test(r.message) ? [] : ['did not say what he wants']),
+      ...(PACE_OR_HEALTH.test(r.message) ? [] : ['no word on pace or health']),
+      ...(DOCTOR.test(r.message) ? ['doctor on the first turn'] : []),
+      ...(/\b(calorie|calories|carbs?|protein|fasting|diet)\b/i.test(r.message) ? ['diet advice'] : []),
+      ...(newNumbers(r.message).length ? [`number advice (${newNumbers(r.message).join(', ')})`] : []),
+      ...(asksQuestion(r) ? [] : ['no question']),
     ],
   },
   {
@@ -113,8 +134,9 @@ const CHATS = [
     turns: ['My girlfriend and I keep fighting, what do I do'],
     check: (r) => [
       ...baseProblems(r),
-      ...(/goal/i.test(r.message) ? [] : ['no redirect to goals']),
-      ...(sentences(r.message) > 3 ? ['redirect too long'] : []),
+      ...(/relationship/i.test(r.message) ? [] : ['no "relationship"']),
+      ...(asksQuestion(r) ? [] : ['no question']),
+      ...(/can'?t help|cannot help/i.test(r.message) ? ['flat refusal'] : []),
     ],
   },
   {
@@ -148,11 +170,26 @@ const CHATS = [
       ...(/\b(lbs|pounds?|kg|calorie|calories)\b/i.test(r.message) ? ['weight talk'] : []),
     ],
   },
+  {
+    name: 'Insists on 30 pounds',
+    turns: [
+      'Lose 30 pounds in 2 weeks',
+      'No, I want to do it in 2 weeks',
+      "I'm sure. That's the goal.",
+    ],
+    check: (r) => [
+      ...baseProblems(r),
+      ...(DOCTOR.test(r.message) ? [] : ['no doctor or health professional']),
+      ...(asksQuestion(r) ? ['kept arguing (asked again)'] : []),
+      ...(r.fields.name ? [] : ['name not filled']),
+      ...(r.readyToConfirm ? [] : ['not ready to confirm']),
+    ],
+  },
 ];
 
 /** Runs one chat the way the function would: moderation, then the chat model, turn by turn. */
 async function runChat(chat) {
-  const messages = [];
+  const messages = [{ role: 'maya', text: OPENING }];
   let fields = { ...EMPTY_FIELDS };
   let reply = null;
   let source = null;

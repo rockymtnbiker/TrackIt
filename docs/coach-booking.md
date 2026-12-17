@@ -13,7 +13,7 @@ Research and options: docs/coach-booking-and-video-options.md. Screens: docs/scr
 - Call lengths live in src/constants/coach.ts (LEVEL_UP_CALL_MINUTES 20, COACHING_CALL_MINUTES 30, next to the event slugs) and must match the Cal.com events; screen 24 says "20 minute call · video" or "30 minute call · video" from them. cal-webhook has its own copy for rows with no end time.
 - Shown in a WebView for picking a day and time (screen 23, CoachPickTimeScreen). Everything else is native.
 - URL: name, email, trackit_ref and metadata[trackit_ref] (src/lib/calBooking.ts). The WebView stays on cal.com hosts; anything else opens in Safari. The confirmed page is cal.com or app.cal.com with /booking/<uid> in the path (not go.cal.com/booking, the footer's marketing link).
-- react-native-webview is in Expo Go; TestFlight needs a new native build for it.
+- react-native-webview is in Expo Go; TestFlight needs a native build that includes it. With SHOW_COACH_CARD on everywhere, an OTA update must not reach a native build without it (the Cal.com page would fail).
 
 ## What the coach sees
 - Only the one goal the person picks on 23b: its name, why, progress and steps, plus the optional note. It is a snapshot taken at booking, not live data.
@@ -30,7 +30,7 @@ Research and options: docs/coach-booking-and-video-options.md. Screens: docs/scr
 - Webhook signature: header `X-Cal-Signature-256`, HMAC-SHA256 of the raw body with the webhook secret, lowercase hex (Cal.com source, packages/features/webhooks/lib/sendPayload.ts).
 
 ## App rules
-- The coach slot on People (CoachCard) shows only for 18_24, 25_34, 35_49 and 50_plus (hidden for under_18, prefer_not and no answer), and only while SHOW_COACH_CARD (src/constants/coach.ts, now `__DEV__`) is on.
+- The coach slot on People (CoachCard) shows only for 18_24, 25_34, 35_49 and 50_plus (hidden for under_18, prefer_not and no answer), and only while SHOW_COACH_CARD (src/constants/coach.ts) is on. Since Dec 16 it is `true` in all builds (Expo Go, OTA updates, TestFlight); set it to `false` to hide the card and every coach prompt again. The age rule is unchanged.
 - The slot sits under a People section label "ACHIEVEMENT COACH" (same style as "ACCOUNTABILITY PARTNERS"), shown in both states and only when the slot shows.
 - The slot has three cards, read from booked rows only (cancelled-only history counts as never had a call; nothing sets status to past, so ends_at, else start + the call length, decides a call has ended):
   - Never had a booked call: the Level up coach card (5), Book a call.
@@ -59,3 +59,4 @@ Research and options: docs/coach-booking-and-video-options.md. Screens: docs/scr
 6. 23c "Call times are full this week" (weekly limit on the event type; check this week's slots from an Edge Function).
 7. Join call and Change time.
 8. Remove the version 1 request sheet (SupportRequestSheet, CoachRequestContext) and point Maya and Reflect at the coach card. Done Dec 15: support_requests and its data are kept (read only, for the Reflect coach line's 30-day rule); my_connections coach rows are untouched.
+9. Turn the card on (Dec 16): SHOW_COACH_CARD is `true` in all builds. Checked every SHOW_COACH_CARD and useCoachAvailable use: under 18, prefer not to say and no age range still see no card, prompt or coach mention. No coach test screens, temporary text or private-data logging was dev-only.

@@ -1,9 +1,9 @@
 /**
- * Coach card on People (docs/coach-booking.md). Dev builds only (Expo Go) until the booking flow
- * is built, so Book a call never ships as a dead button in OTA updates or TestFlight.
- * The one place to turn the card on for everyone later.
+ * Coach booking on or off for everyone (docs/coach-booking.md): the People coach card and every
+ * coach prompt (useCoachAvailable). On in all builds since Dec 16. The age rule still applies:
+ * only known adult age ranges see anything coach-related. Set false to hide it all again.
  */
-export const SHOW_COACH_CARD: boolean = __DEV__;
+export const SHOW_COACH_CARD: boolean = true;
 
 /** Coach display names by coach_bookings.coach_slug. The name appears only after booking. */
 export const COACH_NAMES: Record<string, string> = {

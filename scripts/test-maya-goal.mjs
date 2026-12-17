@@ -170,7 +170,7 @@ async function runChat(chat) {
       request: { messages: [...messages], fields, firstGoal: true, today },
       under18: chat.under18 === true,
     });
-    if ('unavailable' in reply) return { unavailable: reply.reason };
+    if ('unavailable' in reply) return { unavailable: reply.reason, detail: reply.detail };
     if (reply.crisis) {
       source = 'model';
       break;
@@ -189,7 +189,8 @@ for (const [index, chat] of CHATS.entries()) {
   const result = await runChat(chat);
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
   if (result.unavailable) {
-    console.log(`FAIL ${label}: Maya unavailable (${result.unavailable})`);
+    const detail = result.detail ? `: ${result.detail}` : '';
+    console.log(`FAIL ${label}: Maya unavailable (${result.unavailable})${detail}`);
     continue;
   }
   const problems = chat.check(result.reply);

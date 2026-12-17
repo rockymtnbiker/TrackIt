@@ -156,8 +156,9 @@ Deno.serve(async (request) => {
   const under18 = await isUnder18OrUnknown(admin, userId);
   const reply = await askMaya({ apiKey, model, request: chat, under18 });
   if ('unavailable' in reply) {
-    console.error('maya-goal: unavailable', reply.reason);
-    return json(reply, 200);
+    // Status and error code only: never OpenAI's message or any chat text.
+    console.error('maya-goal: unavailable', reply.reason, reply.status ?? '', reply.code ?? '');
+    return json({ unavailable: true, reason: reply.reason }, 200);
   }
   if (reply.crisis) {
     await recordCrisis(admin, userId, 'model');

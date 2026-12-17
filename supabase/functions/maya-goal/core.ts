@@ -48,7 +48,18 @@ export type MayaReply = {
   crisis: boolean;
 };
 
-export type Unavailable = { unavailable: true; reason: 'quota' | 'not_configured' | 'error' };
+export type Unavailable = {
+  unavailable: true;
+  reason: 'quota' | 'not_configured' | 'error';
+  /** OpenAI's HTTP status and error code, when the call returned an error. */
+  status?: number;
+  code?: string;
+  /**
+   * Why, for the test script: status, code and OpenAI's error message, or what went wrong with
+   * the reply. Never the request body, never chat text, never the key. Not sent to the app.
+   */
+  detail?: string;
+};
 
 export const EMPTY_FIELDS: GoalFields = {
   name: null,
@@ -237,6 +248,11 @@ function withoutHabit(text: string): string {
   return text.replace(/\bhabits\b/gi, 'routines').replace(/\bhabit\b/gi, 'routine');
 }
 
+/** OpenAI echoes part of a bad key in its error message: drop anything key-shaped. */
+function withoutKey(text: string): string {
+  return text.replace(/\bsk-[A-Za-z0-9_*.-]+/g, '[key hidden]');
+}
+
 /** Asks the chat model for Maya's next reply. Never throws. */
 export async function askMaya(input: {
   apiKey: string;
@@ -276,34 +292,56 @@ export async function askMaya(input: {
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-  } catch {
-    return { unavailable: true, reason: 'error' };
+  } catch (error) {
+    const name = error instanceof Error ? error.name : 'unknown';
+    return { unavailable: true, reason: 'error', detail: `request failed (${name})` };
   }
 
   if (!response.ok) {
     // The monthly spending limit shows up as 429 insufficient_quota.
     let code = '';
+    let errorMessage = '';
     try {
-      const payload = (await response.json()) as { error?: { code?: string; type?: string } };
+      const payload = (await response.json()) as {
+        error?: { code?: string | null; type?: string | null; message?: string | null };
+      };
       code = payload.error?.code ?? payload.error?.type ?? '';
+      errorMessage = payload.error?.message ?? '';
     } catch {
       // Ignore: the status alone decides.
     }
-    return { unavailable: true, reason: code === 'insufficient_quota' ? 'quota' : 'error' };
+    return {
+      unavailable: true,
+      reason: code === 'insufficient_quota' ? 'quota' : 'error',
+      status: response.status,
+      code: code || undefined,
+      detail: `HTTP ${response.status}${code ? ` ${code}` : ''}${
+        errorMessage ? `: ${withoutKey(errorMessage).slice(0, 500)}` : ''
+      }`,
+    };
   }
 
   let parsed: Record<string, unknown>;
   try {
     const payload = (await response.json()) as {
-      choices?: { message?: { content?: string | null; refusal?: string | null } }[];
+      choices?: {
+        finish_reason?: string | null;
+        message?: { content?: string | null; refusal?: string | null };
+      }[];
     };
-    const content = payload.choices?.[0]?.message?.content;
+    const choice = payload.choices?.[0];
+    const content = choice?.message?.content;
     if (!content) {
-      return { unavailable: true, reason: 'error' };
+      const refused = choice?.message?.refusal ? ', model refused' : '';
+      return {
+        unavailable: true,
+        reason: 'error',
+        detail: `no reply content (finish_reason ${choice?.finish_reason ?? 'none'}${refused})`,
+      };
     }
     parsed = JSON.parse(content) as Record<string, unknown>;
   } catch {
-    return { unavailable: true, reason: 'error' };
+    return { unavailable: true, reason: 'error', detail: 'reply was not valid JSON' };
   }
 
   if (parsed.crisis === true) {
@@ -312,7 +350,7 @@ export async function askMaya(input: {
 
   const message = typeof parsed.message === 'string' ? withoutHabit(parsed.message.trim()) : '';
   if (!message) {
-    return { unavailable: true, reason: 'error' };
+    return { unavailable: true, reason: 'error', detail: 'reply had an empty message' };
   }
   const fields = cleanFields(parsed.fields);
   fields.name = fields.name ? withoutHabit(fields.name) : null;

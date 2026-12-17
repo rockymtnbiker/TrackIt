@@ -19,7 +19,7 @@ const APP_VERSION = Constants.expoConfig?.version ?? '';
 type Row = {
   title: string;
   value?: string;
-  /** No chevron and no tap (Login for email sign-ins, until screen 67 exists). */
+  /** No chevron and no tap when missing. */
   onPress?: () => void;
 };
 
@@ -68,8 +68,8 @@ export default function SettingsScreen({ navigation }: Props) {
         {
           title: 'Login',
           value: loginMethodLabel(loginMethod),
-          // 67a for Apple and Google; 67 (email and password) is not built yet.
-          onPress: loginMethod === 'email' ? undefined : () => navigation.navigate('Login'),
+          // 67 for email sign-ins, 67a for Apple and Google (one screen, LoginMethodScreen).
+          onPress: () => navigation.navigate('Login'),
         },
         { title: 'Blocked people', onPress: () => navigation.navigate('Blocked') },
       ],

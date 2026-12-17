@@ -2,6 +2,8 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import CommunityGuidelinesScreen from '../screens/CommunityGuidelinesScreen';
 import DeleteAccountScreen from '../screens/DeleteAccountScreen';
 import BadgesScreen from '../screens/you/BadgesScreen';
+import ChangeEmailScreen from '../screens/you/ChangeEmailScreen';
+import ChangePasswordScreen from '../screens/you/ChangePasswordScreen';
 import LoginMethodScreen from '../screens/you/LoginMethodScreen';
 import LearnVideosScreen from '../screens/you/LearnVideosScreen';
 import PastGoalScreen from '../screens/you/PastGoalScreen';
@@ -20,8 +22,11 @@ export type YouStackParamList = {
   YouMain: undefined;
   ScreenName: undefined;
   Settings: undefined;
-  /** Settings > Login for Apple and Google sign-ins (67a). */
+  /** Settings > Login: 67 for email sign-ins, 67a for Apple and Google. */
   Login: undefined;
+  /** Login (67) > Change for the email and the password. */
+  ChangeEmail: undefined;
+  ChangePassword: undefined;
   MayaLevel: undefined;
   HelpFeedback: undefined;
   Badges: undefined;
@@ -53,6 +58,8 @@ const YOU_ROUTE_SHOWS_BAR: Record<keyof YouStackParamList, boolean> = {
   LearnVideos: true,
   Settings: true,
   Login: true,
+  ChangeEmail: false,
+  ChangePassword: false,
   MayaLevel: true,
   ScreenName: false,
   HelpFeedback: false,
@@ -75,6 +82,8 @@ export default function YouStackNavigator() {
       <Stack.Screen name="ScreenName" component={ScreenNameEditScreen} />
       <Stack.Screen name="Settings" component={SettingsScreen} />
       <Stack.Screen name="Login" component={LoginMethodScreen} />
+      <Stack.Screen name="ChangeEmail" component={ChangeEmailScreen} />
+      <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
       <Stack.Screen name="MayaLevel" component={MayaLevelScreen} />
       <Stack.Screen name="HelpFeedback" component={HelpFeedbackScreen} />
       <Stack.Screen name="Badges" component={BadgesScreen} />

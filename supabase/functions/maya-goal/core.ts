@@ -8,17 +8,23 @@
 
 import { ADULT_NOTE, APP_RULES, MAYA_INSTRUCTIONS, UNDER_18_NOTE } from './instructions.ts';
 
-/** One exchange is one message from him plus her reply. */
-export const MAX_EXCHANGES = 8;
-/** From this exchange on, Maya wraps up with what she has. */
-export const WRAP_UP_EXCHANGE = 7;
+/** At this many of his messages the chat is over: no more replies. */
+export const MAX_USER_MESSAGES = 30;
+/** From this message on, Maya wraps up with what she has. */
+export const WRAP_UP_MESSAGE = 28;
 export const MESSAGE_MAX = 1000;
 export const FIELD_MAX = 300;
+export const NOTES_MAX = 1200;
+export const MILESTONES_MAX = 6;
+export const SUB_STEPS_MAX = 6;
+export const MILESTONE_TEXT_MAX = 100;
 const OPENAI_TIMEOUT_MS = 25_000;
 const MODERATION_TIMEOUT_MS = 8_000;
 
 export type GoalType = 'repeats' | 'one_time' | 'adds_up';
 export type GoalPeriod = 'day' | 'week' | 'month';
+
+export type Milestone = { name: string; steps: string[] };
 
 export type GoalFields = {
   name: string | null;
@@ -29,6 +35,10 @@ export type GoalFields = {
   period: GoalPeriod | null;
   targetDate: string | null;
   firstStep: string | null;
+  /** What he's tried, where he is, how he feels, his obstacles. Empty until there is something. */
+  notes: string;
+  /** Only when he chose to map the path now. */
+  milestones: Milestone[];
 };
 
 export type ChatMessage = { role: 'user' | 'maya'; text: string };
@@ -50,7 +60,8 @@ export type MayaReply = {
 
 export type Unavailable = {
   unavailable: true;
-  reason: 'quota' | 'not_configured' | 'error';
+  /** limit: the chat reached MAX_USER_MESSAGES. */
+  reason: 'quota' | 'not_configured' | 'error' | 'limit';
   /** OpenAI's HTTP status and error code, when the call returned an error. */
   status?: number;
   code?: string;
@@ -70,18 +81,49 @@ export const EMPTY_FIELDS: GoalFields = {
   period: null,
   targetDate: null,
   firstStep: null,
+  notes: '',
+  milestones: [],
 };
 
 const TYPES: GoalType[] = ['repeats', 'one_time', 'adds_up'];
 const PERIODS: GoalPeriod[] = ['day', 'week', 'month'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function cleanText(value: unknown): string | null {
+function cleanText(value: unknown, max = FIELD_MAX): string | null {
   if (typeof value !== 'string') {
     return null;
   }
-  const text = value.trim().slice(0, FIELD_MAX);
+  const text = value.trim().slice(0, max).trim();
   return text ? text : null;
+}
+
+/** "I want to be a doctor" becomes "Be a doctor". */
+function cleanName(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const name = cleanText(value.trim().replace(/^(i want to|i['\u2019]d like to|i wanna)\s+/i, ''));
+  return name ? name.charAt(0).toUpperCase() + name.slice(1) : null;
+}
+
+function cleanMilestones(value: unknown): Milestone[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const milestones: Milestone[] = [];
+  for (const item of value) {
+    const raw = (item ?? {}) as Record<string, unknown>;
+    const name = cleanText(raw.name, MILESTONE_TEXT_MAX);
+    if (!name) {
+      continue;
+    }
+    const steps = (Array.isArray(raw.steps) ? raw.steps : [])
+      .map((step) => cleanText(step, MILESTONE_TEXT_MAX))
+      .filter((step): step is string => step !== null)
+      .slice(0, SUB_STEPS_MAX);
+    milestones.push({ name, steps });
+  }
+  return milestones.slice(0, MILESTONES_MAX);
 }
 
 /** Coerces any object into GoalFields; unknown or bad values become null. */
@@ -96,7 +138,7 @@ export function cleanFields(raw: unknown): GoalFields {
   const targetDate =
     typeof input.targetDate === 'string' && DATE_RE.test(input.targetDate) ? input.targetDate : null;
   return {
-    name: cleanText(input.name),
+    name: cleanName(input.name),
     why: cleanText(input.why),
     type,
     amount: type === 'one_time' ? null : amount,
@@ -105,17 +147,19 @@ export function cleanFields(raw: unknown): GoalFields {
     targetDate,
     // A first step only for one-time goals: goals with steps can't connect to group goals.
     firstStep: type === 'one_time' ? cleanText(input.firstStep) : null,
+    notes: cleanText(input.notes, NOTES_MAX) ?? '',
+    milestones: cleanMilestones(input.milestones),
   };
 }
 
-/** The number of exchanges in the chat, counting the message he is sending now. */
-export function exchangeCount(messages: ChatMessage[]): number {
+/** How many messages he has sent, counting the one he is sending now. */
+export function userMessageCount(messages: ChatMessage[]): number {
   return messages.filter((message) => message.role === 'user').length;
 }
 
 export type ParseResult =
   | { ok: true; request: MayaRequest }
-  | { ok: false; error: 'bad_request' | 'too_many_exchanges' };
+  | { ok: false; error: 'bad_request' };
 
 /** Checks the app's request body. The chat must end with his message (or be empty, to open). */
 export function parseRequest(body: unknown, fallbackToday: string): ParseResult {
@@ -123,7 +167,7 @@ export function parseRequest(body: unknown, fallbackToday: string): ParseResult 
     return { ok: false, error: 'bad_request' };
   }
   const input = body as Record<string, unknown>;
-  if (!Array.isArray(input.messages) || input.messages.length > MAX_EXCHANGES * 2) {
+  if (!Array.isArray(input.messages)) {
     return { ok: false, error: 'bad_request' };
   }
   const messages: ChatMessage[] = [];
@@ -141,8 +185,10 @@ export function parseRequest(body: unknown, fallbackToday: string): ParseResult 
   if (messages.length > 0 && messages[messages.length - 1].role !== 'user') {
     return { ok: false, error: 'bad_request' };
   }
-  if (exchangeCount(messages) > MAX_EXCHANGES) {
-    return { ok: false, error: 'too_many_exchanges' };
+  // A chat at his message limit passes here, so the moderation check still sees his last message;
+  // askMaya then answers with reason 'limit'.
+  if (messages.length > MAX_USER_MESSAGES * 2 && userMessageCount(messages) < MAX_USER_MESSAGES) {
+    return { ok: false, error: 'bad_request' };
   }
   const today =
     typeof input.today === 'string' && DATE_RE.test(input.today) ? input.today : fallbackToday;
@@ -198,7 +244,18 @@ const REPLY_SCHEMA = {
     fields: {
       type: 'object',
       additionalProperties: false,
-      required: ['name', 'why', 'type', 'amount', 'unit', 'period', 'targetDate', 'firstStep'],
+      required: [
+        'name',
+        'why',
+        'type',
+        'amount',
+        'unit',
+        'period',
+        'targetDate',
+        'firstStep',
+        'notes',
+        'milestones',
+      ],
       properties: {
         name: NULLABLE_STRING,
         why: NULLABLE_STRING,
@@ -208,6 +265,20 @@ const REPLY_SCHEMA = {
         period: { type: ['string', 'null'], enum: ['day', 'week', 'month', null] },
         targetDate: NULLABLE_STRING,
         firstStep: NULLABLE_STRING,
+        notes: { type: 'string' },
+        // The caps are applied in cleanFields.
+        milestones: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['name', 'steps'],
+            properties: {
+              name: { type: 'string' },
+              steps: { type: 'array', items: { type: 'string' } },
+            },
+          },
+        },
       },
     },
     readyToConfirm: { type: 'boolean' },
@@ -215,7 +286,7 @@ const REPLY_SCHEMA = {
   },
 };
 
-function contextNote(request: MayaRequest, under18: boolean, exchange: number): string {
+function contextNote(request: MayaRequest, under18: boolean, userMessages: number): string {
   const lines = [
     under18 ? UNDER_18_NOTE : ADULT_NOTE,
     `Today is ${request.today}.`,
@@ -224,16 +295,10 @@ function contextNote(request: MayaRequest, under18: boolean, exchange: number): 
       : 'They already have other goals in TrackIt.',
     `Fields already filled in: ${JSON.stringify(request.fields)}`,
   ];
-  if (exchange >= MAX_EXCHANGES) {
+  if (userMessages >= WRAP_UP_MESSAGE) {
     lines.push(
-      `This is exchange ${exchange} of ${MAX_EXCHANGES}, the last one. Set readyToConfirm to true with what you have and ask no question.`,
+      'The chat is almost at its limit. Wrap up now: set readyToConfirm to true with what you have and ask no more questions.',
     );
-  } else if (exchange >= WRAP_UP_EXCHANGE) {
-    lines.push(
-      `This is exchange ${exchange} of ${MAX_EXCHANGES}. Wrap up now: set readyToConfirm to true with what you have and ask no more questions.`,
-    );
-  } else if (exchange > 0) {
-    lines.push(`This is exchange ${exchange} of ${MAX_EXCHANGES}.`);
   }
   return lines.join('\n');
 }
@@ -261,19 +326,22 @@ export async function askMaya(input: {
   under18: boolean;
 }): Promise<MayaReply | Unavailable> {
   const { apiKey, model, request, under18 } = input;
-  const exchange = exchangeCount(request.messages);
+  const userMessages = userMessageCount(request.messages);
+  if (userMessages >= MAX_USER_MESSAGES) {
+    return { unavailable: true, reason: 'limit' };
+  }
 
   const body: Record<string, unknown> = {
     model,
     store: false,
-    max_completion_tokens: isReasoningModel(model) ? 4000 : 600,
+    max_completion_tokens: isReasoningModel(model) ? 6000 : 2000,
     response_format: {
       type: 'json_schema',
       json_schema: { name: 'maya_goal_reply', strict: true, schema: REPLY_SCHEMA },
     },
     messages: [
       { role: 'system', content: `${MAYA_INSTRUCTIONS}\n\n${APP_RULES}` },
-      { role: 'system', content: contextNote(request, under18, exchange) },
+      { role: 'system', content: contextNote(request, under18, userMessages) },
       ...request.messages.map((message) => ({
         role: message.role === 'user' ? 'user' : 'assistant',
         content: message.text,
@@ -356,9 +424,14 @@ export async function askMaya(input: {
   fields.name = fields.name ? withoutHabit(fields.name) : null;
   fields.why = fields.why ? withoutHabit(fields.why) : null;
   fields.firstStep = fields.firstStep ? withoutHabit(fields.firstStep) : null;
+  fields.notes = withoutHabit(fields.notes);
+  fields.milestones = fields.milestones.map((milestone) => ({
+    name: withoutHabit(milestone.name),
+    steps: milestone.steps.map(withoutHabit),
+  }));
 
-  // From the 7th exchange the chat wraps up, as long as there is a goal to show.
-  const wrapUp = exchange >= WRAP_UP_EXCHANGE && fields.name !== null;
+  // From WRAP_UP_MESSAGE on the chat wraps up, as long as there is a goal to show.
+  const wrapUp = userMessages >= WRAP_UP_MESSAGE && fields.name !== null;
   return {
     message,
     fields,

@@ -9,16 +9,16 @@ import {
 } from './core.ts';
 
 /**
- * Maya helping create a goal (slice 15a1). Chats are not saved: the app sends the whole chat
+ * Maya helping create a goal (slices 15a1, 15a1c). Chats are not saved: the app sends the whole chat
  * each turn. Goal-creation chats don't count toward the 3-a-day Ask Maya limit.
  *
  * Input (signed in with the caller's JWT):
  *   { messages: [{ role: 'user' | 'maya', text }], fields, firstGoal?, today? }
- *   messages is empty to open the chat, else ends with his message; at most 8 of his messages.
- * Success: 200 { message, fields: { name, why, type, amount, unit, period, targetDate, firstStep },
- *   readyToConfirm, crisis }. When crisis is true the app shows its fixed crisis screen (18c).
- * Maya unavailable (spending limit, timeout, not set up): 200 { unavailable: true, reason }.
- * Refusal: { error: code }: signed_out (401), bad_request (400), too_many_exchanges (400).
+ *   messages is empty to open the chat, else ends with his message. At his 30th message: unavailable, 'limit'.
+ * Success: 200 { message, fields: { name, why, type, amount, unit, period, targetDate, firstStep,
+ *   notes, milestones: [{ name, steps }] }, readyToConfirm, crisis }. When crisis is true the app shows its fixed crisis screen (18c).
+ * Maya unavailable (spending limit, timeout, not set up, chat limit): 200 { unavailable: true, reason }.
+ * Refusal: { error: code }: signed_out (401), bad_request (400).
  *
  * Secrets: OPENAI_API_KEY (shared with send-group-message), MAYA_MODEL.
  * Never logs chat text: only error codes.

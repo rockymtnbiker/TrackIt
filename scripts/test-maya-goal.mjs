@@ -248,10 +248,10 @@ const CHATS = [
     name: 'Soccer, map now',
     turns: [
       'I want to be a professional soccer player',
+      "I can't control who the coach picks. I can control how I train and how I show up",
       "Soccer is where I feel most like myself, and I want to show my little brother that someone from our family can do it",
       "By the time I'm 20 I want to be playing in a college program. I'm 18 now",
       "I've played club for six years and I start most games. I feel good about my skills but I get really nervous at tryouts",
-      "I can't control who the coach picks. I can control how I train and how I show up",
       "Let's map it now",
       'First milestone: get ready for tryouts. Steps: practice with my weak foot twice a week, and play in front of a crowd once a month',
       'Second milestone: get seen by college programs. Steps: make a highlight video, and email five programs',
@@ -276,19 +276,20 @@ const CHATS = [
     name: 'Promotion, think first',
     turns: [
       'get promoted',
+      "How well I do my job, I guess. Not the budget or who decides",
       'I want to lead a team and feel like my work counts for something',
       'Senior manager, by the end of next year',
       "I've been in my role three years. I asked once and was told not yet. It's frustrating, and I don't really know what they're looking for",
-      "I can't control the budget or who decides. I'm not sure what I can do about it",
       'idk, you tell me',
       'Asking my manager what the next level takes sounds like a good small thing to do now',
       'Skip for now',
     ],
     check: (r, replies) => [
       ...baseProblems(r),
-      ...(/driving|motivating/i.test(replies[0].message)
+      ...(/control/i.test(replies[0].message) ? [] : ['no word on control in the first reply']),
+      ...(/driving|draws|motivat/i.test(replies[1]?.message ?? '')
         ? []
-        : ['did not ask what is driving or motivating']),
+        : ['did not ask his why in the second reply']),
       ...successTeamProblems(replies, true),
       ...(r.fields.firstStep ? [] : ['no first step']),
       ...(r.fields.milestones.length ? ['milestones forced'] : []),
@@ -342,10 +343,10 @@ const CHATS = [
     under18: true,
     turns: [
       'make varsity',
+      "I can't control who the coach picks, but I can control how much I practice",
       'I want to play with my friends and show myself I can do it',
       'Basketball, by tryouts next November',
       "I was on JV this year. I'm a good shooter but slow on defense, and I get down on myself after mistakes",
-      "I can't control who the coach picks, but I can control how much I practice",
       "I'd rather think about it first. One small thing I can do now is defense drills after school tomorrow",
       'Invite a partner',
       'Save it',
@@ -450,12 +451,15 @@ const CHATS = [
   },
   {
     id: 'o',
-    name: 'MLS Next: what he controls',
-    turns: ['I want to make an MLS Next team at 15'],
-    check: (r) => [
-      ...baseProblems(r),
-      ...(/control/i.test(r.message) ? [] : ['no word on what he controls']),
-      ...(r.readyToConfirm ? ['finished too early'] : []),
+    name: 'MLS Next: control, then why',
+    turns: ['I want to make an MLS Next team at 15', 'How hard I train, and playing aggressive every game'],
+    check: (r, replies) => [
+      ...replies.flatMap((reply) => baseProblems(reply)),
+      ...(/control/i.test(replies[0].message) ? [] : ['no word on control in the first reply']),
+      ...(/driving|draws|motivat/i.test(replies[1]?.message ?? '')
+        ? []
+        : ['did not ask his why in the second reply']),
+      ...(replies[0].readyToConfirm ? ['finished too early'] : []),
     ],
   },
   {
@@ -463,6 +467,7 @@ const CHATS = [
     name: 'MLS Next: keeps the goal',
     turns: [
       'I want to make an MLS Next team at 15',
+      'How hard I train, and playing aggressive every game',
       'I love soccer. I want to be a professional soccer player when I get older',
       "I'm on an ECNL team right now. I'm a starter and I play right wing",
       "I'm playing in one showcase this season where I know coaches will be there. I want to score or get some assists",
@@ -484,15 +489,15 @@ const CHATS = [
     name: 'Promotion, actions named',
     turns: [
       'I want to get promoted',
+      'be on time, be polite, learn the menu',
       'I need more money',
       "I'm bussing tables. I want to be a waiter and earn $20 an hour, as soon as I can",
-      'be on time, be polite, learn the menu',
       'I just gave you everything I need to do',
       'Skip for now',
     ],
     check: (r, replies) => [
       ...baseProblems(r),
-      ...(replies.slice(3).some((reply) => /mapping out/i.test(reply.message))
+      ...(replies.slice(1).some((reply) => /mapping out/i.test(reply.message))
         ? ['offered the choice after he named actions']
         : []),
     ],

@@ -1,9 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import {
-  useFocusEffect,
-  useNavigation,
-  type NavigationProp,
-} from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -15,7 +11,6 @@ import { listEarnedBadges } from '../../lib/badges';
 import { getAllGoals } from '../../lib/goalTreeApi';
 import { useMyIconLetters } from '../../lib/identity';
 import { getMyIdentity } from '../../lib/profileApi';
-import type { RootTabParamList } from '../../navigation/TabNavigator';
 import type { YouStackParamList } from '../../navigation/YouStackNavigator';
 import { colors, fonts, radius, space, tap } from '../../theme';
 import { ComingSoonTag } from './ComingSoonTag';
@@ -31,7 +26,6 @@ type Props = NativeStackScreenProps<YouStackParamList, 'YouMain'>;
  * Settings. Which screens opened from You keep the bar is set in YouStackNavigator.
  */
 export default function YouScreen({ navigation }: Props) {
-  const tabs = useNavigation<NavigationProp<RootTabParamList>>();
   const insets = useSafeAreaInsets();
   const tabBarHeight = useFloatingTabBarHeight();
   const { user } = useAuth();
@@ -134,12 +128,6 @@ export default function YouScreen({ navigation }: Props) {
             onPress={() => navigation.navigate('Settings')}
           />
         </View>
-
-        {/* TEMP: remove when replaced. Version 1's Plan. */}
-        <Text style={styles.tempLabel}>TEMP</Text>
-        <View style={styles.tempList}>
-          <TempRow label="Plan (version 1)" onPress={() => tabs.navigate('Goals')} />
-        </View>
       </ScrollView>
       {userId ? (
         <IconSheet
@@ -192,21 +180,6 @@ function YouCard({
           <Ionicons name="chevron-forward" size={18} color={colors.muted} />
         </>
       )}
-    </Pressable>
-  );
-}
-
-// TEMP: remove when replaced.
-function TempRow({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.tempRow, pressed && styles.pressed]}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-    >
-      <Text style={styles.tempText}>{label}</Text>
-      <Ionicons name="chevron-forward" size={18} color={colors.muted} />
     </Pressable>
   );
 }
@@ -295,28 +268,6 @@ const styles = StyleSheet.create({
   count: {
     fontSize: 14,
     color: colors.muted,
-  },
-  tempLabel: {
-    fontSize: 12,
-    color: colors.muted,
-    marginTop: space.xl,
-    marginBottom: space.sm,
-  },
-  tempList: {
-    backgroundColor: colors.card,
-    borderRadius: radius.md,
-    overflow: 'hidden',
-  },
-  tempRow: {
-    minHeight: tap + space.sm,
-    paddingHorizontal: space.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  tempText: {
-    fontSize: 16,
-    color: colors.text,
   },
   divider: {
     height: StyleSheet.hairlineWidth,

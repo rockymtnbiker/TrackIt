@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   COMMUNITY_GUIDELINES_BODY,
@@ -8,9 +8,15 @@ import {
 } from '../constants/communitySafety';
 import { agreeToCommunityGuidelines, getGuidelinesAgreedAt } from '../lib/profileApi';
 import { useFloatingTabBarHeight } from '../navigation/FloatingTabBar';
+import { EditorShell } from './you/accountEditor';
 
 export default function CommunityGuidelinesScreen() {
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
+  // Version 2 back button (in the screen), not the stack's version 1 header.
+  useLayoutEffect(() => {
+    navigation.setOptions({ headerShown: false });
+  }, [navigation]);
   const tabBarHeight = useFloatingTabBarHeight();
   const [agreed, setAgreed] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
@@ -48,6 +54,7 @@ export default function CommunityGuidelinesScreen() {
   };
 
   return (
+    <EditorShell onBack={() => navigation.goBack()}>
     <ScrollView
       style={styles.screen}
       contentContainerStyle={[styles.content, { paddingBottom: 32 + tabBarHeight + insets.bottom }]}
@@ -66,13 +73,14 @@ export default function CommunityGuidelinesScreen() {
         </Pressable>
       ) : null}
     </ScrollView>
+    </EditorShell>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: 'transparent',
   },
   content: {
     padding: 24,

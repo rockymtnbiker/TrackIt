@@ -90,16 +90,8 @@ export default function YouStackNavigator() {
       <Stack.Screen name="LearnVideos" component={LearnVideosScreen} />
       <Stack.Screen name="Blocked" component={BlockedPeopleScreen} />
       <Stack.Screen name="Notifications" component={NotificationSettingsScreen} />
-      <Stack.Screen
-        name="CommunityGuidelines"
-        component={CommunityGuidelinesScreen}
-        options={{ headerShown: true, title: 'Community guidelines', headerTitleAlign: 'center' }}
-      />
-      <Stack.Screen
-        name="DeleteAccount"
-        component={DeleteAccountScreen}
-        options={{ headerShown: true, title: 'Delete account', headerTitleAlign: 'center' }}
-      />
+      <Stack.Screen name="CommunityGuidelines" component={CommunityGuidelinesScreen} />
+      <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
       <Stack.Screen name="PastGoals" component={PastGoalsScreen} />
       <Stack.Screen name="PastGoal" component={PastGoalScreen} />
       <Stack.Screen name="PastGroupGoal" component={PastGroupGoalScreen} />

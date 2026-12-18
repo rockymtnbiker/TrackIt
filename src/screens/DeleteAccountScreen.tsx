@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useNavigation } from '@react-navigation/native';
+import { useLayoutEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -10,6 +11,7 @@ import {
 import { KeyboardSafe } from '../components/KeyboardSafe';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme';
+import { EditorShell } from './you/accountEditor';
 import { supabase } from '../lib/supabase';
 
 const CONFIRM_TEXT = 'DELETE';
@@ -36,6 +38,11 @@ async function invokeErrorMessage(error: unknown): Promise<string> {
 
 export default function DeleteAccountScreen() {
   const { signOut } = useAuth();
+  const navigation = useNavigation();
+  // Version 2 back button (in the screen), not the stack's version 1 header.
+  useLayoutEffect(() => {
+    navigation.setOptions({ headerShown: false });
+  }, [navigation]);
   const [phrase, setPhrase] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,8 +72,12 @@ export default function DeleteAccountScreen() {
   };
 
   return (
+    <EditorShell onBack={() => navigation.goBack()}>
     <KeyboardSafe style={styles.screen}>
       <View style={styles.content}>
+        <Text style={styles.title} accessibilityRole="header">
+          Delete account
+        </Text>
         <Text style={styles.lead}>
           This permanently deletes all goals and history. It can’t be undone.
         </Text>
@@ -103,6 +114,7 @@ export default function DeleteAccountScreen() {
         </Pressable>
       </View>
     </KeyboardSafe>
+    </EditorShell>
   );
 }
 
@@ -114,6 +126,11 @@ const styles = StyleSheet.create({
   content: {
     padding: 20,
     gap: 12,
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: colors.text,
   },
   lead: {
     fontSize: 17,

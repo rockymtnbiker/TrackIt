@@ -16,6 +16,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GuidelinesSheet } from './GuidelinesSheet';
 import {
   BlockPersonSheet,
   ChatMessageSheet,
@@ -39,6 +40,7 @@ import {
 } from '../lib/messagesApi';
 import { chatKey, markChatOpen } from '../lib/openChat';
 import { avatarLetters } from '../lib/partners';
+import { getGuidelinesAgreedAt } from '../lib/profileApi';
 import type { CommunityStackParamList } from '../navigation/CommunityStackNavigator';
 import { colors, fonts, radius, space, tap } from '../theme';
 
@@ -123,6 +125,8 @@ export function PartnerChatPanel({
   const [blockOpen, setBlockOpen] = useState(false);
   const [blockBusy, setBlockBusy] = useState(false);
   const paused = blockState !== 'none';
+  // Null until read. Only a clear "not yet" asks; if it can't be read, send-partner-message decides.
+  const [guidelinesAgreed, setGuidelinesAgreed] = useState<boolean | null>(null);
   const [tagGoalId, setTagGoalId] = useState<string | null>(taggedGoalId ?? null);
   const [goalLinks, setGoalLinks] = useState<Map<string, GoalLink>>(() => new Map());
 
@@ -152,7 +156,7 @@ export function PartnerChatPanel({
     ];
     return all.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   }, [hasMore, kudosLines, messages, paused]);
-  const canSend = draft.trim().length > 0;
+  const canSend = draft.trim().length > 0 && guidelinesAgreed !== false;
 
   const toNewest = useCallback((animated: boolean) => {
     listRef.current?.scrollToOffset({ offset: 0, animated });
@@ -267,6 +271,28 @@ export function PartnerChatPanel({
     setTagGoalId(null);
     onTagCleared?.();
   };
+
+  // The guidelines: the same agreement as group chat, so it is asked once.
+  useFocusEffect(
+    useCallback(() => {
+      if (!active) {
+        return;
+      }
+      let cancelled = false;
+      void getGuidelinesAgreedAt()
+        .then((at) => {
+          if (!cancelled) {
+            setGuidelinesAgreed(at != null);
+          }
+        })
+        .catch(() => undefined);
+      return () => {
+        cancelled = true;
+        // Never leaves the popup over another screen; it is read again on the way back.
+        setGuidelinesAgreed((current) => (current === false ? null : current));
+      };
+    }, [active]),
+  );
 
   // The block state, read again each time the chat opens.
   useFocusEffect(
@@ -401,7 +427,7 @@ export function PartnerChatPanel({
 
   const send = async () => {
     const text = draft.trim();
-    if (!text || !user?.id) {
+    if (!text || !user?.id || guidelinesAgreed === false) {
       return;
     }
     const goalId = tagGoalId;
@@ -437,6 +463,10 @@ export function PartnerChatPanel({
       rememberMessages(messagesRef.current.filter((message) => message.id !== tempId));
       setDraft((current) => (current.trim() ? current : text));
       setSendError(error instanceof PartnerSendError ? error.line : "Couldn't send that.");
+      if (error instanceof PartnerSendError && error.code === 'guidelines_needed') {
+        Keyboard.dismiss();
+        setGuidelinesAgreed(false);
+      }
       if (error instanceof PartnerSendError && error.code === 'blocked') {
         // Blocked since the chat opened: the composer gives way to the paused line.
         setBlockState((current) => (current === 'none' ? 'by_them' : current));
@@ -640,6 +670,7 @@ export function PartnerChatPanel({
               returnKeyType="send"
               onSubmitEditing={() => void send()}
               blurOnSubmit={false}
+              editable={guidelinesAgreed !== false}
             />
             <Pressable
               onPress={() => void send()}
@@ -662,6 +693,13 @@ export function PartnerChatPanel({
         </>
       )}
 
+      <GuidelinesSheet
+        visible={active && !paused && guidelinesAgreed === false}
+        onAgreed={() => {
+          setGuidelinesAgreed(true);
+          setSendError(null);
+        }}
+      />
       <ChatMessageSheet
         visible={menuMessage != null}
         name={otherName}

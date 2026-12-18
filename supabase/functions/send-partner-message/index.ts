@@ -10,7 +10,8 @@ import { messageHasBlockedWord } from '../_shared/wordFilter.ts';
  * (either direction); otherwise the message is sent with no goal.
  * Success: 200 with the saved messages row.
  * Refusal: { error: code } with one of these stable codes (the app shows its own line for each):
- *   chat_frozen, empty, too_long, not_connected, blocked, rate_limited, filtered, contact_info
+ *   chat_frozen, guidelines_needed, empty, too_long, not_connected, blocked, rate_limited, filtered,
+ *   contact_info
  * plus signed_out (401) and server_error (500), which the app shows as a general failure.
  */
 
@@ -28,6 +29,7 @@ const MAX_GOAL_DEPTH = 8;
 
 type ErrorCode =
   | 'chat_frozen'
+  | 'guidelines_needed'
   | 'empty'
   | 'too_long'
   | 'not_connected'
@@ -88,7 +90,7 @@ Deno.serve(async (request) => {
   // contact-info freeze or by hand). Group chat also refuses when the profile can't be read.
   const profile = await admin
     .from('profiles')
-    .select('chat_banned_at')
+    .select('chat_banned_at, guidelines_agreed_at')
     .eq('id', userId)
     .maybeSingle();
   if (profile.error) {
@@ -96,6 +98,10 @@ Deno.serve(async (request) => {
   }
   if (profile.data?.chat_banned_at) {
     return refuse('chat_frozen', 403);
+  }
+  // The same agreement as group chat (profiles.guidelines_agreed_at).
+  if (!profile.data?.guidelines_agreed_at) {
+    return refuse('guidelines_needed', 403);
   }
 
   // The message.

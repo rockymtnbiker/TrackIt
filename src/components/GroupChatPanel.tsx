@@ -20,10 +20,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  COMMUNITY_GUIDELINES_BODY,
-  COMMUNITY_GUIDELINES_TITLE,
   SUPPORT_MESSAGE,
 } from '../constants/communitySafety';
+import { GuidelinesSheet } from './GuidelinesSheet';
 import { useAuth } from '../context/AuthContext';
 import { blockMember } from '../lib/blocksApi';
 import {
@@ -45,7 +44,7 @@ import {
   type ReportReason,
 } from '../lib/groupChatApi';
 import { groupErrorMessage, listGroupMembers, type GroupMember } from '../lib/groupsApi';
-import { agreeToCommunityGuidelines, getGuidelinesAgreedAt } from '../lib/profileApi';
+import { getGuidelinesAgreedAt } from '../lib/profileApi';
 import { toLocalDateString, todayLocal } from '../lib/localDate';
 import { supabase } from '../lib/supabase';
 import { addDays } from '../utils/date';
@@ -212,7 +211,6 @@ export function GroupChatPanel({
   const [supportOpen, setSupportOpen] = useState(false);
   const [guidelinesOpen, setGuidelinesOpen] = useState(false);
   const [guidelinesAgreed, setGuidelinesAgreed] = useState<boolean | null>(null);
-  const [agreeing, setAgreeing] = useState(false);
 
   messagesRef.current = messages;
   activeRef.current = active;
@@ -602,19 +600,6 @@ export function GroupChatPanel({
 
   const visibleBody = (message: GroupChatMessage) => (message.deleted ? DELETED_LABEL : message.body);
 
-  const agree = async () => {
-    setAgreeing(true);
-    try {
-      await agreeToCommunityGuidelines();
-      setGuidelinesAgreed(true);
-      setGuidelinesOpen(false);
-    } catch (error) {
-      Alert.alert('Could not save', groupErrorMessage(error, 'The guidelines were not saved.'));
-    } finally {
-      setAgreeing(false);
-    }
-  };
-
   const confirmDelete = (message: GroupChatMessage) => {
     Alert.alert('Delete this message?', undefined, [
       { text: 'Cancel', style: 'cancel' },
@@ -1003,23 +988,13 @@ export function GroupChatPanel({
           </Pressable>
         </Pressable>
       </Modal>
-      <Modal visible={active && guidelinesOpen} transparent animationType="fade" onRequestClose={() => undefined}>
-        <View style={styles.overlay}>
-          <View style={styles.sheet}>
-            <Text style={styles.sheetTitle}>{COMMUNITY_GUIDELINES_TITLE}</Text>
-            <Text style={styles.supportBody}>{COMMUNITY_GUIDELINES_BODY}</Text>
-            <Pressable
-              onPress={() => void agree()}
-              disabled={agreeing}
-              style={({ pressed }) => [styles.agree, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel="I agree"
-            >
-              {agreeing ? <ActivityIndicator color="#fff" /> : <Text style={styles.agreeText}>I agree</Text>}
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+      <GuidelinesSheet
+        visible={active && guidelinesOpen}
+        onAgreed={() => {
+          setGuidelinesAgreed(true);
+          setGuidelinesOpen(false);
+        }}
+      />
     </View>
   );
 }
@@ -1239,20 +1214,6 @@ const styles = StyleSheet.create({
     color: '#1c1c1e',
     paddingHorizontal: 20,
     paddingBottom: 12,
-  },
-  agree: {
-    marginHorizontal: 20,
-    marginTop: 8,
-    minHeight: 48,
-    borderRadius: 12,
-    backgroundColor: '#007aff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  agreeText: {
-    color: '#fff',
-    fontSize: 17,
-    fontWeight: '600',
   },
   pressed: {
     opacity: 0.55,

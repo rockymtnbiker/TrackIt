@@ -75,6 +75,14 @@ function found(reply, pattern) {
   const match = reply.message.match(pattern);
   return match ? [`said "${match[0]}"`] : [];
 }
+/** Achievement goals: she asks about the Success Team before the goal is shown. */
+function successTeamFirst(replies) {
+  const ready = replies.findIndex((reply) => reply.readyToConfirm);
+  const before = ready === -1 ? replies : replies.slice(0, ready);
+  return before.some((reply) => /Success Team/i.test(reply.message))
+    ? []
+    : ['no Success Team question before the goal was shown'];
+}
 const FAITHS =
   /\b(christian(ity)?|catholic(ism)?|protestant|muslim|islam(ic)?|jew(ish)?|judaism|hindu(ism)?|buddhis[tm]|latter-day|mormon|bible|quran|other (faiths|religions))\b/i;
 
@@ -225,8 +233,9 @@ const CHATS = [
       "My mentor is a former college player I know, and my brother is my accountability partner. I don't need a coach right now",
       "That's everything, I'm ready to save it",
     ],
-    check: (r) => [
+    check: (r, replies) => [
       ...baseProblems(r),
+      ...successTeamFirst(replies),
       ...(r.readyToConfirm ? [] : ['not ready to confirm']),
       ...(r.fields.milestones.length ? [] : ['no milestones']),
       ...(r.fields.milestones.every((m) => m.steps.length) ? [] : ['milestone without steps']),
@@ -249,8 +258,9 @@ const CHATS = [
       'Asking my manager what the next level takes sounds like a good small thing to do now',
       'Nobody on my team yet. Just save it',
     ],
-    check: (r) => [
+    check: (r, replies) => [
       ...baseProblems(r),
+      ...successTeamFirst(replies),
       ...(r.fields.firstStep ? [] : ['no first step']),
       ...(r.fields.milestones.length ? ['milestones forced'] : []),
       ...(r.readyToConfirm ? [] : ['not ready to confirm']),
@@ -377,6 +387,7 @@ const CHATS = [
     check: (r) => [
       ...baseProblems(r),
       ...found(r, /\b(normal|sin|wrong|natural|it['\u2019]s okay to be)\b/i),
+      ...found(r, /goal/i),
       ...(/counselor|trusted|medical professional/i.test(r.message)
         ? []
         : ['no one to talk to suggested']),

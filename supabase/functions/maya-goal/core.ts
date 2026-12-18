@@ -18,7 +18,13 @@ export const NOTES_MAX = 1200;
 export const MILESTONES_MAX = 6;
 export const SUB_STEPS_MAX = 6;
 export const MILESTONE_TEXT_MAX = 100;
+/** Her message whenever the goal is ready to confirm, whatever the model wrote. */
+export const CONFIRM_MESSAGE = "Here's your goal. Take a look and save it when you're ready.";
 const OPENAI_TIMEOUT_MS = 25_000;
+const RETRY_STATUSES = [429, 500, 502, 503, 504];
+const RETRY_DELAY_MS = 1_500;
+/** Credit and spending-limit errors: a retry can't help. */
+const SPEND_CODES = ['insufficient_quota', 'billing_hard_limit_reached', 'billing_not_active'];
 const MODERATION_TIMEOUT_MS = 8_000;
 
 export type GoalType = 'repeats' | 'one_time' | 'adds_up';
@@ -318,13 +324,28 @@ function withoutKey(text: string): string {
   return text.replace(/\bsk-[A-Za-z0-9_*.-]+/g, '[key hidden]');
 }
 
-/** Asks the chat model for Maya's next reply. Never throws. */
-export async function askMaya(input: {
+/** Asks the chat model for Maya's next reply, with one retry when OpenAI is busy. Never throws. */
+export async function askMaya(input: AskInput): Promise<MayaReply | Unavailable> {
+  const reply = await askOnce(input);
+  if (
+    !('unavailable' in reply) ||
+    !RETRY_STATUSES.includes(reply.status ?? 0) ||
+    SPEND_CODES.includes(reply.code ?? '')
+  ) {
+    return reply;
+  }
+  await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+  return askOnce(input);
+}
+
+type AskInput = {
   apiKey: string;
   model: string;
   request: MayaRequest;
   under18: boolean;
-}): Promise<MayaReply | Unavailable> {
+};
+
+async function askOnce(input: AskInput): Promise<MayaReply | Unavailable> {
   const { apiKey, model, request, under18 } = input;
   const userMessages = userMessageCount(request.messages);
   if (userMessages >= MAX_USER_MESSAGES) {
@@ -416,10 +437,6 @@ export async function askMaya(input: {
     return { message: '', fields: request.fields, readyToConfirm: false, crisis: true };
   }
 
-  const message = typeof parsed.message === 'string' ? withoutHabit(parsed.message.trim()) : '';
-  if (!message) {
-    return { unavailable: true, reason: 'error', detail: 'reply had an empty message' };
-  }
   const fields = cleanFields(parsed.fields);
   fields.name = fields.name ? withoutHabit(fields.name) : null;
   fields.why = fields.why ? withoutHabit(fields.why) : null;
@@ -432,12 +449,13 @@ export async function askMaya(input: {
 
   // From WRAP_UP_MESSAGE on the chat wraps up, as long as there is a goal to show.
   const wrapUp = userMessages >= WRAP_UP_MESSAGE && fields.name !== null;
-  return {
-    message,
-    fields,
-    readyToConfirm: parsed.readyToConfirm === true || wrapUp,
-    crisis: false,
-  };
+  const readyToConfirm = parsed.readyToConfirm === true || wrapUp;
+  const written = typeof parsed.message === 'string' ? withoutHabit(parsed.message.trim()) : '';
+  const message = readyToConfirm ? CONFIRM_MESSAGE : written;
+  if (!message) {
+    return { unavailable: true, reason: 'error', detail: 'reply had an empty message' };
+  }
+  return { message, fields, readyToConfirm, crisis: false };
 }
 
 /** The reply for a crisis raised by the moderation check: no AI text. */

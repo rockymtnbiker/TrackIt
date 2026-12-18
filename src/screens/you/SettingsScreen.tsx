@@ -96,6 +96,8 @@ export default function SettingsScreen({ navigation }: Props) {
     {
       header: 'ABOUT',
       rows: [
+        // Version 2 has no "community", only People: the route keeps its old name.
+        { title: 'Guidelines', onPress: () => navigation.navigate('CommunityGuidelines') },
         { title: 'Privacy policy', onPress: () => comingSoon('Privacy policy') },
         { title: 'Terms', onPress: () => comingSoon('Terms') },
       ],

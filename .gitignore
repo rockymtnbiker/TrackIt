@@ -50,3 +50,6 @@ supabase/.temp/
 # Maya test chats (scripts/chat-maya.mjs, scripts/test-maya-goal.mjs)
 maya-session-*.txt
 maya-chats*.txt
+
+# iPhone crash logs
+*.ips

@@ -156,7 +156,7 @@ export default function GoalsStackNavigator() {
       <Stack.Screen
         name="CommunityGuidelines"
         component={CommunityGuidelinesScreen}
-        options={{ title: 'Community guidelines', headerTitleAlign: 'center' }}
+        options={{ title: 'Guidelines', headerTitleAlign: 'center' }}
       />
       <Stack.Screen
         name="BlockedMembers"

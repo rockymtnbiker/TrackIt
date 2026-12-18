@@ -6,13 +6,14 @@
  * Nothing here logs or stores chat text. OpenAI is asked not to store the completion either.
  */
 
-import { ADULT_NOTE, APP_RULES, MAYA_INSTRUCTIONS, UNDER_18_NOTE } from './instructions.ts';
+import { ADULT_NOTE, appRules, MAYA_INSTRUCTIONS, UNDER_18_NOTE } from './instructions.ts';
 
 /** At this many of his messages the chat is over: no more replies. */
-export const MAX_USER_MESSAGES = 30;
-/** From this message on, Maya wraps up with what she has. */
-export const WRAP_UP_MESSAGE = 28;
+export const MAX_USER_MESSAGES = 40;
+/** The longest message he can send. */
 export const MESSAGE_MAX = 1000;
+/** Her messages come back with the chat; the Success Team message alone is over 700. */
+export const MAYA_MESSAGE_MAX = 3000;
 export const FIELD_MAX = 300;
 export const NOTES_MAX = 1200;
 export const MILESTONES_MAX = 6;
@@ -55,12 +56,16 @@ export type MayaRequest = {
   firstGoal: boolean;
   /** The phone's local date, YYYY-MM-DD. */
   today: string;
+  /** The app can book coach calls now. Counts only for adults (askMaya checks). */
+  coachBookable: boolean;
 };
 
 export type MayaReply = {
   message: string;
   fields: GoalFields;
   readyToConfirm: boolean;
+  /** This reply is the Success Team message: the app shows its buttons under it. */
+  showSuccessTeamChoice: boolean;
   crisis: boolean;
 };
 
@@ -183,7 +188,7 @@ export function parseRequest(body: unknown, fallbackToday: string): ParseResult 
       return { ok: false, error: 'bad_request' };
     }
     const text = raw.text.trim();
-    if (!text || text.length > MESSAGE_MAX) {
+    if (!text || text.length > (raw.role === 'user' ? MESSAGE_MAX : MAYA_MESSAGE_MAX)) {
       return { ok: false, error: 'bad_request' };
     }
     messages.push({ role: raw.role, text });
@@ -205,6 +210,7 @@ export function parseRequest(body: unknown, fallbackToday: string): ParseResult 
       fields: cleanFields(input.fields),
       firstGoal: input.firstGoal === true,
       today,
+      coachBookable: input.coachBookable === true,
     },
   };
 }
@@ -244,7 +250,7 @@ const NULLABLE_STRING = { type: ['string', 'null'] };
 const REPLY_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['message', 'fields', 'readyToConfirm', 'crisis'],
+  required: ['message', 'fields', 'readyToConfirm', 'showSuccessTeamChoice', 'crisis'],
   properties: {
     message: { type: 'string' },
     fields: {
@@ -288,25 +294,20 @@ const REPLY_SCHEMA = {
       },
     },
     readyToConfirm: { type: 'boolean' },
+    showSuccessTeamChoice: { type: 'boolean' },
     crisis: { type: 'boolean' },
   },
 };
 
-function contextNote(request: MayaRequest, under18: boolean, userMessages: number): string {
-  const lines = [
+function contextNote(request: MayaRequest, under18: boolean): string {
+  return [
     under18 ? UNDER_18_NOTE : ADULT_NOTE,
     `Today is ${request.today}.`,
     request.firstGoal
       ? 'This is their first goal in TrackIt.'
       : 'They already have other goals in TrackIt.',
     `Fields already filled in: ${JSON.stringify(request.fields)}`,
-  ];
-  if (userMessages >= WRAP_UP_MESSAGE) {
-    lines.push(
-      'The chat is almost at its limit. Wrap up now: set readyToConfirm to true with what you have and ask no more questions.',
-    );
-  }
-  return lines.join('\n');
+  ].join('\n');
 }
 
 /** Reasoning models take reasoning_effort; others refuse it. */
@@ -347,11 +348,12 @@ type AskInput = {
 
 async function askOnce(input: AskInput): Promise<MayaReply | Unavailable> {
   const { apiKey, model, request, under18 } = input;
-  const userMessages = userMessageCount(request.messages);
-  if (userMessages >= MAX_USER_MESSAGES) {
+  if (userMessageCount(request.messages) >= MAX_USER_MESSAGES) {
     return { unavailable: true, reason: 'limit' };
   }
 
+  // Never for under 18 or an unknown age, whatever the app sent.
+  const coachBookable = request.coachBookable === true && !under18;
   const body: Record<string, unknown> = {
     model,
     store: false,
@@ -361,8 +363,8 @@ async function askOnce(input: AskInput): Promise<MayaReply | Unavailable> {
       json_schema: { name: 'maya_goal_reply', strict: true, schema: REPLY_SCHEMA },
     },
     messages: [
-      { role: 'system', content: `${MAYA_INSTRUCTIONS}\n\n${APP_RULES}` },
-      { role: 'system', content: contextNote(request, under18, userMessages) },
+      { role: 'system', content: `${MAYA_INSTRUCTIONS}\n\n${appRules(coachBookable)}` },
+      { role: 'system', content: contextNote(request, under18) },
       ...request.messages.map((message) => ({
         role: message.role === 'user' ? 'user' : 'assistant',
         content: message.text,
@@ -434,7 +436,7 @@ async function askOnce(input: AskInput): Promise<MayaReply | Unavailable> {
   }
 
   if (parsed.crisis === true) {
-    return { message: '', fields: request.fields, readyToConfirm: false, crisis: true };
+    return { message: '', fields: request.fields, readyToConfirm: false, showSuccessTeamChoice: false, crisis: true };
   }
 
   const fields = cleanFields(parsed.fields);
@@ -447,18 +449,18 @@ async function askOnce(input: AskInput): Promise<MayaReply | Unavailable> {
     steps: milestone.steps.map(withoutHabit),
   }));
 
-  // From WRAP_UP_MESSAGE on the chat wraps up, as long as there is a goal to show.
-  const wrapUp = userMessages >= WRAP_UP_MESSAGE && fields.name !== null;
-  const readyToConfirm = parsed.readyToConfirm === true || wrapUp;
+  const readyToConfirm = parsed.readyToConfirm === true;
   const written = typeof parsed.message === 'string' ? withoutHabit(parsed.message.trim()) : '';
   const message = readyToConfirm ? CONFIRM_MESSAGE : written;
   if (!message) {
     return { unavailable: true, reason: 'error', detail: 'reply had an empty message' };
   }
-  return { message, fields, readyToConfirm, crisis: false };
+  // Showing the goal wins, so the buttons can never keep him from it.
+  const showSuccessTeamChoice = parsed.showSuccessTeamChoice === true && !readyToConfirm;
+  return { message, fields, readyToConfirm, showSuccessTeamChoice, crisis: false };
 }
 
 /** The reply for a crisis raised by the moderation check: no AI text. */
 export function crisisReply(fields: GoalFields): MayaReply {
-  return { message: '', fields, readyToConfirm: false, crisis: true };
+  return { message: '', fields, readyToConfirm: false, showSuccessTeamChoice: false, crisis: true };
 }

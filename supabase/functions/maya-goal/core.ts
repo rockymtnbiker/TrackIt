@@ -19,8 +19,11 @@ export const NOTES_MAX = 1200;
 export const MILESTONES_MAX = 6;
 export const SUB_STEPS_MAX = 6;
 export const MILESTONE_TEXT_MAX = 100;
-/** Her message whenever the goal is ready to confirm, whatever the model wrote. */
-export const CONFIRM_MESSAGE = "Here's your goal. Take a look and save it when you're ready.";
+/** Her message the first time the goal is ready to confirm, whatever the model wrote. */
+export const CONFIRM_MESSAGE =
+  "I think we have a good start. Want to look it over? Save it if it feels right, or tell me what you'd change.";
+const SUCCESS_TEAM = /Success Team/i;
+const SUCCESS_TEAM_NOTE = 'Deliver the Success Team message now; do not show the goal yet.';
 const OPENAI_TIMEOUT_MS = 25_000;
 const RETRY_STATUSES = [429, 500, 502, 503, 504];
 const RETRY_DELAY_MS = 1_500;
@@ -58,6 +61,8 @@ export type MayaRequest = {
   today: string;
   /** The app can book coach calls now. Counts only for adults (askMaya checks). */
   coachBookable: boolean;
+  /** readyToConfirm from her last reply: the goal is already showing to him. */
+  readyToConfirm: boolean;
 };
 
 export type MayaReply = {
@@ -211,6 +216,7 @@ export function parseRequest(body: unknown, fallbackToday: string): ParseResult 
       firstGoal: input.firstGoal === true,
       today,
       coachBookable: input.coachBookable === true,
+      readyToConfirm: input.readyToConfirm === true,
     },
   };
 }
@@ -307,6 +313,7 @@ function contextNote(request: MayaRequest, under18: boolean): string {
       ? 'This is their first goal in TrackIt.'
       : 'They already have other goals in TrackIt.',
     `Fields already filled in: ${JSON.stringify(request.fields)}`,
+    ...(request.readyToConfirm ? ['The goal is already showing to them, ready to save.'] : []),
   ].join('\n');
 }
 
@@ -325,9 +332,41 @@ function withoutKey(text: string): string {
   return text.replace(/\bsk-[A-Za-z0-9_*.-]+/g, '[key hidden]');
 }
 
-/** Asks the chat model for Maya's next reply, with one retry when OpenAI is busy. Never throws. */
+type AskInput = {
+  apiKey: string;
+  model: string;
+  request: MayaRequest;
+  under18: boolean;
+  /** For reasoning models. Low unless the test tools ask for more. */
+  effort?: 'low' | 'medium';
+};
+
+/** Asks the chat model for Maya's next reply. Never throws. */
 export async function askMaya(input: AskInput): Promise<MayaReply | Unavailable> {
-  const reply = await askOnce(input);
+  const reply = await askWithRetry(input);
+  if ('unavailable' in reply || !skippedSuccessTeam(input.request, reply)) {
+    return reply;
+  }
+  const second = await askWithRetry(input, SUCCESS_TEAM_NOTE);
+  if ('unavailable' in second) {
+    return reply;
+  }
+  const delivered = !second.readyToConfirm && SUCCESS_TEAM.test(second.message);
+  return second.crisis || delivered ? second : reply;
+}
+
+/** A planned goal is about to be shown, but she never gave the Success Team message. */
+function skippedSuccessTeam(request: MayaRequest, reply: MayaReply): boolean {
+  return (
+    reply.readyToConfirm &&
+    reply.fields.milestones.length > 0 &&
+    !request.messages.some((message) => message.role === 'maya' && SUCCESS_TEAM.test(message.text))
+  );
+}
+
+/** One retry when OpenAI is busy. */
+async function askWithRetry(input: AskInput, note?: string): Promise<MayaReply | Unavailable> {
+  const reply = await askOnce(input, note);
   if (
     !('unavailable' in reply) ||
     !RETRY_STATUSES.includes(reply.status ?? 0) ||
@@ -336,17 +375,22 @@ export async function askMaya(input: AskInput): Promise<MayaReply | Unavailable>
     return reply;
   }
   await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-  return askOnce(input);
+  return askOnce(input, note);
 }
 
-type AskInput = {
-  apiKey: string;
-  model: string;
-  request: MayaRequest;
-  under18: boolean;
-};
+/** He changed what the goal is or how it is measured (not its why, notes or steps). */
+function changedMaterially(before: GoalFields, after: GoalFields): boolean {
+  return (
+    before.name?.toLowerCase() !== after.name?.toLowerCase() ||
+    before.type !== after.type ||
+    before.amount !== after.amount ||
+    before.unit !== after.unit ||
+    before.period !== after.period ||
+    before.targetDate !== after.targetDate
+  );
+}
 
-async function askOnce(input: AskInput): Promise<MayaReply | Unavailable> {
+async function askOnce(input: AskInput, note?: string): Promise<MayaReply | Unavailable> {
   const { apiKey, model, request, under18 } = input;
   if (userMessageCount(request.messages) >= MAX_USER_MESSAGES) {
     return { unavailable: true, reason: 'limit' };
@@ -369,10 +413,11 @@ async function askOnce(input: AskInput): Promise<MayaReply | Unavailable> {
         role: message.role === 'user' ? 'user' : 'assistant',
         content: message.text,
       })),
+      ...(note ? [{ role: 'system', content: note }] : []),
     ],
   };
   if (isReasoningModel(model)) {
-    body.reasoning_effort = 'low';
+    body.reasoning_effort = input.effort ?? 'low';
   }
 
   let response: Response;
@@ -449,9 +494,15 @@ async function askOnce(input: AskInput): Promise<MayaReply | Unavailable> {
     steps: milestone.steps.map(withoutHabit),
   }));
 
-  const readyToConfirm = parsed.readyToConfirm === true;
+  // Once the goal is showing, it stays ready unless he changed it.
+  const readyToConfirm =
+    parsed.readyToConfirm === true ||
+    (request.readyToConfirm && !changedMaterially(request.fields, fields));
   const written = typeof parsed.message === 'string' ? withoutHabit(parsed.message.trim()) : '';
-  const message = readyToConfirm ? CONFIRM_MESSAGE : written;
+  const confirmShown = request.messages.some(
+    (message) => message.role === 'maya' && message.text === CONFIRM_MESSAGE,
+  );
+  const message = readyToConfirm && !confirmShown ? CONFIRM_MESSAGE : written;
   if (!message) {
     return { unavailable: true, reason: 'error', detail: 'reply had an empty message' };
   }

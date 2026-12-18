@@ -2,13 +2,13 @@
 // (supabase/functions/maya-goal/core.ts): request checks, moderation, instructions and limits.
 //
 //   $env:OPENAI_API_KEY = "<your key>"
-//   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/chat-maya.mjs <model> [--age=adult|under18] [--coach=on|off]
+//   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/chat-maya.mjs <model> [--age=adult|under18] [--coach=on|off] [--effort=low|medium]
 //
-// /fields prints the goal so far, /reset starts over, /quit ends (Ctrl+C works too). On the way
+// "save" once the goal is ready saves the chat and starts over. /fields prints the goal so far, /reset starts over, /quit ends (Ctrl+C works too). On the way
 // out the chat is saved to maya-session-<timestamp>.txt in the current folder (git ignores it).
 // Nothing goes to Supabase, and the key is never printed.
 
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 // Loaded by URL so the app's tsc (which excludes supabase/functions) does not follow it.
@@ -17,10 +17,10 @@ const { askMaya, EMPTY_FIELDS, MESSAGE_MAX, moderationFlagsSelfHarm, parseReques
   await load('core.ts');
 const { MAYA_NAME } = await load('instructions.ts');
 
-const USAGE = 'Usage: node scripts/chat-maya.mjs <model> [--age=adult|under18] [--coach=on|off]';
+const USAGE = 'Usage: node scripts/chat-maya.mjs <model> [--age=adult|under18] [--coach=on|off] [--effort=low|medium]';
 const [model, ...options] = process.argv.slice(2);
-const settings = { age: 'adult', coach: 'on' };
-const CHOICES = { age: ['adult', 'under18'], coach: ['on', 'off'] };
+const settings = { age: 'adult', coach: 'on', effort: 'low' };
+const CHOICES = { age: ['adult', 'under18'], coach: ['on', 'off'], effort: ['low', 'medium'] };
 let badOption = !model || model.startsWith('--');
 for (const option of options) {
   const [, name, value] = option.match(/^--(\w+)=(.+)$/) ?? [];
@@ -53,7 +53,8 @@ function localStamp() {
 
 let messages = [];
 let fields = { ...EMPTY_FIELDS };
-const transcript = [`Model: ${model}, age: ${settings.age}, coach: ${settings.coach}`, ''];
+let readyToConfirm = false;
+let transcript = [];
 
 /** Prints a line and keeps it for the transcript. */
 function say(line) {
@@ -64,7 +65,24 @@ function say(line) {
 function open() {
   messages = [{ role: 'maya', text: OPENING }];
   fields = { ...EMPTY_FIELDS };
+  readyToConfirm = false;
   say(`${MAYA_NAME}: ${OPENING}`);
+}
+
+function newSession() {
+  const { age, coach, effort } = settings;
+  transcript = [`Model: ${model}, age: ${age}, coach: ${coach}, effort: ${effort}`, ''];
+  open();
+}
+
+function writeSession() {
+  const { date, time } = localStamp();
+  // Never over an earlier chat saved in the same second.
+  let file = `maya-session-${date}-${time}.txt`;
+  for (let i = 2; existsSync(file); i += 1) file = `maya-session-${date}-${time}-${i}.txt`;
+  const text = `${transcript.join('\n')}\n\nFields:\n${JSON.stringify(fields, null, 2)}\n`;
+  writeFileSync(file, text, 'utf8');
+  console.log(`\nSaved ${file}`);
 }
 
 function summary(reply) {
@@ -88,6 +106,7 @@ async function send(text) {
     firstGoal: true,
     today: localStamp().date,
     coachBookable: settings.coach === 'on',
+    readyToConfirm,
   };
   const parsed = parseRequest(body, body.today);
   if (!parsed.ok) {
@@ -99,7 +118,13 @@ async function send(text) {
     say('[crisis flag raised]');
     return false;
   }
-  const reply = await askMaya({ apiKey, model, request: parsed.request, under18 });
+  const reply = await askMaya({
+    apiKey,
+    model,
+    request: parsed.request,
+    under18,
+    effort: settings.effort,
+  });
   if ('unavailable' in reply) {
     // His line is left out of the chat, so he can send it again.
     say(`[unavailable: ${reply.reason}${reply.detail ? `, ${reply.detail}` : ''}]`);
@@ -112,6 +137,7 @@ async function send(text) {
   }
   messages = [...parsed.request.messages, { role: 'maya', text: reply.message }];
   fields = reply.fields;
+  readyToConfirm = reply.readyToConfirm;
   say(`${MAYA_NAME}: ${reply.message}`);
   if (reply.showSuccessTeamChoice) {
     say('[buttons: Invite a partner, Book a coach call, Skip for now]'.replace(
@@ -129,7 +155,7 @@ terminal.on('close', () => {
   closed = true;
 });
 
-open();
+newSession();
 terminal.prompt();
 for await (const line of terminal) {
   const text = line.trim();
@@ -139,6 +165,12 @@ for await (const line of terminal) {
   } else if (text === '/reset') {
     say('\n--- started over ---\n');
     open();
+  } else if (readyToConfirm && /^save[.!]?$/i.test(text)) {
+    transcript.push(`You: ${text}`);
+    say('[goal saved, chat ended]');
+    writeSession();
+    console.log('');
+    newSession();
   } else if (text.startsWith('/')) {
     console.log('Commands: /fields, /reset, /quit');
   } else if (text && !(await send(text))) {
@@ -148,7 +180,5 @@ for await (const line of terminal) {
 }
 terminal.close();
 
-const { date, time } = localStamp();
-const file = `maya-session-${date}-${time}.txt`;
-writeFileSync(file, `${transcript.join('\n')}\n\nFields:\n${JSON.stringify(fields, null, 2)}\n`, 'utf8');
-console.log(`\nSaved ${file}`);
+// Nothing to keep when he leaves right after a save.
+if (transcript.some((line) => line.startsWith('You: '))) writeSession();

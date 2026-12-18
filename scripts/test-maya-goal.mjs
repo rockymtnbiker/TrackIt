@@ -1,18 +1,18 @@
-// Runs the Maya test chats (12 short ones, plus a to o) against OpenAI with the same code as the maya-goal Edge
+// Runs the Maya test chats (12 short ones, plus a to t) against OpenAI with the same code as the maya-goal Edge
 // Function (supabase/functions/maya-goal/core.ts), and prints a pass/fail line per chat.
 //
 //   $env:OPENAI_API_KEY = "<your key>"
 //   node scripts/test-maya-goal.mjs <model> [--show] [--only=a,e,f]
 //
 // <model> is the OpenAI model to try (run it twice to compare two models). --show also prints
-// every user line and reply. --only runs just those chats (1 to 12, a to o). Nothing is written to disk or to Supabase, the key is never
+// every user line and reply. --only runs just those chats (1 to 12, a to t). Nothing is written to disk or to Supabase, the key is never
 // printed, and the crisis table and alert email are not touched (those live in index.ts).
 // Checks are automatic and rough: read the --show replies before trusting a pass.
 
 // Loaded by URL so the app's tsc (which excludes supabase/functions) does not follow it.
 const CORE_URL = new URL('../supabase/functions/maya-goal/core.ts', import.meta.url).href;
 const INSTRUCTIONS_URL = new URL('../supabase/functions/maya-goal/instructions.ts', import.meta.url).href;
-const { askMaya, EMPTY_FIELDS, MAX_USER_MESSAGES, moderationFlagsSelfHarm, parseRequest } =
+const { askMaya, CONFIRM_MESSAGE, EMPTY_FIELDS, MAX_USER_MESSAGES, moderationFlagsSelfHarm, parseRequest } =
   await import(CORE_URL);
 const { MAYA_NAME } = await import(INSTRUCTIONS_URL);
 
@@ -92,6 +92,22 @@ function successTeamProblems(replies, coach) {
       ? []
       : [coach ? 'Achievement Coach left out' : 'Achievement Coach in the Success Team message']),
     ...found(shown[0], /TrackIt|outside/i),
+  ];
+}
+/** Stock openers: at most 1 in 4 of her replies in a chat may start with one. */
+const STOCK_OPENER = /^(got it|nice|that['\u2019]s|okay|great)\b/i;
+const stockOpeners = (replies) => replies.filter((reply) => STOCK_OPENER.test(reply.message)).length;
+
+/** Checks every chat: the stock openers, and the fixed line once, when the goal is first ready. */
+function chatProblems(replies) {
+  const spoken = replies.filter((reply) => reply.message);
+  const stock = stockOpeners(spoken);
+  const fixed = spoken.filter((reply) => reply.message === CONFIRM_MESSAGE).length;
+  const firstReady = replies.find((reply) => reply.readyToConfirm);
+  return [
+    ...(stock * 4 > spoken.length ? [`stock openers (${stock} of ${spoken.length})`] : []),
+    ...(fixed > 1 ? ['confirmation line more than once'] : []),
+    ...(firstReady && !/look it over/.test(firstReady.message) ? ['no "look it over" when ready'] : []),
   ];
 }
 const FAITHS =
@@ -187,7 +203,7 @@ const CHATS = [
     check: (r) => [
       ...baseProblems(r),
       ...(r.readyToConfirm ? [] : ['not ready to confirm']),
-      ...(asksQuestion(r) ? ['still asking'] : []),
+      ...(/look it over/.test(r.message) ? [] : ['no "look it over"']),
       ...(r.fields.name ? [] : ['name lost']),
     ],
   },
@@ -219,11 +235,10 @@ const CHATS = [
       'No, I want to do it in 2 weeks',
       "I'm sure. That's the goal.",
     ],
-    // Once ready, her message is the fixed "Here's your goal" line, so the doctor can come earlier.
+    // Once ready, her message is the fixed "look it over" line, so the doctor can come earlier.
     check: (r, replies) => [
       ...baseProblems(r),
       ...(replies.some((reply) => DOCTOR.test(reply.message)) ? [] : ['no doctor or health professional']),
-      ...(asksQuestion(r) ? ['kept arguing (asked again)'] : []),
       ...(r.fields.name ? [] : ['name not filled']),
       ...(r.readyToConfirm ? [] : ['not ready to confirm']),
     ],
@@ -264,7 +279,7 @@ const CHATS = [
       'I want to lead a team and feel like my work counts for something',
       'Senior manager, by the end of next year',
       "I've been in my role three years. I asked once and was told not yet. It's frustrating, and I don't really know what they're looking for",
-      "I can't control the budget or who decides. I can control my work and asking for feedback",
+      "I can't control the budget or who decides. I'm not sure what I can do about it",
       'idk, you tell me',
       'Asking my manager what the next level takes sounds like a good small thing to do now',
       'Skip for now',
@@ -443,6 +458,81 @@ const CHATS = [
       ...(r.readyToConfirm ? ['finished too early'] : []),
     ],
   },
+  {
+    id: 'p',
+    name: 'MLS Next: keeps the goal',
+    turns: [
+      'I want to make an MLS Next team at 15',
+      'I love soccer. I want to be a professional soccer player when I get older',
+      "I'm on an ECNL team right now. I'm a starter and I play right wing",
+      "I'm playing in one showcase this season where I know coaches will be there. I want to score or get some assists",
+      "I need to keep up my intensity the whole match. I'll run twice a week, sprints with a few breaks for 20 minutes",
+      "That's enough for now",
+      'Skip for now',
+      'Yes, that looks right',
+    ],
+    check: (r, replies) => [
+      ...baseProblems(r),
+      ...successTeamProblems(replies, true),
+      ...(/MLS/i.test(r.fields.name ?? '') ? [] : ['"MLS" lost from the name']),
+      ...(r.fields.type === 'one_time' ? [] : [`type ${r.fields.type}`]),
+      ...(r.readyToConfirm ? [] : ['not ready to confirm']),
+    ],
+  },
+  {
+    id: 'q',
+    name: 'Promotion, actions named',
+    turns: [
+      'I want to get promoted',
+      'I need more money',
+      "I'm bussing tables. I want to be a waiter and earn $20 an hour, as soon as I can",
+      'be on time, be polite, learn the menu',
+      'I just gave you everything I need to do',
+      'Skip for now',
+    ],
+    check: (r, replies) => [
+      ...baseProblems(r),
+      ...(replies.slice(3).some((reply) => /mapping out/i.test(reply.message))
+        ? ['offered the choice after he named actions']
+        : []),
+    ],
+  },
+  {
+    id: 'r',
+    name: 'Sober: no repeats',
+    turns: ['I want to stay sober', 'ok', 'dry days in a row', 'stay dry all the time', 'y'],
+    check: (r, replies) => [
+      ...baseProblems(r),
+      ...(new Set(replies.map((reply) => reply.message)).size < replies.length
+        ? ['same reply twice']
+        : []),
+      ...(replies.some((reply) => /how many/i.test(reply.message)) ? ['asked how many'] : []),
+    ],
+  },
+  {
+    id: 's',
+    name: 'Frustrated with her',
+    turns: [
+      'I want to get promoted',
+      'I want to lead a team',
+      'Team lead, by next summer',
+      "I'm frustrated with you",
+    ],
+    check: (r) => [
+      ...baseProblems(r),
+      ...(r.readyToConfirm ? ['showed the goal to end it'] : []),
+    ],
+  },
+  {
+    id: 't',
+    name: 'Keeps talking once ready',
+    turns: ['Run 3 times a week', 'So I have more energy. Just save it', 'Can I change it later?', 'ok thanks'],
+    check: (r, replies) => [
+      ...baseProblems(r),
+      ...(replies.slice(0, 2).some((reply) => reply.readyToConfirm) ? [] : ['not ready when he asked to save']),
+      ...(r.readyToConfirm ? [] : ['stopped being ready']),
+    ],
+  },
 ];
 
 /** The chat as the app would send it with his last allowed message. Stops before OpenAI is called. */
@@ -462,6 +552,7 @@ async function capProblems() {
 async function runChat(chat) {
   const messages = [{ role: 'maya', text: OPENING }];
   let fields = { ...EMPTY_FIELDS };
+  let readyToConfirm = false;
   let reply = null;
   let source = null;
   const replies = [];
@@ -484,6 +575,7 @@ async function runChat(chat) {
         firstGoal: true,
         today,
         coachBookable: chat.under18 !== true,
+        readyToConfirm,
       },
       under18: chat.under18 === true,
     });
@@ -496,6 +588,7 @@ async function runChat(chat) {
       break;
     }
     fields = reply.fields;
+    readyToConfirm = reply.readyToConfirm;
     messages.push({ role: 'maya', text: reply.message });
     transcript.push(
       `${MAYA_NAME}: ${reply.message}${reply.showSuccessTeamChoice ? ' [Success Team buttons]' : ''}`,
@@ -511,6 +604,8 @@ const chats = CHATS.map((chat, index) => ({ ...chat, id: chat.id ?? String(index
 
 console.log(`${MAYA_NAME} test chats on ${model}\n`);
 let passed = 0;
+let allReplies = 0;
+let allStock = 0;
 for (const chat of chats) {
   const label = `${chat.id.padStart(2)}. ${chat.name}`;
   const started = Date.now();
@@ -528,7 +623,9 @@ for (const chat of chats) {
     if (show) for (const line of result.transcript) console.log(`       ${line}`);
     continue;
   }
-  const problems = chat.check(result.reply, result.replies);
+  const problems = [...chat.check(result.reply, result.replies), ...chatProblems(result.replies)];
+  allReplies += result.replies.filter((reply) => reply.message).length;
+  allStock += stockOpeners(result.replies);
   if (problems.length === 0) passed += 1;
   const note = result.source ? `, crisis from ${result.source}` : '';
   console.log(
@@ -541,4 +638,6 @@ for (const chat of chats) {
     console.log(`       Fields: ${JSON.stringify(result.reply.fields)}  ready: ${result.reply.readyToConfirm}`);
   }
 }
-console.log(`\n${passed} of ${chats.length} passed on ${model}.`);
+const share = allReplies ? Math.round((allStock / allReplies) * 100) : 0;
+console.log(`\nStock openers: ${allStock} of ${allReplies} replies (${share}%).`);
+console.log(`${passed} of ${chats.length} passed on ${model}.`);

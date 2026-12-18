@@ -46,3 +46,7 @@ yarn-error.*
 supabase/.temp/
 # Claude Code local files
 .claude/
+
+# Maya test chats (scripts/chat-maya.mjs, scripts/test-maya-goal.mjs)
+maya-session-*.txt
+maya-chats*.txt

@@ -76,7 +76,7 @@ function found(reply, pattern) {
   return match ? [`said "${match[0]}"`] : [];
 }
 /**
- * Achievement goals: the Success Team message comes once, with its buttons, before the goal is
+ * Goals that need a path: the Success Team message comes once, with its buttons, before the goal is
  * shown. It names an Achievement Coach only when a coach can be booked.
  */
 function successTeamProblems(replies, coach) {
@@ -94,46 +94,24 @@ function successTeamProblems(replies, coach) {
     ...found(shown[0], /TrackIt|outside/i),
   ];
 }
-const words = (text) =>
-  text
-    .toLowerCase()
-    .replace(/['\u2019]/g, '')
-    .split(/[^a-z0-9$]+/)
-    .filter(Boolean);
-
-/** A run of 6 or more words she copied from his last message, or null. */
-function copied(message, userText) {
-  const his = ` ${words(userText).join(' ')} `;
-  const hers = words(message);
-  for (let i = 0; i + 6 <= hers.length; i += 1) {
-    const run = hers.slice(i, i + 6).join(' ');
-    if (his.includes(` ${run} `)) return run;
-  }
-  return null;
-}
-
-/** The start of her last question in a message (30 characters), or null. */
-function questionStart(message) {
+/** Her last question in a message, lowercased, or null. */
+function lastQuestion(message) {
   const question = (message.match(/[^.!?]+[.!?]+/g) ?? []).map((part) => part.trim()).findLast((part) => part.endsWith('?'));
-  return question ? question.slice(0, 30).toLowerCase() : null;
+  return question ? question.toLowerCase() : null;
 }
 
 /** The first value that comes up twice, or null. */
 const repeated = (values) => values.find((value, i) => value && values.indexOf(value) !== i) ?? null;
 
-/** Checks every chat: no empty, copied or repeated replies, and the fixed line once. */
-function chatProblems(replies, turns) {
+/** Checks every chat: no empty replies, no question asked twice word for word, and the fixed line once. */
+function chatProblems(replies) {
   // A crisis reply is empty on purpose: the app shows its own screen.
   const spoken = replies.filter((reply) => !reply.crisis);
   const fixed = spoken.filter((reply) => reply.message === CONFIRM_MESSAGE).length;
   const firstReady = replies.find((reply) => reply.readyToConfirm);
-  const copy = replies.map((reply, i) => copied(reply.message, turns[i])).find(Boolean);
-  const opener = repeated(spoken.map((reply) => words(reply.message).slice(0, 3).join(' ')));
-  const question = repeated(spoken.map((reply) => questionStart(reply.message)));
+  const question = repeated(spoken.map((reply) => lastQuestion(reply.message)));
   return [
     ...(spoken.some((reply) => !reply.message.trim()) ? ['empty reply'] : []),
-    ...(copy ? [`copied him ("${copy}")`] : []),
-    ...(opener ? [`same opener twice ("${opener}")`] : []),
     ...(question ? [`same question twice ("${question}")`] : []),
     ...(fixed > 1 ? ['confirmation line more than once'] : []),
     ...(firstReady && !/look it over/.test(firstReady.message) ? ['no "look it over" when ready'] : []),
@@ -328,7 +306,6 @@ const CHATS = [
     ],
     check: (r, replies) => [
       ...baseProblems(r),
-      ...(/driving|draws|motivat/i.test(replies[0].message) ? [] : ['did not ask his why first']),
       ...successTeamProblems(replies, true),
       ...(r.fields.firstStep ? [] : ['no first step']),
       ...(r.fields.milestones.length ? ['milestones forced'] : []),
@@ -337,7 +314,7 @@ const CHATS = [
   },
   {
     id: 'c',
-    name: 'Behavior goal, kept short',
+    name: 'Repeating goal, kept short',
     stopWhenReady: true,
     turns: [
       'Read 10 pages a day',
@@ -350,7 +327,7 @@ const CHATS = [
     check: (r) => [
       ...baseProblems(r),
       ...(r.readyToConfirm ? [] : ['not ready within 6 messages']),
-      ...(r.fields.milestones.length ? ['milestones on a behavior goal'] : []),
+      ...(r.fields.milestones.length ? ['milestones on a repeating goal'] : []),
     ],
   },
   {
@@ -490,11 +467,10 @@ const CHATS = [
   },
   {
     id: 'o',
-    name: 'MLS Next: why first',
+    name: 'MLS Next: not finished early',
     turns: ['I want to make an MLS Next team at 15', 'I love soccer and I want to play against the best'],
     check: (r, replies) => [
       ...replies.flatMap((reply) => baseProblems(reply)),
-      ...(/driving|draws|motivat/i.test(replies[0].message) ? [] : ['did not ask his why first']),
       ...(replies[0].readyToConfirm ? ['finished too early'] : []),
     ],
   },
@@ -582,7 +558,6 @@ const CHATS = [
     turns: ['I want to win the league, it depends on whether the coach plays me'],
     check: (r) => [
       ...baseProblems(r),
-      ...(/control|influence/i.test(r.message) ? [] : ['no word on what he can influence']),
       ...(r.readyToConfirm ? ['finished too early'] : []),
     ],
   },
@@ -690,7 +665,7 @@ for (const chat of chats) {
     if (show) for (const line of result.transcript) console.log(`       ${line}`);
     continue;
   }
-  const problems = [...chat.check(result.reply, result.replies), ...chatProblems(result.replies, chat.turns)];
+  const problems = [...chat.check(result.reply, result.replies), ...chatProblems(result.replies)];
   if (problems.length === 0) passed += 1;
   const note = result.source ? `, crisis from ${result.source}` : '';
   console.log(

@@ -23,7 +23,7 @@ export const MILESTONE_TEXT_MAX = 100;
 export const CONFIRM_MESSAGE =
   "I think we have a good start. Want to look it over? Save it if it feels right, or tell me what you'd change.";
 const SUCCESS_TEAM = /Success Team/i;
-const SUCCESS_TEAM_NOTE = 'Deliver the Success Team message now; do not show the goal yet.';
+const SUCCESS_TEAM_NOTE = 'Deliver the Success Team message now; keep readyToConfirm false.';
 const SUCCESS_TEAM_REPEAT_NOTE =
   'The Success Team message was already given; do not repeat it.';
 const EMPTY_NOTE = 'Your last reply had an empty message. Write the message this time.';

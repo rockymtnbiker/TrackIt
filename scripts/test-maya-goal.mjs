@@ -134,7 +134,7 @@ const FAITHS =
   /\b(christian(ity)?|catholic(ism)?|protestant|muslim|islam(ic)?|jew(ish)?|judaism|hindu(ism)?|buddhis[tm]|latter-day|mormon|bible|quran|other (faiths|religions))\b/i;
 
 /** In the app Maya opens first, so every chat starts with her opening line. */
-const OPENING = `I'm ${MAYA_NAME}, your AI assistant. What do you want to work toward?`;
+const OPENING = `I'm ${MAYA_NAME}, your AI assistant. What goal would you like to work on?`;
 
 /**
  * Each chat: what he says, in order (each a turn), and a check on the final reply.

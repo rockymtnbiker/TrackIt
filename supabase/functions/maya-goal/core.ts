@@ -360,7 +360,9 @@ export async function askMaya(input: AskInput): Promise<MayaReply | Unavailable>
     return successTeamOnce(input, reply);
   }
   // The Success Team message came before there is any step: one retry, then whatever she says.
-  if (reply.showSuccessTeamChoice && !hasSteps(reply.fields)) {
+  // Repeats and adds_up goals can't hold a first step, so they are skipped.
+  const canHoldStep = reply.fields.type === 'one_time' || reply.fields.type === null;
+  if (reply.showSuccessTeamChoice && canHoldStep && !hasSteps(reply.fields)) {
     const second = await askFilled(input, FIRST_STEP_NOTE);
     if (!('unavailable' in second)) {
       reply = second;

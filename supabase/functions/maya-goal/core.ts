@@ -24,6 +24,13 @@ export const CONFIRM_MESSAGE =
   "I think we have a good start. Want to look it over? Save it if it feels right, or tell me what you'd change.";
 const SUCCESS_TEAM = /Success Team/i;
 const SUCCESS_TEAM_NOTE = 'Deliver the Success Team message now; do not show the goal yet.';
+const SUCCESS_TEAM_REPEAT_NOTE =
+  'The Success Team message was already given; do not repeat it.';
+const EMPTY_NOTE = 'Your last reply had an empty message. Write the message this time.';
+/** When the model writes nothing twice. */
+export const EMPTY_READY_MESSAGE =
+  "Sounds good. Save it whenever you're ready, or tell me what you'd change.";
+export const EMPTY_MESSAGE = 'Tell me a little more about that.';
 const OPENAI_TIMEOUT_MS = 25_000;
 const RETRY_STATUSES = [429, 500, 502, 503, 504];
 const RETRY_DELAY_MS = 1_500;
@@ -343,25 +350,64 @@ type AskInput = {
 
 /** Asks the chat model for Maya's next reply. Never throws. */
 export async function askMaya(input: AskInput): Promise<MayaReply | Unavailable> {
-  const reply = await askWithRetry(input);
-  if ('unavailable' in reply || !skippedSuccessTeam(input.request, reply)) {
+  const reply = await askFilled(input);
+  if ('unavailable' in reply || reply.crisis) {
     return reply;
   }
-  const second = await askWithRetry(input, SUCCESS_TEAM_NOTE);
-  if ('unavailable' in second) {
-    return reply;
+  if (successTeamGiven(input.request)) {
+    return successTeamOnce(input, reply);
   }
-  const delivered = !second.readyToConfirm && SUCCESS_TEAM.test(second.message);
-  return second.crisis || delivered ? second : reply;
+  // A planned goal is about to be shown, but she never gave the Success Team message.
+  if (reply.readyToConfirm && reply.fields.milestones.length > 0) {
+    const second = await askFilled(input, SUCCESS_TEAM_NOTE);
+    if ('unavailable' in second) {
+      return reply;
+    }
+    const delivered = !second.readyToConfirm && SUCCESS_TEAM.test(second.message);
+    return second.crisis || delivered ? second : reply;
+  }
+  return reply;
 }
 
-/** A planned goal is about to be shown, but she never gave the Success Team message. */
-function skippedSuccessTeam(request: MayaRequest, reply: MayaReply): boolean {
-  return (
-    reply.readyToConfirm &&
-    reply.fields.milestones.length > 0 &&
-    !request.messages.some((message) => message.role === 'maya' && SUCCESS_TEAM.test(message.text))
+function successTeamGiven(request: MayaRequest): boolean {
+  return request.messages.some(
+    (message) => message.role === 'maya' && SUCCESS_TEAM.test(message.text),
   );
+}
+
+/** After the Success Team message: never its buttons again, and one retry if she repeats it. */
+async function successTeamOnce(
+  input: AskInput,
+  reply: MayaReply,
+): Promise<MayaReply | Unavailable> {
+  const first = { ...reply, showSuccessTeamChoice: false };
+  if (!SUCCESS_TEAM.test(reply.message)) {
+    return first;
+  }
+  const second = await askFilled(input, SUCCESS_TEAM_REPEAT_NOTE);
+  if ('unavailable' in second || SUCCESS_TEAM.test(second.message)) {
+    return first;
+  }
+  return { ...second, showSuccessTeamChoice: false };
+}
+
+/** Never an empty message: one retry, then a fixed line. A crisis reply is empty on purpose. */
+async function askFilled(input: AskInput, note?: string): Promise<MayaReply | Unavailable> {
+  const isEmpty = (reply: MayaReply) => !reply.message && !reply.crisis;
+  const first = await askWithRetry(input, note);
+  if ('unavailable' in first || !isEmpty(first)) {
+    return first;
+  }
+  const second = await askWithRetry(input, note ? `${note} ${EMPTY_NOTE}` : EMPTY_NOTE);
+  const reply = 'unavailable' in second ? first : second;
+  if (!isEmpty(reply)) {
+    return reply;
+  }
+  return {
+    ...reply,
+    message: reply.readyToConfirm ? EMPTY_READY_MESSAGE : EMPTY_MESSAGE,
+    showSuccessTeamChoice: false,
+  };
 }
 
 /** One retry when OpenAI is busy. */
@@ -390,6 +436,7 @@ function changedMaterially(before: GoalFields, after: GoalFields): boolean {
   );
 }
 
+/** One call. The message may come back empty: askFilled handles that. */
 async function askOnce(input: AskInput, note?: string): Promise<MayaReply | Unavailable> {
   const { apiKey, model, request, under18 } = input;
   if (userMessageCount(request.messages) >= MAX_USER_MESSAGES) {
@@ -467,12 +514,17 @@ async function askOnce(input: AskInput, note?: string): Promise<MayaReply | Unav
     };
     const choice = payload.choices?.[0];
     const content = choice?.message?.content;
-    if (!content) {
-      const refused = choice?.message?.refusal ? ', model refused' : '';
+    if (choice?.message?.refusal) {
+      return { unavailable: true, reason: 'error', detail: 'model refused' };
+    }
+    // Nothing written, or cut off at the token limit: an empty message, with the goal as it was.
+    if (!content || choice?.finish_reason === 'length') {
       return {
-        unavailable: true,
-        reason: 'error',
-        detail: `no reply content (finish_reason ${choice?.finish_reason ?? 'none'}${refused})`,
+        message: '',
+        fields: request.fields,
+        readyToConfirm: request.readyToConfirm,
+        showSuccessTeamChoice: false,
+        crisis: false,
       };
     }
     parsed = JSON.parse(content) as Record<string, unknown>;
@@ -503,9 +555,6 @@ async function askOnce(input: AskInput, note?: string): Promise<MayaReply | Unav
     (message) => message.role === 'maya' && message.text === CONFIRM_MESSAGE,
   );
   const message = readyToConfirm && !confirmShown ? CONFIRM_MESSAGE : written;
-  if (!message) {
-    return { unavailable: true, reason: 'error', detail: 'reply had an empty message' };
-  }
   // Showing the goal wins, so the buttons can never keep him from it.
   const showSuccessTeamChoice = parsed.showSuccessTeamChoice === true && !readyToConfirm;
   return { message, fields, readyToConfirm, showSuccessTeamChoice, crisis: false };

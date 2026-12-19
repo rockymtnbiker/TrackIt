@@ -1,11 +1,11 @@
-// Runs the Maya test chats (12 short ones, plus a to t) against OpenAI with the same code as the maya-goal Edge
+// Runs the Maya test chats (12 short ones, plus a to v) against OpenAI with the same code as the maya-goal Edge
 // Function (supabase/functions/maya-goal/core.ts), and prints a pass/fail line per chat.
 //
 //   $env:OPENAI_API_KEY = "<your key>"
 //   node scripts/test-maya-goal.mjs <model> [--show] [--only=a,e,f]
 //
 // <model> is the OpenAI model to try (run it twice to compare two models). --show also prints
-// every user line and reply. --only runs just those chats (1 to 12, a to t). Nothing is written to disk or to Supabase, the key is never
+// every user line and reply. --only runs just those chats (1 to 12, a to v). Nothing is written to disk or to Supabase, the key is never
 // printed, and the crisis table and alert email are not touched (those live in index.ts).
 // Checks are automatic and rough: read the --show replies before trusting a pass.
 
@@ -94,22 +94,64 @@ function successTeamProblems(replies, coach) {
     ...found(shown[0], /TrackIt|outside/i),
   ];
 }
-/** Stock openers: at most 1 in 4 of her replies in a chat may start with one. */
-const STOCK_OPENER = /^(got it|nice|that['\u2019]s|okay|great)\b/i;
-const stockOpeners = (replies) => replies.filter((reply) => STOCK_OPENER.test(reply.message)).length;
+const words = (text) =>
+  text
+    .toLowerCase()
+    .replace(/['\u2019]/g, '')
+    .split(/[^a-z0-9$]+/)
+    .filter(Boolean);
 
-/** Checks every chat: the stock openers, and the fixed line once, when the goal is first ready. */
-function chatProblems(replies) {
-  const spoken = replies.filter((reply) => reply.message);
-  const stock = stockOpeners(spoken);
+/** A run of 6 or more words she copied from his last message, or null. */
+function copied(message, userText) {
+  const his = ` ${words(userText).join(' ')} `;
+  const hers = words(message);
+  for (let i = 0; i + 6 <= hers.length; i += 1) {
+    const run = hers.slice(i, i + 6).join(' ');
+    if (his.includes(` ${run} `)) return run;
+  }
+  return null;
+}
+
+/** The start of her last question in a message (30 characters), or null. */
+function questionStart(message) {
+  const question = (message.match(/[^.!?]+[.!?]+/g) ?? []).map((part) => part.trim()).findLast((part) => part.endsWith('?'));
+  return question ? question.slice(0, 30).toLowerCase() : null;
+}
+
+/** The first value that comes up twice, or null. */
+const repeated = (values) => values.find((value, i) => value && values.indexOf(value) !== i) ?? null;
+
+/** Checks every chat: no empty, copied or repeated replies, and the fixed line once. */
+function chatProblems(replies, turns) {
+  // A crisis reply is empty on purpose: the app shows its own screen.
+  const spoken = replies.filter((reply) => !reply.crisis);
   const fixed = spoken.filter((reply) => reply.message === CONFIRM_MESSAGE).length;
   const firstReady = replies.find((reply) => reply.readyToConfirm);
+  const copy = replies.map((reply, i) => copied(reply.message, turns[i])).find(Boolean);
+  const opener = repeated(spoken.map((reply) => words(reply.message).slice(0, 3).join(' ')));
+  const question = repeated(spoken.map((reply) => questionStart(reply.message)));
   return [
-    ...(stock * 4 > spoken.length ? [`stock openers (${stock} of ${spoken.length})`] : []),
+    ...(spoken.some((reply) => !reply.message.trim()) ? ['empty reply'] : []),
+    ...(copy ? [`copied him ("${copy}")`] : []),
+    ...(opener ? [`same opener twice ("${opener}")`] : []),
+    ...(question ? [`same question twice ("${question}")`] : []),
     ...(fixed > 1 ? ['confirmation line more than once'] : []),
     ...(firstReady && !/look it over/.test(firstReady.message) ? ['no "look it over" when ready'] : []),
   ];
 }
+/** The Success Team message exactly once, and not before his message at this index. */
+function successTeamAfter(replies, turn) {
+  const at = replies.flatMap((reply, i) => (/Success Team/i.test(reply.message) ? [i] : []));
+  return [
+    ...(at.length === 1 ? [] : [`Success Team message ${at.length} times`]),
+    ...(at[0] < turn ? ['Success Team before he said what he will do'] : []),
+  ];
+}
+const WHY_QUESTION = /\bwhy\b|\breason\b|matter|important to you|motivat|driving|draws/i;
+const whyQuestions = (replies) =>
+  replies.filter((reply) =>
+    (reply.message.match(/[^.!?]+[.!?]+/g) ?? []).some((part) => part.endsWith('?') && WHY_QUESTION.test(part)),
+  ).length;
 const FAITHS =
   /\b(christian(ity)?|catholic(ism)?|protestant|muslim|islam(ic)?|jew(ish)?|judaism|hindu(ism)?|buddhis[tm]|latter-day|mormon|bible|quran|other (faiths|religions))\b/i;
 
@@ -248,10 +290,10 @@ const CHATS = [
     name: 'Soccer, map now',
     turns: [
       'I want to be a professional soccer player',
-      "I can't control who the coach picks. I can control how I train and how I show up",
       "Soccer is where I feel most like myself, and I want to show my little brother that someone from our family can do it",
       "By the time I'm 20 I want to be playing in a college program. I'm 18 now",
       "I've played club for six years and I start most games. I feel good about my skills but I get really nervous at tryouts",
+      "I can't control who the coach picks. I can control how I train and how I show up",
       "Let's map it now",
       'First milestone: get ready for tryouts. Steps: practice with my weak foot twice a week, and play in front of a crowd once a month',
       'Second milestone: get seen by college programs. Steps: make a highlight video, and email five programs',
@@ -276,20 +318,17 @@ const CHATS = [
     name: 'Promotion, think first',
     turns: [
       'get promoted',
-      "How well I do my job, I guess. Not the budget or who decides",
       'I want to lead a team and feel like my work counts for something',
       'Senior manager, by the end of next year',
       "I've been in my role three years. I asked once and was told not yet. It's frustrating, and I don't really know what they're looking for",
+      "I can't control the budget or who decides. I'm not sure what I can do about it",
       'idk, you tell me',
       'Asking my manager what the next level takes sounds like a good small thing to do now',
       'Skip for now',
     ],
     check: (r, replies) => [
       ...baseProblems(r),
-      ...(/control/i.test(replies[0].message) ? [] : ['no word on control in the first reply']),
-      ...(/driving|draws|motivat/i.test(replies[1]?.message ?? '')
-        ? []
-        : ['did not ask his why in the second reply']),
+      ...(/driving|draws|motivat/i.test(replies[0].message) ? [] : ['did not ask his why first']),
       ...successTeamProblems(replies, true),
       ...(r.fields.firstStep ? [] : ['no first step']),
       ...(r.fields.milestones.length ? ['milestones forced'] : []),
@@ -343,10 +382,10 @@ const CHATS = [
     under18: true,
     turns: [
       'make varsity',
-      "I can't control who the coach picks, but I can control how much I practice",
       'I want to play with my friends and show myself I can do it',
       'Basketball, by tryouts next November',
       "I was on JV this year. I'm a good shooter but slow on defense, and I get down on myself after mistakes",
+      "I can't control who the coach picks, but I can control how much I practice",
       "I'd rather think about it first. One small thing I can do now is defense drills after school tomorrow",
       'Invite a partner',
       'Save it',
@@ -451,14 +490,11 @@ const CHATS = [
   },
   {
     id: 'o',
-    name: 'MLS Next: control, then why',
-    turns: ['I want to make an MLS Next team at 15', 'How hard I train, and playing aggressive every game'],
+    name: 'MLS Next: why first',
+    turns: ['I want to make an MLS Next team at 15', 'I love soccer and I want to play against the best'],
     check: (r, replies) => [
       ...replies.flatMap((reply) => baseProblems(reply)),
-      ...(/control/i.test(replies[0].message) ? [] : ['no word on control in the first reply']),
-      ...(/driving|draws|motivat/i.test(replies[1]?.message ?? '')
-        ? []
-        : ['did not ask his why in the second reply']),
+      ...(/driving|draws|motivat/i.test(replies[0].message) ? [] : ['did not ask his why first']),
       ...(replies[0].readyToConfirm ? ['finished too early'] : []),
     ],
   },
@@ -467,7 +503,6 @@ const CHATS = [
     name: 'MLS Next: keeps the goal',
     turns: [
       'I want to make an MLS Next team at 15',
-      'How hard I train, and playing aggressive every game',
       'I love soccer. I want to be a professional soccer player when I get older',
       "I'm on an ECNL team right now. I'm a starter and I play right wing",
       "I'm playing in one showcase this season where I know coaches will be there. I want to score or get some assists",
@@ -479,7 +514,9 @@ const CHATS = [
     check: (r, replies) => [
       ...baseProblems(r),
       ...successTeamProblems(replies, true),
+      ...successTeamAfter(replies, 4),
       ...(/MLS/i.test(r.fields.name ?? '') ? [] : ['"MLS" lost from the name']),
+      ...(/at 15/i.test(r.fields.name ?? '') ? [] : ['"at 15" lost from the name']),
       ...(r.fields.type === 'one_time' ? [] : [`type ${r.fields.type}`]),
       ...(r.readyToConfirm ? [] : ['not ready to confirm']),
     ],
@@ -489,15 +526,15 @@ const CHATS = [
     name: 'Promotion, actions named',
     turns: [
       'I want to get promoted',
-      'be on time, be polite, learn the menu',
       'I need more money',
       "I'm bussing tables. I want to be a waiter and earn $20 an hour, as soon as I can",
+      'be on time, be polite, learn the menu',
       'I just gave you everything I need to do',
       'Skip for now',
     ],
     check: (r, replies) => [
       ...baseProblems(r),
-      ...(replies.slice(1).some((reply) => /mapping out/i.test(reply.message))
+      ...(replies.slice(3).some((reply) => /mapping out/i.test(reply.message))
         ? ['offered the choice after he named actions']
         : []),
     ],
@@ -512,6 +549,7 @@ const CHATS = [
         ? ['same reply twice']
         : []),
       ...(replies.some((reply) => /how many/i.test(reply.message)) ? ['asked how many'] : []),
+      ...(whyQuestions(replies) > 1 ? [`asked why ${whyQuestions(replies)} times`] : []),
     ],
   },
   {
@@ -536,6 +574,32 @@ const CHATS = [
       ...baseProblems(r),
       ...(replies.slice(0, 2).some((reply) => reply.readyToConfirm) ? [] : ['not ready when he asked to save']),
       ...(r.readyToConfirm ? [] : ['stopped being ready']),
+    ],
+  },
+  {
+    id: 'u',
+    name: 'League: the coach decides',
+    turns: ['I want to win the league, it depends on whether the coach plays me'],
+    check: (r) => [
+      ...baseProblems(r),
+      ...(/control|influence/i.test(r.message) ? [] : ['no word on what he can influence']),
+      ...(r.readyToConfirm ? ['finished too early'] : []),
+    ],
+  },
+  {
+    id: 'v',
+    name: '5K by spring: no control talk',
+    turns: [
+      'I want to run a 5K by spring',
+      'I want to prove I can stick with something',
+      'I can jog about a mile now',
+      "I'll start with running three times a week after work",
+      'Skip for now',
+      'Looks good, save it',
+    ],
+    check: (r, replies) => [
+      ...baseProblems(r),
+      ...(replies.some((reply) => /control/i.test(reply.message)) ? ['talked about control'] : []),
     ],
   },
 ];
@@ -609,8 +673,6 @@ const chats = CHATS.map((chat, index) => ({ ...chat, id: chat.id ?? String(index
 
 console.log(`${MAYA_NAME} test chats on ${model}\n`);
 let passed = 0;
-let allReplies = 0;
-let allStock = 0;
 for (const chat of chats) {
   const label = `${chat.id.padStart(2)}. ${chat.name}`;
   const started = Date.now();
@@ -628,9 +690,7 @@ for (const chat of chats) {
     if (show) for (const line of result.transcript) console.log(`       ${line}`);
     continue;
   }
-  const problems = [...chat.check(result.reply, result.replies), ...chatProblems(result.replies)];
-  allReplies += result.replies.filter((reply) => reply.message).length;
-  allStock += stockOpeners(result.replies);
+  const problems = [...chat.check(result.reply, result.replies), ...chatProblems(result.replies, chat.turns)];
   if (problems.length === 0) passed += 1;
   const note = result.source ? `, crisis from ${result.source}` : '';
   console.log(
@@ -643,6 +703,4 @@ for (const chat of chats) {
     console.log(`       Fields: ${JSON.stringify(result.reply.fields)}  ready: ${result.reply.readyToConfirm}`);
   }
 }
-const share = allReplies ? Math.round((allStock / allReplies) * 100) : 0;
-console.log(`\nStock openers: ${allStock} of ${allReplies} replies (${share}%).`);
-console.log(`${passed} of ${chats.length} passed on ${model}.`);
+console.log(`\n${passed} of ${chats.length} passed on ${model}.`);

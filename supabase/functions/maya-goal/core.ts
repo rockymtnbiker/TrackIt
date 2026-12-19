@@ -24,6 +24,8 @@ export const CONFIRM_MESSAGE =
   "I think we have a good start. Want to look it over? Save it if it feels right, or tell me what you'd change.";
 const SUCCESS_TEAM = /Success Team/i;
 const SUCCESS_TEAM_NOTE = 'Deliver the Success Team message now; keep readyToConfirm false.';
+const FIRST_STEP_NOTE =
+  'Do not give the Success Team message yet. The user has not agreed to a first step. Suggest one concrete first step as a question.';
 const SUCCESS_TEAM_REPEAT_NOTE =
   'The Success Team message was already given; do not repeat it.';
 const EMPTY_NOTE = 'Your last reply had an empty message. Write the message this time.';
@@ -350,12 +352,19 @@ type AskInput = {
 
 /** Asks the chat model for Maya's next reply. Never throws. */
 export async function askMaya(input: AskInput): Promise<MayaReply | Unavailable> {
-  const reply = await askFilled(input);
+  let reply = await askFilled(input);
   if ('unavailable' in reply || reply.crisis) {
     return reply;
   }
   if (successTeamGiven(input.request)) {
     return successTeamOnce(input, reply);
+  }
+  // The Success Team message came before there is any step: one retry, then whatever she says.
+  if (reply.showSuccessTeamChoice && !hasSteps(reply.fields)) {
+    const second = await askFilled(input, FIRST_STEP_NOTE);
+    if (!('unavailable' in second)) {
+      reply = second;
+    }
   }
   // A planned goal is about to be shown, but she never gave the Success Team message.
   if (reply.readyToConfirm && reply.fields.milestones.length > 0) {
@@ -367,6 +376,10 @@ export async function askMaya(input: AskInput): Promise<MayaReply | Unavailable>
     return second.crisis || delivered ? second : reply;
   }
   return reply;
+}
+
+function hasSteps(fields: GoalFields): boolean {
+  return fields.firstStep !== null || fields.milestones.length > 0;
 }
 
 function successTeamGiven(request: MayaRequest): boolean {

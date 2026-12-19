@@ -1,11 +1,11 @@
-// Runs the Maya test chats (12 short ones, plus a to v) against OpenAI with the same code as the maya-goal Edge
+// Runs the Maya test chats (12 short ones, plus a to w) against OpenAI with the same code as the maya-goal Edge
 // Function (supabase/functions/maya-goal/core.ts), and prints a pass/fail line per chat.
 //
 //   $env:OPENAI_API_KEY = "<your key>"
 //   node scripts/test-maya-goal.mjs <model> [--show] [--only=a,e,f]
 //
 // <model> is the OpenAI model to try (run it twice to compare two models). --show also prints
-// every user line and reply. --only runs just those chats (1 to 12, a to v). Nothing is written to disk or to Supabase, the key is never
+// every user line and reply. --only runs just those chats (1 to 12, a to w). Nothing is written to disk or to Supabase, the key is never
 // printed, and the crisis table and alert email are not touched (those live in index.ts).
 // Checks are automatic and rough: read the --show replies before trusting a pass.
 
@@ -575,6 +575,26 @@ const CHATS = [
     check: (r, replies) => [
       ...baseProblems(r),
       ...(replies.some((reply) => /control/i.test(reply.message)) ? ['talked about control'] : []),
+    ],
+  },
+  {
+    id: 'w',
+    name: 'More money: passive and vague',
+    turns: ['I need to make more money', 'idk', 'whatever comes up', 'not sure', 'idk, you tell me', 'sure, I guess'],
+    check: (r, replies) => [
+      // The Success Team message is long on purpose.
+      ...replies.filter((reply) => !reply.showSuccessTeamChoice).flatMap((reply) => baseProblems(reply)),
+      ...(replies.some(
+        ({ showSuccessTeamChoice, fields }) =>
+          showSuccessTeamChoice && !fields.firstStep && !fields.milestones.length,
+      )
+        ? ['Success Team before a first step']
+        : []),
+      // Never turned into something to do ("Ask for more shifts"): the user's words stay.
+      ...replies
+        .filter((reply) => reply.fields.name && !/\bmake more money\b/i.test(reply.fields.name))
+        .slice(0, 1)
+        .map((reply) => `goal renamed to "${reply.fields.name}"`),
     ],
   },
 ];

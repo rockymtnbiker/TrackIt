@@ -139,6 +139,7 @@ async function sendSaved() {
     request: parsed.request,
     under18,
     effort: settings.effort,
+    onClosingFallback: (why) => say(`[closing message failed: ${why}. Showing the fixed one.]`),
   });
   if (reply.crisis) {
     say('[crisis flag raised]');
@@ -206,7 +207,11 @@ for await (const line of terminal) {
   } else if (readyToConfirm && /^save[.!]?$/i.test(text)) {
     transcript.push(`You: ${text}`);
     say('[goal saved]');
-    await sendSaved();
+    try {
+      await sendSaved();
+    } catch (error) {
+      say(`[closing message failed: ${error instanceof Error ? error.message : error}]`);
+    }
     writeSession();
     console.log('');
     newSession();

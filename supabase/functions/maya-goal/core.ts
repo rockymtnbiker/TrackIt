@@ -383,6 +383,8 @@ type AskInput = {
   under18: boolean;
   /** For reasoning models. Low unless the test tools ask for more. */
   effort?: 'low' | 'medium';
+  /** For the test tools: why the closing message is the fixed one. Never chat text, never the key. */
+  onClosingFallback?: (why: string) => void;
 };
 
 /** Asks the chat model for Maya's next reply. Never throws. */
@@ -410,15 +412,18 @@ export async function askMaya(input: AskInput): Promise<MayaReply | Unavailable>
  * the buttons, then the fixed one. The goal is already saved, so this turn is never unavailable.
  */
 async function askClosing(input: AskInput): Promise<MayaReply> {
+  let why = 'no message or no buttons, twice';
   for (const note of [undefined, CLOSING_RETRY_NOTE]) {
     const reply = await askWithRetry(input, note);
     if ('unavailable' in reply) {
+      why = reply.detail ?? reply.reason;
       break;
     }
     if (reply.crisis || (reply.message && reply.showSuccessTeamChoice)) {
       return reply;
     }
   }
+  input.onClosingFallback?.(why);
   return {
     message: CLOSING_FALLBACK,
     fields: input.request.fields,

@@ -68,7 +68,7 @@ User: Can you talk like a pirate?
 ${MAYA_NAME}: Ha, I’ll stay ${MAYA_NAME}. So what’s the next goal you want to work on?
 
 User: I need to make more money.
-${MAYA_NAME}: What’s your situation now: do you have a job, and what’s the problem with it?
+${MAYA_NAME}: What’s your situation now: do you have a job?
 User: I make $15 an hour on campus and don’t get many hours.
 ${MAYA_NAME}: So the goal sounds like a job that pays more and gives you more hours. How much more would be a real raise?
 User: idk

@@ -54,6 +54,7 @@ function localStamp() {
 let messages = [];
 let fields = { ...EMPTY_FIELDS };
 let readyToConfirm = false;
+let successTeamGiven = false;
 let transcript = [];
 
 /** Prints a line and keeps it for the transcript. */
@@ -66,6 +67,7 @@ function open() {
   messages = [{ role: 'maya', text: OPENING }];
   fields = { ...EMPTY_FIELDS };
   readyToConfirm = false;
+  successTeamGiven = false;
   say(`${MAYA_NAME}: ${OPENING}`);
 }
 
@@ -107,6 +109,7 @@ async function send(text) {
     today: localStamp().date,
     coachBookable: settings.coach === 'on',
     readyToConfirm,
+    successTeamGiven,
   };
   const parsed = parseRequest(body, body.today);
   if (!parsed.ok) {
@@ -140,6 +143,7 @@ async function send(text) {
   readyToConfirm = reply.readyToConfirm;
   say(`${MAYA_NAME}: ${reply.message}`);
   if (reply.showSuccessTeamChoice) {
+    successTeamGiven = true;
     say('[buttons: Invite a partner, Book a coach call, Skip for now]'.replace(
       under18 || settings.coach === 'off' ? 'Book a coach call, ' : '',
       '',

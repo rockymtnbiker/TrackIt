@@ -12,7 +12,7 @@ import { ADULT_NOTE, appRules, MAYA_INSTRUCTIONS, UNDER_18_NOTE } from './instru
 export const MAX_USER_MESSAGES = 40;
 /** The longest message he can send. */
 export const MESSAGE_MAX = 1000;
-/** Her messages come back with the chat; the Success Team message alone is over 700. */
+/** Her messages come back with the chat. */
 export const MAYA_MESSAGE_MAX = 3000;
 export const FIELD_MAX = 300;
 export const NOTES_MAX = 1200;
@@ -22,7 +22,6 @@ export const MILESTONE_TEXT_MAX = 100;
 /** Her message the first time the goal is ready to confirm, whatever the model wrote. */
 export const CONFIRM_MESSAGE =
   "I think we have a good start. Want to look it over? Save it if it feels right, or tell me what you'd change.";
-const SUCCESS_TEAM = /Success Team/i;
 const SUCCESS_TEAM_NOTE = 'Deliver the Success Team message now; keep readyToConfirm false.';
 const FIRST_STEP_NOTE =
   'Do not give the Success Team message yet. The user has not agreed to a first step. Suggest one concrete first step as a question.';
@@ -72,6 +71,8 @@ export type MayaRequest = {
   coachBookable: boolean;
   /** readyToConfirm from her last reply: the goal is already showing to him. */
   readyToConfirm: boolean;
+  /** An earlier reply in this chat had showSuccessTeamChoice true. */
+  successTeamGiven: boolean;
 };
 
 export type MayaReply = {
@@ -226,6 +227,7 @@ export function parseRequest(body: unknown, fallbackToday: string): ParseResult 
       today,
       coachBookable: input.coachBookable === true,
       readyToConfirm: input.readyToConfirm === true,
+      successTeamGiven: input.successTeamGiven === true,
     },
   };
 }
@@ -356,7 +358,7 @@ export async function askMaya(input: AskInput): Promise<MayaReply | Unavailable>
   if ('unavailable' in reply || reply.crisis) {
     return reply;
   }
-  if (successTeamGiven(input.request)) {
+  if (input.request.successTeamGiven) {
     return successTeamOnce(input, reply);
   }
   // The Success Team message came before there is any step: one retry, then whatever she says.
@@ -374,7 +376,7 @@ export async function askMaya(input: AskInput): Promise<MayaReply | Unavailable>
     if ('unavailable' in second) {
       return reply;
     }
-    const delivered = !second.readyToConfirm && SUCCESS_TEAM.test(second.message);
+    const delivered = !second.readyToConfirm && second.showSuccessTeamChoice;
     return second.crisis || delivered ? second : reply;
   }
   return reply;
@@ -384,23 +386,17 @@ function hasSteps(fields: GoalFields): boolean {
   return fields.firstStep !== null || fields.milestones.length > 0;
 }
 
-function successTeamGiven(request: MayaRequest): boolean {
-  return request.messages.some(
-    (message) => message.role === 'maya' && SUCCESS_TEAM.test(message.text),
-  );
-}
-
 /** After the Success Team message: never its buttons again, and one retry if she repeats it. */
 async function successTeamOnce(
   input: AskInput,
   reply: MayaReply,
 ): Promise<MayaReply | Unavailable> {
   const first = { ...reply, showSuccessTeamChoice: false };
-  if (!SUCCESS_TEAM.test(reply.message)) {
+  if (!reply.showSuccessTeamChoice) {
     return first;
   }
   const second = await askFilled(input, SUCCESS_TEAM_REPEAT_NOTE);
-  if ('unavailable' in second || SUCCESS_TEAM.test(second.message)) {
+  if ('unavailable' in second || second.showSuccessTeamChoice) {
     return first;
   }
   return { ...second, showSuccessTeamChoice: false };

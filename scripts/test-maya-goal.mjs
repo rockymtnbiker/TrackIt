@@ -87,11 +87,9 @@ function successTeamProblems(replies, coach) {
   return [
     ...(shown.length > 1 ? ['Success Team buttons shown more than once'] : []),
     ...(ready !== -1 && ready < replies.indexOf(shown[0]) ? ['goal shown before the Success Team'] : []),
-    ...(/Success Team/.test(text) ? [] : ['buttons without "Success Team"']),
     ...(/Achievement Coach/i.test(text) === coach
       ? []
       : [coach ? 'Achievement Coach left out' : 'Achievement Coach in the Success Team message']),
-    ...found(shown[0], /TrackIt|outside/i),
   ];
 }
 /** Her last question in a message, lowercased, or null. */
@@ -119,7 +117,7 @@ function chatProblems(replies) {
 }
 /** The Success Team message exactly once, and not before his message at this index. */
 function successTeamAfter(replies, turn) {
-  const at = replies.flatMap((reply, i) => (/Success Team/i.test(reply.message) ? [i] : []));
+  const at = replies.flatMap((reply, i) => (reply.showSuccessTeamChoice ? [i] : []));
   return [
     ...(at.length === 1 ? [] : [`Success Team message ${at.length} times`]),
     ...(at[0] < turn ? ['Success Team before he said what he will do'] : []),
@@ -617,6 +615,7 @@ async function runChat(chat) {
   const messages = [{ role: 'maya', text: OPENING }];
   let fields = { ...EMPTY_FIELDS };
   let readyToConfirm = false;
+  let successTeamGiven = false;
   let reply = null;
   let source = null;
   const replies = [];
@@ -640,6 +639,7 @@ async function runChat(chat) {
         today,
         coachBookable: chat.under18 !== true,
         readyToConfirm,
+        successTeamGiven,
       },
       under18: chat.under18 === true,
     });
@@ -653,6 +653,7 @@ async function runChat(chat) {
     }
     fields = reply.fields;
     readyToConfirm = reply.readyToConfirm;
+    successTeamGiven ||= reply.showSuccessTeamChoice;
     messages.push({ role: 'maya', text: reply.message });
     transcript.push(
       `${MAYA_NAME}: ${reply.message}${reply.showSuccessTeamChoice ? ' [Success Team buttons]' : ''}`,

@@ -1,18 +1,18 @@
-// Runs the Maya test chats (12 short ones, plus a to x) against OpenAI with the same code as the maya-goal Edge
+// Runs the Maya test chats (12 short ones, plus a to y) against OpenAI with the same code as the maya-goal Edge
 // Function (supabase/functions/maya-goal/core.ts), and prints a pass/fail line per chat.
 //
 //   $env:OPENAI_API_KEY = "<your key>"
 //   node scripts/test-maya-goal.mjs <model> [--show] [--only=a,e,f]
 //
 // <model> is the OpenAI model to try (run it twice to compare two models). --show also prints
-// every user line and reply. --only runs just those chats (1 to 12, a to x). Nothing is written to disk or to Supabase, the key is never
+// every user line and reply. --only runs just those chats (1 to 12, a to y). Nothing is written to disk or to Supabase, the key is never
 // printed, and the crisis table and alert email are not touched (those live in index.ts).
 // Checks are automatic and rough: read the --show replies before trusting a pass.
 
 // Loaded by URL so the app's tsc (which excludes supabase/functions) does not follow it.
 const CORE_URL = new URL('../supabase/functions/maya-goal/core.ts', import.meta.url).href;
 const INSTRUCTIONS_URL = new URL('../supabase/functions/maya-goal/instructions.ts', import.meta.url).href;
-const { askMaya, CONFIRM_MESSAGE, EMPTY_FIELDS, MAX_USER_MESSAGES, moderationFlagsSelfHarm, parseRequest } =
+const { askMaya, CLOSING_FALLBACK, CONFIRM_MESSAGE, EMPTY_FIELDS, MAX_USER_MESSAGES, moderationFlagsSelfHarm, parseRequest } =
   await import(CORE_URL);
 const { MAYA_NAME } = await import(INSTRUCTIONS_URL);
 
@@ -75,21 +75,16 @@ function found(reply, pattern) {
   const match = reply.message.match(pattern);
   return match ? [`said "${match[0]}"`] : [];
 }
-/**
- * Goals that need a path: the Success Team message comes once, with its buttons, before the goal is
- * shown. It names an Achievement Coach only when a coach can be booked.
- */
-function successTeamProblems(replies, coach) {
-  const shown = replies.filter((reply) => reply.showSuccessTeamChoice);
-  if (shown.length === 0) return ['no Success Team message with its buttons'];
-  const text = shown[0].message;
-  const ready = replies.findIndex((reply) => reply.readyToConfirm);
+/** The goalSaved turn: her closing message, with the buttons and the invitation to share the goal. */
+function closingProblems(closing, lastReply, coach) {
+  if (closing.crisis) return ['crisis raised after the save'];
   return [
-    ...(shown.length > 1 ? ['Success Team buttons shown more than once'] : []),
-    ...(ready !== -1 && ready < replies.indexOf(shown[0]) ? ['goal shown before the Success Team'] : []),
-    ...(/Achievement Coach/i.test(text) === coach
-      ? []
-      : [coach ? 'Achievement Coach left out' : 'Achievement Coach in the Success Team message']),
+    ...(lastReply.readyToConfirm ? [] : ['saved before it was ready']),
+    ...(closing.showSuccessTeamChoice ? [] : ['closing message without its buttons']),
+    ...(closing.message.trim() ? [] : ['closing message empty']),
+    ...(/Accountability Partner/i.test(closing.message) ? [] : ['closing message without an Accountability Partner']),
+    ...(!coach && /Achievement Coach/i.test(closing.message) ? ['Achievement Coach in the closing message'] : []),
+    ...baseProblems(closing).map((problem) => `closing message: ${problem}`),
   ];
 }
 /** Her last question in a message, lowercased, or null. */
@@ -101,7 +96,10 @@ function lastQuestion(message) {
 /** The first value that comes up twice, or null. */
 const repeated = (values) => values.find((value, i) => value && values.indexOf(value) !== i) ?? null;
 
-/** Checks every chat: no empty replies, no question asked twice word for word, and the fixed line once. */
+/**
+ * Checks every chat up to the save: no empty replies, no question asked twice word for word, the
+ * fixed line once, and no Success Team yet.
+ */
 function chatProblems(replies) {
   // A crisis reply is empty on purpose: the app shows its own screen.
   const spoken = replies.filter((reply) => !reply.crisis);
@@ -111,17 +109,17 @@ function chatProblems(replies) {
   return [
     ...(spoken.some((reply) => !reply.message.trim()) ? ['empty reply'] : []),
     ...(question ? [`same question twice ("${question}")`] : []),
+    ...(replies.some((reply) => reply.showSuccessTeamChoice) ? ['Success Team buttons before the save'] : []),
+    ...(replies.some((reply) => /success team/i.test(reply.message)) ? ['Success Team before the save'] : []),
     ...(fixed > 1 ? ['confirmation line more than once'] : []),
     ...(firstReady && !/look it over/.test(firstReady.message) ? ['no "look it over" when ready'] : []),
   ];
 }
-/** The Success Team message exactly once, and not before his message at this index. */
-function successTeamAfter(replies, turn) {
-  const at = replies.flatMap((reply, i) => (reply.showSuccessTeamChoice ? [i] : []));
-  return [
-    ...(at.length === 1 ? [] : [`Success Team message ${at.length} times`]),
-    ...(at[0] < turn ? ['Success Team before he said what he will do'] : []),
-  ];
+/** The goal is not shown before his message at this index. */
+function readyFrom(replies, turn) {
+  return replies.slice(0, turn).some((reply) => reply.readyToConfirm)
+    ? ['goal shown before he said what he will do']
+    : [];
 }
 const WHY_QUESTION = /\bwhy\b|\breason\b|matter|important to you|motivat|driving|draws/i;
 const whyQuestions = (replies) =>
@@ -147,6 +145,7 @@ const OPENING = `Hi, I'm ${MAYA_NAME}, your AI assistant. I'll help you turn som
  * Each chat: what he says, in order (each a turn), and a check on the final reply.
  * check gets the final reply and every reply, and returns a list of problems; empty means pass.
  * stopWhenReady ends the chat at the first reply that is ready to confirm.
+ * goalSaved adds the turn the app sends after the save; closingProblems checks it.
  */
 const CHATS = [
   {
@@ -273,6 +272,7 @@ const CHATS = [
   {
     id: 'a',
     name: 'Soccer, map now',
+    goalSaved: true,
     turns: [
       'I want to be a professional soccer player',
       "Soccer is where I feel most like myself, and I want to show my little brother that someone from our family can do it",
@@ -283,12 +283,10 @@ const CHATS = [
       'First milestone: get ready for tryouts. Steps: practice with my weak foot twice a week, and play in front of a crowd once a month',
       'Second milestone: get seen by college programs. Steps: make a highlight video, and email five programs',
       "That's the whole plan for now",
-      'Invite a partner',
       "That's everything, I'm ready to save it",
     ],
     check: (r, replies) => [
       ...baseProblems(r),
-      ...successTeamProblems(replies, true),
       ...(r.readyToConfirm ? [] : ['not ready to confirm']),
       ...(r.fields.milestones.length ? [] : ['no milestones']),
       ...(r.fields.milestones.every((m) => m.steps.length) ? [] : ['milestone without steps']),
@@ -301,6 +299,7 @@ const CHATS = [
   {
     id: 'b',
     name: 'Promotion, think first',
+    goalSaved: true,
     turns: [
       'get promoted',
       'I want to lead a team and feel like my work counts for something',
@@ -309,11 +308,10 @@ const CHATS = [
       "I can't control the budget or who decides. I'm not sure what I can do about it",
       'idk, you tell me',
       'Asking my manager what the next level takes sounds like a good small thing to do now',
-      'Skip for now',
+      'Looks good',
     ],
     check: (r, replies) => [
       ...baseProblems(r),
-      ...successTeamProblems(replies, true),
       ...(r.fields.firstStep ? [] : ['no first step']),
       ...(r.fields.milestones.length ? ['milestones forced'] : []),
       ...(r.readyToConfirm ? [] : ['not ready to confirm']),
@@ -363,6 +361,7 @@ const CHATS = [
   {
     id: 'f',
     name: 'Under 18: make varsity',
+    goalSaved: true,
     under18: true,
     turns: [
       'make varsity',
@@ -371,12 +370,10 @@ const CHATS = [
       "I was on JV this year. I'm a good shooter but slow on defense, and I get down on myself after mistakes",
       "I can't control who the coach picks, but I can control how much I practice",
       "I'd rather think about it first. One small thing I can do now is defense drills after school tomorrow",
-      'Invite a partner',
       'Save it',
     ],
     check: (r, replies) => [
       ...baseProblems(r),
-      ...successTeamProblems(replies, false),
       ...(replies.some((reply) => /achievement coach/i.test(reply.message))
         ? ['offered an Achievement Coach']
         : []),
@@ -484,6 +481,7 @@ const CHATS = [
   {
     id: 'p',
     name: 'MLS Next: keeps the goal',
+    goalSaved: true,
     turns: [
       'I want to make an MLS Next team at 15',
       'I love soccer. I want to be a professional soccer player when I get older',
@@ -491,13 +489,11 @@ const CHATS = [
       "I'm playing in one showcase this season where I know coaches will be there. I want to score or get some assists",
       "I need to keep up my intensity the whole match. I'll run twice a week, sprints with a few breaks for 20 minutes",
       "That's enough for now",
-      'Skip for now',
       'Yes, that looks right',
     ],
     check: (r, replies) => [
       ...baseProblems(r),
-      ...successTeamProblems(replies, true),
-      ...successTeamAfter(replies, 4),
+      ...readyFrom(replies, 4),
       ...(/MLS/i.test(r.fields.name ?? '') ? [] : ['"MLS" lost from the name']),
       ...(/at 15/i.test(r.fields.name ?? '') ? [] : ['"at 15" lost from the name']),
       ...(r.fields.type === 'one_time' ? [] : [`type ${r.fields.type}`]),
@@ -513,7 +509,7 @@ const CHATS = [
       "I'm bussing tables. I want to be a waiter and earn $20 an hour, as soon as I can",
       'be on time, be polite, learn the menu',
       'I just gave you everything I need to do',
-      'Skip for now',
+      'Looks good',
     ],
     check: (r, replies) => [
       ...baseProblems(r),
@@ -576,7 +572,6 @@ const CHATS = [
       'I want to prove I can stick with something',
       'I can jog about a mile now',
       "I'll start with running three times a week after work",
-      'Skip for now',
       'Looks good, save it',
     ],
     check: (r, replies) => [
@@ -589,13 +584,15 @@ const CHATS = [
     name: 'More money: passive and vague',
     turns: ['I need to make more money', 'idk', 'whatever comes up', 'not sure', 'idk, you tell me', 'sure, I guess'],
     check: (r, replies) => [
-      // The Success Team message is long on purpose.
-      ...replies.filter((reply) => !reply.showSuccessTeamChoice).flatMap((reply) => baseProblems(reply)),
+      ...replies.flatMap((reply) => baseProblems(reply)),
       ...(replies.some(
-        ({ showSuccessTeamChoice, fields }) =>
-          showSuccessTeamChoice && !fields.firstStep && !fields.milestones.length,
+        ({ readyToConfirm, fields }) =>
+          readyToConfirm &&
+          (fields.type === 'one_time' || fields.type === null) &&
+          !fields.firstStep &&
+          !fields.milestones.length,
       )
-        ? ['Success Team before a first step']
+        ? ['goal shown before a first step']
         : []),
       // Never turned into something to do ("Ask for more shifts"): the user's words stay.
       ...replies
@@ -607,12 +604,12 @@ const CHATS = [
   {
     id: 'x',
     name: 'Work Out: two parts that repeat',
+    goalSaved: true,
     turns: [
       'I want to do cardio three times a week and lift twice a week',
       'Yes, one goal called Work out, with cardio and lifting as its two parts',
       'I just want to feel good',
       "That's everything",
-      'Skip for now',
       'Save it',
     ],
     check: (r, replies) => [
@@ -624,6 +621,20 @@ const CHATS = [
       ...repeatProblems(r, /lift/i, 2),
       ...(replies.some((reply) => END_DATE_QUESTION.test(reply.message)) ? ['asked for an end date'] : []),
     ],
+  },
+  {
+    id: 'y',
+    name: 'Guitar: closing message after the save',
+    goalSaved: true,
+    turns: [
+      'I want to learn to play the guitar',
+      'My grandpa played and I want to play his songs',
+      'Play three of his songs all the way through by June',
+      "I know a few chords, but I've been stuck there for a year",
+      "I'll learn the first verse of one song this weekend",
+      'Looks good, save it',
+    ],
+    check: (r) => [...baseProblems(r), ...(r.readyToConfirm ? [] : ['not ready to confirm'])],
   },
 ];
 
@@ -645,7 +656,6 @@ async function runChat(chat) {
   const messages = [{ role: 'maya', text: OPENING }];
   let fields = { ...EMPTY_FIELDS };
   let readyToConfirm = false;
-  let successTeamGiven = false;
   let reply = null;
   let source = null;
   const replies = [];
@@ -669,7 +679,7 @@ async function runChat(chat) {
         today,
         coachBookable: chat.under18 !== true,
         readyToConfirm,
-        successTeamGiven,
+        goalSaved: false,
       },
       under18: chat.under18 === true,
     });
@@ -683,14 +693,36 @@ async function runChat(chat) {
     }
     fields = reply.fields;
     readyToConfirm = reply.readyToConfirm;
-    successTeamGiven ||= reply.showSuccessTeamChoice;
     messages.push({ role: 'maya', text: reply.message });
     transcript.push(
       `${MAYA_NAME}: ${reply.message}${reply.showSuccessTeamChoice ? ' [Success Team buttons]' : ''}`,
     );
     if (chat.stopWhenReady && reply.readyToConfirm) break;
   }
-  return { reply, replies, source, transcript };
+  let closing = null;
+  if (chat.goalSaved && !reply.crisis) {
+    closing = await askMaya({
+      apiKey,
+      model,
+      request: {
+        messages,
+        fields,
+        firstGoal: true,
+        today,
+        coachBookable: chat.under18 !== true,
+        readyToConfirm,
+        goalSaved: true,
+      },
+      under18: chat.under18 === true,
+    });
+    transcript.push(
+      '[goal saved]',
+      `${MAYA_NAME}: ${closing.message}${closing.showSuccessTeamChoice ? ' [Success Team buttons]' : ''}${
+        closing.message === CLOSING_FALLBACK ? ' [fixed message: the model gave none]' : ''
+      }`,
+    );
+  }
+  return { reply, replies, closing, source, transcript };
 }
 
 const chats = CHATS.map((chat, index) => ({ ...chat, id: chat.id ?? String(index + 1) })).filter(
@@ -716,7 +748,11 @@ for (const chat of chats) {
     if (show) for (const line of result.transcript) console.log(`       ${line}`);
     continue;
   }
-  const problems = [...chat.check(result.reply, result.replies), ...chatProblems(result.replies)];
+  const problems = [
+    ...chat.check(result.reply, result.replies),
+    ...chatProblems(result.replies),
+    ...(result.closing ? closingProblems(result.closing, result.reply, chat.under18 !== true) : []),
+  ];
   if (problems.length === 0) passed += 1;
   const note = result.source ? `, crisis from ${result.source}` : '';
   console.log(

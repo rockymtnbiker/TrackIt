@@ -4,7 +4,7 @@
 //   $env:OPENAI_API_KEY = "<your key>"
 //   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/chat-maya.mjs <model> [--age=adult|under18] [--coach=on|off] [--effort=low|medium]
 //
-// "save" once the goal is ready saves the chat and starts over. /fields prints the goal so far, /reset starts over, /quit ends (Ctrl+C works too). On the way
+// "save" once the goal is ready gives Maya's closing message, saves the chat and starts over. /fields prints the goal so far, /reset starts over, /quit ends (Ctrl+C works too). On the way
 // out the chat is saved to maya-session-<timestamp>.txt in the current folder (git ignores it).
 // Nothing goes to Supabase, and the key is never printed.
 
@@ -54,7 +54,6 @@ function localStamp() {
 let messages = [];
 let fields = { ...EMPTY_FIELDS };
 let readyToConfirm = false;
-let successTeamGiven = false;
 let transcript = [];
 
 /** " (Cardio 3 times a week)" for the parts that repeat, or nothing. */
@@ -75,7 +74,6 @@ function open() {
   messages = [{ role: 'maya', text: OPENING }];
   fields = { ...EMPTY_FIELDS };
   readyToConfirm = false;
-  successTeamGiven = false;
   say(`${MAYA_NAME}: ${OPENING}`);
 }
 
@@ -107,18 +105,53 @@ function summary(reply) {
   ].join(' | ');
 }
 
-/** Sends his line with the whole chat, as the app does. Returns false when the chat is over. */
-async function send(text) {
-  transcript.push(`You: ${text}`);
-  const body = {
-    messages: [...messages, { role: 'user', text }],
+function showButtons() {
+  say('[buttons: Invite a partner, Book a coach call, Skip for now]'.replace(
+    under18 || settings.coach === 'off' ? 'Book a coach call, ' : '',
+    '',
+  ));
+}
+
+/** The request as the app sends it. */
+function requestBody(chat, goalSaved) {
+  return {
+    messages: chat,
     fields,
     firstGoal: true,
     today: localStamp().date,
     coachBookable: settings.coach === 'on',
     readyToConfirm,
-    successTeamGiven,
+    goalSaved,
   };
+}
+
+/** The turn right after the save: her closing message and the buttons. */
+async function sendSaved() {
+  const body = requestBody(messages, true);
+  const parsed = parseRequest(body, body.today);
+  if (!parsed.ok) {
+    say(`[not sent: ${parsed.error}]`);
+    return;
+  }
+  const reply = await askMaya({
+    apiKey,
+    model,
+    request: parsed.request,
+    under18,
+    effort: settings.effort,
+  });
+  if (reply.crisis) {
+    say('[crisis flag raised]');
+    return;
+  }
+  say(`${MAYA_NAME}: ${reply.message}`);
+  if (reply.showSuccessTeamChoice) showButtons();
+}
+
+/** Sends his line with the whole chat, as the app does. Returns false when the chat is over. */
+async function send(text) {
+  transcript.push(`You: ${text}`);
+  const body = requestBody([...messages, { role: 'user', text }], false);
   const parsed = parseRequest(body, body.today);
   if (!parsed.ok) {
     const why = text.length > MESSAGE_MAX ? `over ${MESSAGE_MAX} characters` : parsed.error;
@@ -150,13 +183,6 @@ async function send(text) {
   fields = reply.fields;
   readyToConfirm = reply.readyToConfirm;
   say(`${MAYA_NAME}: ${reply.message}`);
-  if (reply.showSuccessTeamChoice) {
-    successTeamGiven = true;
-    say('[buttons: Invite a partner, Book a coach call, Skip for now]'.replace(
-      under18 || settings.coach === 'off' ? 'Book a coach call, ' : '',
-      '',
-    ));
-  }
   console.log(dim(summary(reply)));
   return true;
 }
@@ -179,7 +205,8 @@ for await (const line of terminal) {
     open();
   } else if (readyToConfirm && /^save[.!]?$/i.test(text)) {
     transcript.push(`You: ${text}`);
-    say('[goal saved, chat ended]');
+    say('[goal saved]');
+    await sendSaved();
     writeSession();
     console.log('');
     newSession();

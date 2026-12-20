@@ -22,11 +22,16 @@ export const MILESTONE_TEXT_MAX = 100;
 /** Her message the first time the goal is ready to confirm, whatever the model wrote. */
 export const CONFIRM_MESSAGE =
   "I think we have a good start. Want to look it over? Save it if it feels right, or tell me what you'd change.";
-const SUCCESS_TEAM_NOTE = 'Deliver the Success Team message now; keep readyToConfirm false.';
 const FIRST_STEP_NOTE =
-  'Do not give the Success Team message yet. The user has not agreed to a first step. Suggest one concrete first step as a question.';
-const SUCCESS_TEAM_REPEAT_NOTE =
-  'The Success Team message was already given; do not repeat it.';
+  'Do not set readyToConfirm yet. The user has not agreed to a first step. Suggest one concrete first step as a question.';
+/** The goalSaved turn: added to the instructions, and sent as the last message. */
+const GOAL_SAVED_NOTE = 'The goal was just saved. Give your closing message now.';
+const GOAL_SAVED_MESSAGE = '[The app: the goal was just saved.]';
+const CLOSING_RETRY_NOTE =
+  'Give your closing message now. The message must not be empty, and showSuccessTeamChoice must be true.';
+/** Her closing message when the model can't give one. */
+export const CLOSING_FALLBACK =
+  'Congratulations, your goal is in place and ready for you to act on. Who would you like to share this goal with as an Accountability Partner?';
 const EMPTY_NOTE = 'Your last reply had an empty message. Write the message this time.';
 /** When the model writes nothing twice. */
 export const EMPTY_READY_MESSAGE =
@@ -78,15 +83,15 @@ export type MayaRequest = {
   coachBookable: boolean;
   /** readyToConfirm from her last reply: the goal is already showing to him. */
   readyToConfirm: boolean;
-  /** An earlier reply in this chat had showSuccessTeamChoice true. */
-  successTeamGiven: boolean;
+  /** The goal was just saved: this turn is her closing message, and no message of the user's. */
+  goalSaved: boolean;
 };
 
 export type MayaReply = {
   message: string;
   fields: GoalFields;
   readyToConfirm: boolean;
-  /** This reply is the Success Team message: the app shows its buttons under it. */
+  /** True only on her closing message after the save: the app shows the Success Team buttons. */
   showSuccessTeamChoice: boolean;
   crisis: boolean;
 };
@@ -205,7 +210,10 @@ export type ParseResult =
   | { ok: true; request: MayaRequest }
   | { ok: false; error: 'bad_request' };
 
-/** Checks the app's request body. The chat must end with his message (or be empty, to open). */
+/**
+ * Checks the app's request body. The chat must end with the user's message (or be empty, to open),
+ * except on the goalSaved turn, which adds its own last message.
+ */
 export function parseRequest(body: unknown, fallbackToday: string): ParseResult {
   if (!body || typeof body !== 'object') {
     return { ok: false, error: 'bad_request' };
@@ -226,7 +234,8 @@ export function parseRequest(body: unknown, fallbackToday: string): ParseResult 
     }
     messages.push({ role: raw.role, text });
   }
-  if (messages.length > 0 && messages[messages.length - 1].role !== 'user') {
+  const goalSaved = input.goalSaved === true;
+  if (!goalSaved && messages.length > 0 && messages[messages.length - 1].role !== 'user') {
     return { ok: false, error: 'bad_request' };
   }
   // A chat at his message limit passes here, so the moderation check still sees his last message;
@@ -245,7 +254,7 @@ export function parseRequest(body: unknown, fallbackToday: string): ParseResult 
       today,
       coachBookable: input.coachBookable === true,
       readyToConfirm: input.readyToConfirm === true,
-      successTeamGiven: input.successTeamGiven === true,
+      goalSaved,
     },
   };
 }
@@ -345,7 +354,10 @@ function contextNote(request: MayaRequest, under18: boolean): string {
       ? 'This is their first goal in TrackIt.'
       : 'They already have other goals in TrackIt.',
     `Fields already filled in: ${JSON.stringify(request.fields)}`,
-    ...(request.readyToConfirm ? ['The goal is already showing to them, ready to save.'] : []),
+    ...(request.readyToConfirm && !request.goalSaved
+      ? ['The goal is already showing to them, ready to save.']
+      : []),
+    ...(request.goalSaved ? [GOAL_SAVED_NOTE] : []),
   ].join('\n');
 }
 
@@ -375,52 +387,56 @@ type AskInput = {
 
 /** Asks the chat model for Maya's next reply. Never throws. */
 export async function askMaya(input: AskInput): Promise<MayaReply | Unavailable> {
-  let reply = await askFilled(input);
+  if (input.request.goalSaved) {
+    return askClosing(input);
+  }
+  const reply = await askFilled(input);
   if ('unavailable' in reply || reply.crisis) {
     return reply;
   }
-  if (input.request.successTeamGiven) {
-    return successTeamOnce(input, reply);
-  }
-  // The Success Team message came before there is any step: one retry, then whatever she says.
-  // Repeats and adds_up goals can't hold a first step, so they are skipped.
+  // The goal is about to be shown for the first time without any step: one retry, then whatever
+  // she says. Repeats and adds_up goals can't hold a first step, so they are skipped.
+  const firstReady = reply.readyToConfirm && !confirmShown(input.request);
   const canHoldStep = reply.fields.type === 'one_time' || reply.fields.type === null;
-  if (reply.showSuccessTeamChoice && canHoldStep && !hasSteps(reply.fields)) {
+  if (firstReady && canHoldStep && !hasSteps(reply.fields)) {
     const second = await askFilled(input, FIRST_STEP_NOTE);
-    if (!('unavailable' in second)) {
-      reply = second;
-    }
-  }
-  // A planned goal is about to be shown, but she never gave the Success Team message.
-  if (reply.readyToConfirm && reply.fields.milestones.length > 0) {
-    const second = await askFilled(input, SUCCESS_TEAM_NOTE);
-    if ('unavailable' in second) {
-      return reply;
-    }
-    const delivered = !second.readyToConfirm && second.showSuccessTeamChoice;
-    return second.crisis || delivered ? second : reply;
+    return 'unavailable' in second ? reply : second;
   }
   return reply;
 }
 
-function hasSteps(fields: GoalFields): boolean {
-  return fields.firstStep !== null || fields.milestones.length > 0;
+/**
+ * Her closing message, right after the goal is saved: one retry when it is empty or comes without
+ * the buttons, then the fixed one. The goal is already saved, so this turn is never unavailable.
+ */
+async function askClosing(input: AskInput): Promise<MayaReply> {
+  for (const note of [undefined, CLOSING_RETRY_NOTE]) {
+    const reply = await askWithRetry(input, note);
+    if ('unavailable' in reply) {
+      break;
+    }
+    if (reply.crisis || (reply.message && reply.showSuccessTeamChoice)) {
+      return reply;
+    }
+  }
+  return {
+    message: CLOSING_FALLBACK,
+    fields: input.request.fields,
+    readyToConfirm: false,
+    showSuccessTeamChoice: true,
+    crisis: false,
+  };
 }
 
-/** After the Success Team message: never its buttons again, and one retry if she repeats it. */
-async function successTeamOnce(
-  input: AskInput,
-  reply: MayaReply,
-): Promise<MayaReply | Unavailable> {
-  const first = { ...reply, showSuccessTeamChoice: false };
-  if (!reply.showSuccessTeamChoice) {
-    return first;
-  }
-  const second = await askFilled(input, SUCCESS_TEAM_REPEAT_NOTE);
-  if ('unavailable' in second || second.showSuccessTeamChoice) {
-    return first;
-  }
-  return { ...second, showSuccessTeamChoice: false };
+/** Her fixed line is in the chat: the goal has been shown before. */
+function confirmShown(request: MayaRequest): boolean {
+  return request.messages.some(
+    (message) => message.role === 'maya' && message.text === CONFIRM_MESSAGE,
+  );
+}
+
+function hasSteps(fields: GoalFields): boolean {
+  return fields.firstStep !== null || fields.milestones.length > 0;
 }
 
 /** Never an empty message: one retry, then a fixed line. A crisis reply is empty on purpose. */
@@ -471,7 +487,7 @@ function changedMaterially(before: GoalFields, after: GoalFields): boolean {
 /** One call. The message may come back empty: askFilled handles that. */
 async function askOnce(input: AskInput, note?: string): Promise<MayaReply | Unavailable> {
   const { apiKey, model, request, under18 } = input;
-  if (userMessageCount(request.messages) >= MAX_USER_MESSAGES) {
+  if (!request.goalSaved && userMessageCount(request.messages) >= MAX_USER_MESSAGES) {
     return { unavailable: true, reason: 'limit' };
   }
 
@@ -492,6 +508,7 @@ async function askOnce(input: AskInput, note?: string): Promise<MayaReply | Unav
         role: message.role === 'user' ? 'user' : 'assistant',
         content: message.text,
       })),
+      ...(request.goalSaved ? [{ role: 'user', content: GOAL_SAVED_MESSAGE }] : []),
       ...(note ? [{ role: 'system', content: note }] : []),
     ],
   };
@@ -568,6 +585,18 @@ async function askOnce(input: AskInput, note?: string): Promise<MayaReply | Unav
     return { message: '', fields: request.fields, readyToConfirm: false, showSuccessTeamChoice: false, crisis: true };
   }
 
+  const written = typeof parsed.message === 'string' ? withoutHabit(parsed.message.trim()) : '';
+  if (request.goalSaved) {
+    // The goal is saved: nothing she returns changes it.
+    return {
+      message: written,
+      fields: request.fields,
+      readyToConfirm: false,
+      showSuccessTeamChoice: parsed.showSuccessTeamChoice === true,
+      crisis: false,
+    };
+  }
+
   const fields = cleanFields(parsed.fields);
   fields.name = fields.name ? withoutHabit(fields.name) : null;
   fields.why = fields.why ? withoutHabit(fields.why) : null;
@@ -583,14 +612,9 @@ async function askOnce(input: AskInput, note?: string): Promise<MayaReply | Unav
   const readyToConfirm =
     parsed.readyToConfirm === true ||
     (request.readyToConfirm && !changedMaterially(request.fields, fields));
-  const written = typeof parsed.message === 'string' ? withoutHabit(parsed.message.trim()) : '';
-  const confirmShown = request.messages.some(
-    (message) => message.role === 'maya' && message.text === CONFIRM_MESSAGE,
-  );
-  const message = readyToConfirm && !confirmShown ? CONFIRM_MESSAGE : written;
-  // Showing the goal wins, so the buttons can never keep him from it.
-  const showSuccessTeamChoice = parsed.showSuccessTeamChoice === true && !readyToConfirm;
-  return { message, fields, readyToConfirm, showSuccessTeamChoice, crisis: false };
+  const message = readyToConfirm && !confirmShown(request) ? CONFIRM_MESSAGE : written;
+  // The Success Team buttons come only after the save.
+  return { message, fields, readyToConfirm, showSuccessTeamChoice: false, crisis: false };
 }
 
 /** The reply for a crisis raised by the moderation check: no AI text. */

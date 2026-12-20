@@ -23,7 +23,7 @@ export const MILESTONE_TEXT_MAX = 100;
 export const CONFIRM_MESSAGE =
   "I think we have a good start. Want to look it over? Save it if it feels right, or tell me what you'd change.";
 const FIRST_STEP_NOTE =
-  'Do not set readyToConfirm yet. The user has not agreed to a first step. Suggest one concrete first step as a question.';
+  "Do not set readyToConfirm yet. The user has not agreed to a first step. Suggest one concrete first step as a question. If they just asked to save or stop, don't ask for a first step; leave it as is.";
 /** The goalSaved turn: added to the instructions, and sent as the last message. */
 const GOAL_SAVED_NOTE = 'The goal was just saved. Give your closing message now.';
 const GOAL_SAVED_MESSAGE = '[The app: the goal was just saved.]';

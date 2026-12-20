@@ -2858,7 +2858,7 @@ export default function TodayScreen() {
           onPress={() => {}}
           style={({ pressed }) => [styles.sparkleButton, pressed && styles.pressed]}
           accessibilityRole="button"
-          accessibilityLabel="Ask Maya"
+          accessibilityLabel="Ask Ava"
         >
           <Ionicons name="sparkles" size={20} color={colors.purpleText} />
         </Pressable>

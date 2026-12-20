@@ -93,8 +93,8 @@ export default function FirstGoalScreen({ navigation }: Props) {
   };
 
   const mayaText = partner
-    ? `I'm Maya, your automated assistant. Make your first goal and, if you like, share it with ${partner.name}. A strong reason behind it makes it much easier to stick with.`
-    : "I'm Maya, your automated assistant. I'll help you set up this goal so it's clear and doable. A strong reason behind it makes it much easier to stick with.";
+    ? `I'm Ava, your AI assistant. Make your first goal and, if you like, share it with ${partner.name}. A strong reason behind it makes it much easier to stick with.`
+    : "I'm Ava, your AI assistant. I'll help you set up this goal so it's clear and doable. A strong reason behind it makes it much easier to stick with.";
 
   return (
     <AuthFrame
@@ -154,7 +154,7 @@ export default function FirstGoalScreen({ navigation }: Props) {
 
       <View style={styles.ideasHead}>
         <Ionicons name="sparkles" size={16} color={colors.purpleText} />
-        <Text style={styles.ideasLabel}>Ideas from Maya</Text>
+        <Text style={styles.ideasLabel}>Ideas from Ava</Text>
       </View>
       <View style={styles.chips}>
         {IDEAS.map((idea) => (

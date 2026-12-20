@@ -362,7 +362,7 @@ function TodayStackNavigator() {
         component={MayaFlowScreen}
         options={{
           presentation: 'fullScreenModal',
-          title: 'Maya',
+          title: 'Ava',
           headerTitleAlign: 'center',
           headerBackVisible: false,
         }}
@@ -499,7 +499,7 @@ function DashboardStackNavigator() {
         component={MayaFlowScreen}
         options={{
           presentation: 'fullScreenModal',
-          title: 'Maya',
+          title: 'Ava',
           headerTitleAlign: 'center',
           headerBackVisible: false,
         }}

@@ -13,7 +13,7 @@ export const ONBOARDING = {
         key: 'plan',
         highlight: 'plan',
         title: 'Plan',
-        body: 'A goal without a plan is just a dream. Write your goal and why it matters, then break it into steps you can act on. Do it on your own, or let Maya, your automated assistant, help you find a direction that fits you.',
+        body: 'A goal without a plan is just a dream. Write your goal and why it matters, then break it into steps you can act on. Do it on your own, or let Ava, your AI assistant, help you find a direction that fits you.',
       },
       {
         key: 'do',
@@ -31,9 +31,9 @@ export const ONBOARDING = {
         key: 'connect',
         highlight: 'connect',
         title: 'Connect',
-        body: "You don't have to do it alone. Invite an accountability partner, talk with an Achievement Coach, or chat with Maya anytime.",
+        body: "You don't have to do it alone. Invite an accountability partner, talk with an Achievement Coach, or chat with Ava anytime.",
         /** For anyone who can't book a coach (under 18, no age range, booking off). */
-        bodyNoCoach: "You don't have to do it alone. Invite an accountability partner or chat with Maya anytime.",
+        bodyNoCoach: "You don't have to do it alone. Invite an accountability partner or chat with Ava anytime.",
       },
     ],
     next: 'Next',

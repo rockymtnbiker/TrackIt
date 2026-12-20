@@ -185,7 +185,7 @@ export default function CommunityStackNavigator() {
         name="MayaHome"
         component={MayaHomeScreen}
         options={{
-          title: 'Maya',
+          title: 'Ava',
           headerTitleAlign: 'center',
           headerBackTitle: 'Connect',
         }}
@@ -195,7 +195,7 @@ export default function CommunityStackNavigator() {
         component={MayaFlowScreen}
         options={{
           presentation: 'fullScreenModal',
-          title: 'Maya',
+          title: 'Ava',
           headerTitleAlign: 'center',
           headerBackVisible: false,
         }}

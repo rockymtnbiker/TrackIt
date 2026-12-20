@@ -12,7 +12,7 @@ export function GoalSetupChoices({ selected, onMaya, onOwn }: ChoiceProps) {
   return (
     <View style={styles.choices}>
       <ChoiceButton
-        title="Set up with Maya"
+        title="Set up with Ava"
         line="Answer a few questions and she'll help you build it."
         selected={selected === 'maya'}
         onPress={onMaya}

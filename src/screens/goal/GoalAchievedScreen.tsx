@@ -271,7 +271,7 @@ export default function GoalAchievedScreen({ route }: Props) {
                 <Ionicons name="sparkles" size={16} color={colors.purpleText} />
               </View>
               <Text style={styles.mayaText}>
-                <Text style={styles.mayaName}>Maya</Text>
+                <Text style={styles.mayaName}>Ava</Text>
                 {stuckWithIt
                   ? ` · You stuck with it for ${time.long}. That's real follow-through.`
                   : ' · You did it. Nice work.'}

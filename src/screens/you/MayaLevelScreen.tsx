@@ -46,9 +46,9 @@ export default function MayaLevelScreen({ navigation }: Props) {
         contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + space.xl }]}
       >
         <Text style={styles.title} accessibilityRole="header">
-          Maya
+          Ava
         </Text>
-        <Text style={styles.helper}>How often should Maya chime in?</Text>
+        <Text style={styles.helper}>How often should Ava chime in?</Text>
         <View style={styles.cards} accessibilityRole="radiogroup">
           {MAYA_LEVELS.map((level) => {
             const selected = settings.mayaLevel === level.value;
@@ -77,7 +77,7 @@ export default function MayaLevelScreen({ navigation }: Props) {
           })}
         </View>
         <Text style={styles.footer}>
-          Maya only sees your goals and progress. She never sees chats with people, and her chats are
+          Ava only sees your goals and progress. She never sees chats with people, and her chats are
           not saved.
         </Text>
       </ScrollView>

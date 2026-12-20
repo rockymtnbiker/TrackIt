@@ -17,7 +17,7 @@ export const MAYA_DAILY = {
   invite: 'Invite someone',
   notNow: 'Not now',
   dismiss: 'Dismiss',
-  checkIns: "Maya's check-ins",
+  checkIns: "Ava's check-ins",
 } as const;
 
 export const MAYA_LOTS_TOASTS = [

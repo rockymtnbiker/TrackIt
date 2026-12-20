@@ -36,6 +36,7 @@ The design canvas is online ("TrackIt — fresh-eyes layout and screens"). Rich 
 ## App copy rules
 - Never use the word "habit" in app copy. Say "reach your goals".
 - Goals end as Achieved or Closed (not "done" or "complete").
-- No red anywhere. Purple is only for Maya and reflection.
-- Maya is described as an automated assistant, never as a person.
+- No red anywhere. Purple is only for Ava and reflection.
+- The assistant is named Ava in everything users see, set by the MAYA_NAME constant (supabase/functions/maya-goal/instructions.ts); app screens write "Ava" directly. "Maya" remains only in internal names (maya-goal function, maya_crisis_flags table, MAYA_MODEL secret, route names) and in older docs.
+- Ava is described as an AI assistant, never as a person.
 - The coach's title is "Achievement Coach", capitalized (never "goal coach" or "life coach"); coaches are "trained", never "certified".

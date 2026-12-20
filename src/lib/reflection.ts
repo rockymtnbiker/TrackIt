@@ -1,5 +1,5 @@
 export const REFLECT_MAYA = {
   back: 'Back to Reflect',
   finish: 'Finish reflection',
-  name: 'Maya',
+  name: 'Ava',
 } as const;

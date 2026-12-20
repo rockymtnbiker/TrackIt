@@ -2,7 +2,7 @@
 
 export const JOB_OPENING = {
   intro:
-    "Hey [name], I'm Maya, your Automated Advisor. I'll help you get started on the path to becoming a better you by setting and achieving goals. I'll ask you a few questions and then suggest some options based on your answers. Then you fine tune the details to make the goal yours.",
+    "Hey [name], I'm Ava, your AI assistant. I'll help you get started on the path to becoming a better you by setting and achieving goals. I'll ask you a few questions and then suggest some options based on your answers. Then you fine tune the details to make the goal yours.",
   letsGo: "Let's go",
   own: 'I already know what I want',
   temp: 'Before we dive in, how have you been feeling lately?',

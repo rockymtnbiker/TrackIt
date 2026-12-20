@@ -45,7 +45,7 @@ export default function GoalClosedScreen({ route }: Props) {
             <View style={styles.mayaIcon}>
               <Ionicons name="sparkles" size={16} color={colors.purpleText} />
             </View>
-            <Text style={styles.mayaName}>Maya</Text>
+            <Text style={styles.mayaName}>Ava</Text>
           </View>
           <Text style={styles.mayaText}>
             {
@@ -55,14 +55,14 @@ export default function GoalClosedScreen({ route }: Props) {
         </View>
         <Pressable
           onPress={() =>
-            Alert.alert('Coming soon', 'Talking it through with Maya comes in a later update.', [
+            Alert.alert('Coming soon', 'Talking it through with Ava comes in a later update.', [
               { text: 'OK', onPress: toPastGoals },
             ])
           }
           accessibilityRole="button"
           style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
         >
-          <Text style={styles.primaryText}>Talk it through with Maya</Text>
+          <Text style={styles.primaryText}>Talk it through with Ava</Text>
         </Pressable>
         <Pressable
           onPress={toPastGoals}

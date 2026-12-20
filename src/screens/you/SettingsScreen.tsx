@@ -83,7 +83,7 @@ export default function SettingsScreen({ navigation }: Props) {
           onPress: () => navigation.navigate('Notifications'),
         },
         {
-          title: 'Maya',
+          title: 'Ava',
           value: mayaLevelLabel(settings.mayaLevel),
           onPress: () => navigation.navigate('MayaLevel'),
         },

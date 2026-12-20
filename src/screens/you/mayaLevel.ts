@@ -5,7 +5,7 @@ import type { MayaLevel } from '../../lib/settingsApi';
  * working: 'self' (version 1's "I'm self-motivated") is Off.
  */
 export const MAYA_LEVELS: { value: MayaLevel; label: string; sub: string }[] = [
-  { value: 'self', label: 'Off', sub: 'Maya stays quiet.' },
+  { value: 'self', label: 'Off', sub: 'Ava stays quiet.' },
   { value: 'occasional', label: 'Occasional', sub: 'A short note when it helps. Recommended.' },
   { value: 'lots', label: 'Lots', sub: 'Frequent notes and check-ins.' },
 ];

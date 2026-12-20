@@ -122,7 +122,7 @@ export default function GoalsStackNavigator() {
         component={MayaFlowScreen}
         options={{
           presentation: 'fullScreenModal',
-          title: 'Maya',
+          title: 'Ava',
           headerTitleAlign: 'center',
           headerBackVisible: false,
         }}

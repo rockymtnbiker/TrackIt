@@ -1,3 +1,5 @@
+import { MAYA_NAME } from '../maya-goal/instructions.ts';
+
 export type AlertKind = 'urgent' | 'urgent (self-harm)' | 'new report' | 'auto-flag' | 'chat error';
 
 /** Emails ALERT_EMAIL through Resend. Does nothing when either secret is missing. */
@@ -56,12 +58,12 @@ export async function sendMayaCrisisAlert(input: {
 }): Promise<void> {
   const text = [
     `User: ${input.userName} (${input.userId})`,
-    `Raised by: ${input.source === 'model' ? 'Maya (the model)' : 'the moderation check'}`,
+    `Raised by: ${input.source === 'model' ? `${MAYA_NAME} (the model)` : 'the moderation check'}`,
     'The app showed the crisis screen. No chat text is kept.',
     `Time: ${new Date().toISOString()}`,
     `maya_crisis_flags id: ${input.flagId ?? ''}`,
   ].join('\n');
-  await sendAlertEmail('TrackIt: urgent (self-harm) in a Maya goal chat', text);
+  await sendAlertEmail(`TrackIt: urgent (self-harm) in an ${MAYA_NAME} goal chat`, text);
 }
 
 /** A person report (report-person): who reported whom, why, and the message if there was one. */

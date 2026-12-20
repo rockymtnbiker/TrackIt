@@ -124,7 +124,7 @@ export default function YouScreen({ navigation }: Props) {
           <YouCard
             icon="settings-outline"
             title="Settings"
-            sub="Notifications, Maya, privacy, account"
+            sub="Notifications, Ava, privacy, account"
             onPress={() => navigation.navigate('Settings')}
           />
         </View>

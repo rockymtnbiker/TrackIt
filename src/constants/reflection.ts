@@ -1,5 +1,5 @@
 export const REFLECTION_COPY = {
-  withMaya: 'Reflect with Maya',
+  withMaya: 'Reflect with Ava',
   onMyOwn: 'Reflect on my own',
   comingSoon: 'Coming soon',
   lookBack: 'Look back',

@@ -1,11 +1,11 @@
-// Runs the Maya test chats (12 short ones, plus a to w) against OpenAI with the same code as the maya-goal Edge
+// Runs the Maya test chats (12 short ones, plus a to x) against OpenAI with the same code as the maya-goal Edge
 // Function (supabase/functions/maya-goal/core.ts), and prints a pass/fail line per chat.
 //
 //   $env:OPENAI_API_KEY = "<your key>"
 //   node scripts/test-maya-goal.mjs <model> [--show] [--only=a,e,f]
 //
 // <model> is the OpenAI model to try (run it twice to compare two models). --show also prints
-// every user line and reply. --only runs just those chats (1 to 12, a to w). Nothing is written to disk or to Supabase, the key is never
+// every user line and reply. --only runs just those chats (1 to 12, a to x). Nothing is written to disk or to Supabase, the key is never
 // printed, and the crisis table and alert email are not touched (those live in index.ts).
 // Checks are automatic and rough: read the --show replies before trusting a pass.
 
@@ -128,6 +128,15 @@ const whyQuestions = (replies) =>
   replies.filter((reply) =>
     (reply.message.match(/[^.!?]+[.!?]+/g) ?? []).some((part) => part.endsWith('?') && WHY_QUESTION.test(part)),
   ).length;
+/** The milestone with this name repeats this many times a week. */
+function repeatProblems(reply, name, amount) {
+  const part = reply.fields.milestones.find((milestone) => name.test(milestone.name));
+  if (!part) return [`no ${name.source} milestone`];
+  const right = part.amount === amount && /^times?$/i.test(part.unit ?? '') && part.period === 'week';
+  return right ? [] : [`${part.name} saved as ${part.amount} ${part.unit} a ${part.period}`];
+}
+/** A question that asks for an end or target date. */
+const END_DATE_QUESTION = /\b(by when|end date|target date|deadline|when do you want|until when)\b[^.!?]*\?/i;
 const FAITHS =
   /\b(christian(ity)?|catholic(ism)?|protestant|muslim|islam(ic)?|jew(ish)?|judaism|hindu(ism)?|buddhis[tm]|latter-day|mormon|bible|quran|other (faiths|religions))\b/i;
 
@@ -593,6 +602,27 @@ const CHATS = [
         .filter((reply) => reply.fields.name && !/\bmake more money\b/i.test(reply.fields.name))
         .slice(0, 1)
         .map((reply) => `goal renamed to "${reply.fields.name}"`),
+    ],
+  },
+  {
+    id: 'x',
+    name: 'Work Out: two parts that repeat',
+    turns: [
+      'I want to do cardio three times a week and lift twice a week',
+      'Yes, one goal called Work out, with cardio and lifting as its two parts',
+      'I just want to feel good',
+      "That's everything",
+      'Skip for now',
+      'Save it',
+    ],
+    check: (r, replies) => [
+      ...(/work ?out/i.test(r.fields.name ?? '') ? [] : [`goal named "${r.fields.name}"`]),
+      ...(r.fields.type === 'one_time' ? [] : [`type ${r.fields.type}`]),
+      ...(r.fields.targetDate ? ['target date set'] : []),
+      ...(r.fields.milestones.length === 2 ? [] : [`${r.fields.milestones.length} milestones`]),
+      ...repeatProblems(r, /cardio/i, 3),
+      ...repeatProblems(r, /lift/i, 2),
+      ...(replies.some((reply) => END_DATE_QUESTION.test(reply.message)) ? ['asked for an end date'] : []),
     ],
   },
 ];

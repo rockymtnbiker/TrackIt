@@ -42,7 +42,14 @@ const MODERATION_TIMEOUT_MS = 8_000;
 export type GoalType = 'repeats' | 'one_time' | 'adds_up';
 export type GoalPeriod = 'day' | 'week' | 'month';
 
-export type Milestone = { name: string; steps: string[] };
+export type Milestone = {
+  name: string;
+  steps: string[];
+  /** Only for a part that repeats on its own (Cardio, 2, times, week); otherwise null. */
+  amount: number | null;
+  unit: string | null;
+  period: GoalPeriod | null;
+};
 
 export type GoalFields = {
   name: string | null;
@@ -115,6 +122,14 @@ const TYPES: GoalType[] = ['repeats', 'one_time', 'adds_up'];
 const PERIODS: GoalPeriod[] = ['day', 'week', 'month'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+function cleanAmount(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function cleanPeriod(value: unknown): GoalPeriod | null {
+  return PERIODS.includes(value as GoalPeriod) ? (value as GoalPeriod) : null;
+}
+
 function cleanText(value: unknown, max = FIELD_MAX): string | null {
   if (typeof value !== 'string') {
     return null;
@@ -147,7 +162,13 @@ function cleanMilestones(value: unknown): Milestone[] {
       .map((step) => cleanText(step, MILESTONE_TEXT_MAX))
       .filter((step): step is string => step !== null)
       .slice(0, SUB_STEPS_MAX);
-    milestones.push({ name, steps });
+    milestones.push({
+      name,
+      steps,
+      amount: cleanAmount(raw.amount),
+      unit: cleanText(raw.unit),
+      period: cleanPeriod(raw.period),
+    });
   }
   return milestones.slice(0, MILESTONES_MAX);
 }
@@ -156,11 +177,8 @@ function cleanMilestones(value: unknown): Milestone[] {
 export function cleanFields(raw: unknown): GoalFields {
   const input = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const type = TYPES.includes(input.type as GoalType) ? (input.type as GoalType) : null;
-  const amount =
-    typeof input.amount === 'number' && Number.isFinite(input.amount) && input.amount > 0
-      ? input.amount
-      : null;
-  const period = PERIODS.includes(input.period as GoalPeriod) ? (input.period as GoalPeriod) : null;
+  const amount = cleanAmount(input.amount);
+  const period = cleanPeriod(input.period);
   const targetDate =
     typeof input.targetDate === 'string' && DATE_RE.test(input.targetDate) ? input.targetDate : null;
   return {
@@ -301,10 +319,13 @@ const REPLY_SCHEMA = {
           items: {
             type: 'object',
             additionalProperties: false,
-            required: ['name', 'steps'],
+            required: ['name', 'steps', 'amount', 'unit', 'period'],
             properties: {
               name: { type: 'string' },
               steps: { type: 'array', items: { type: 'string' } },
+              amount: { type: ['number', 'null'] },
+              unit: NULLABLE_STRING,
+              period: { type: ['string', 'null'], enum: ['day', 'week', 'month', null] },
             },
           },
         },
@@ -553,6 +574,7 @@ async function askOnce(input: AskInput, note?: string): Promise<MayaReply | Unav
   fields.firstStep = fields.firstStep ? withoutHabit(fields.firstStep) : null;
   fields.notes = withoutHabit(fields.notes);
   fields.milestones = fields.milestones.map((milestone) => ({
+    ...milestone,
     name: withoutHabit(milestone.name),
     steps: milestone.steps.map(withoutHabit),
   }));

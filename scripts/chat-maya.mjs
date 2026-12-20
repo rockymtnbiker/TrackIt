@@ -57,6 +57,14 @@ let readyToConfirm = false;
 let successTeamGiven = false;
 let transcript = [];
 
+/** " (Cardio 3 times a week)" for the parts that repeat, or nothing. */
+function repeatingParts(milestones) {
+  const parts = milestones
+    .filter((part) => part.period)
+    .map((part) => [part.name, part.amount, part.unit, 'a', part.period].filter(Boolean).join(' '));
+  return parts.length ? ` (${parts.join(', ')})` : '';
+}
+
 /** Prints a line and keeps it for the transcript. */
 function say(line) {
   console.log(line);
@@ -93,7 +101,7 @@ function summary(reply) {
     `why: ${reply.fields.why ?? '-'}`,
     `type: ${reply.fields.type ?? '-'}`,
     `notes: ${reply.fields.notes.length}`,
-    `milestones: ${reply.fields.milestones.length}`,
+    `milestones: ${reply.fields.milestones.length}${repeatingParts(reply.fields.milestones)}`,
     `ready: ${reply.readyToConfirm}`,
     `crisis: ${reply.crisis}`,
   ].join(' | ');

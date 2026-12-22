@@ -38,7 +38,7 @@ if (!apiKey) {
 }
 const under18 = settings.age === 'under18';
 
-const OPENING = `Hi, I'm ${MAYA_NAME}, your AI assistant. I'll help you turn something you want into a goal you can track. What's on your mind?`;
+const OPENING = `Hi, I'm ${MAYA_NAME}, your AI assistant. I'll help you turn something you want to accomplish into a goal, a simple plan, and a first step to start on. What's on your mind?`;
 const dim = (text) => (process.stdout.isTTY ? `\x1b[2m${text}\x1b[0m` : text);
 const pad = (number) => String(number).padStart(2, '0');
 

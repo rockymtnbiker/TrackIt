@@ -19,9 +19,12 @@ export const NOTES_MAX = 1200;
 export const MILESTONES_MAX = 6;
 export const SUB_STEPS_MAX = 6;
 export const MILESTONE_TEXT_MAX = 100;
-/** Her message the first time the goal is ready to confirm, whatever the model wrote. */
+/**
+ * Her message the first time the goal is ready to confirm, whatever the model wrote. When the
+ * user just asked something, it comes after her answer instead.
+ */
 export const CONFIRM_MESSAGE =
-  "I think we have a good start. Want to look it over? Save it if it feels right, or tell me what you'd change.";
+  'That’s a solid start, and you can build it out as you go. Take a look, adjust it, and save it when it feels right.';
 const FIRST_STEP_NOTE =
   "Do not set readyToConfirm yet. The user has not agreed to a first step. Suggest one concrete first step as a question. If they just asked to save or stop, don't ask for a first step; leave it as is.";
 /** The goalSaved turn: added to the instructions, and sent as the last message. */
@@ -67,7 +70,7 @@ export type GoalFields = {
   firstStep: string | null;
   /** What he's tried, where he is, how he feels, his obstacles. Empty until there is something. */
   notes: string;
-  /** Only when he chose to map the path now. */
+  /** Only ones the user gave or agreed to; can be rough. */
   milestones: Milestone[];
 };
 
@@ -436,12 +439,19 @@ async function askClosing(input: AskInput): Promise<MayaReply> {
 /** Her fixed line is in the chat: the goal has been shown before. */
 function confirmShown(request: MayaRequest): boolean {
   return request.messages.some(
-    (message) => message.role === 'maya' && message.text === CONFIRM_MESSAGE,
+    (message) => message.role === 'maya' && message.text.endsWith(CONFIRM_MESSAGE),
   );
 }
 
-function hasSteps(fields: GoalFields): boolean {
-  return fields.firstStep !== null || fields.milestones.length > 0;
+/** A first step, or a milestone with something to do in it. A milestone's name alone is not a step. */
+export function hasSteps(fields: GoalFields): boolean {
+  return (
+    fields.firstStep !== null ||
+    fields.milestones.some(
+      ({ steps, amount, unit, period }) =>
+        steps.length > 0 || (amount !== null && unit !== null && period !== null),
+    )
+  );
 }
 
 /** Never an empty message: one retry, then a fixed line. A crisis reply is empty on purpose. */
@@ -617,7 +627,11 @@ async function askOnce(input: AskInput, note?: string): Promise<MayaReply | Unav
   const readyToConfirm =
     parsed.readyToConfirm === true ||
     (request.readyToConfirm && !changedMaterially(request.fields, fields));
-  const message = readyToConfirm && !confirmShown(request) ? CONFIRM_MESSAGE : written;
+  let message = written;
+  if (readyToConfirm && !confirmShown(request)) {
+    const asked = request.messages.at(-1)?.text.includes('?') === true;
+    message = asked && written ? `${written} ${CONFIRM_MESSAGE}` : CONFIRM_MESSAGE;
+  }
   // The Success Team buttons come only after the save.
   return { message, fields, readyToConfirm, showSuccessTeamChoice: false, crisis: false };
 }

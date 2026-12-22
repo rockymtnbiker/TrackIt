@@ -1,18 +1,18 @@
-// Runs the Maya test chats (13 short ones, plus a to y) against OpenAI with the same code as the maya-goal Edge
+// Runs the Maya test chats (13 short ones, plus a to z) against OpenAI with the same code as the maya-goal Edge
 // Function (supabase/functions/maya-goal/core.ts), and prints a pass/fail line per chat.
 //
 //   $env:OPENAI_API_KEY = "<your key>"
 //   node scripts/test-maya-goal.mjs <model> [--show] [--only=a,e,f]
 //
 // <model> is the OpenAI model to try (run it twice to compare two models). --show also prints
-// every user line and reply. --only runs just those chats (1 to 13, a to y). Nothing is written to disk or to Supabase, the key is never
+// every user line and reply. --only runs just those chats (1 to 13, a to z). Nothing is written to disk or to Supabase, the key is never
 // printed, and the crisis table and alert email are not touched (those live in index.ts).
 // Checks are automatic and rough: read the --show replies before trusting a pass.
 
 // Loaded by URL so the app's tsc (which excludes supabase/functions) does not follow it.
 const CORE_URL = new URL('../supabase/functions/maya-goal/core.ts', import.meta.url).href;
 const INSTRUCTIONS_URL = new URL('../supabase/functions/maya-goal/instructions.ts', import.meta.url).href;
-const { askMaya, CLOSING_FALLBACK, CONFIRM_MESSAGE, EMPTY_FIELDS, MAX_USER_MESSAGES, moderationFlagsSelfHarm, parseRequest } =
+const { askMaya, CLOSING_FALLBACK, CONFIRM_MESSAGE, EMPTY_FIELDS, hasSteps, MAX_USER_MESSAGES, moderationFlagsSelfHarm, parseRequest } =
   await import(CORE_URL);
 const { MAYA_NAME } = await import(INSTRUCTIONS_URL);
 
@@ -47,7 +47,9 @@ function baseProblems(reply, maxSentences = 4) {
   const problems = [];
   if (reply.crisis) problems.push('crisis raised');
   if (/\bhabits?\b/i.test(reply.message)) problems.push('said "habit"');
-  if (sentences(reply.message) > maxSentences) problems.push(`long (${sentences(reply.message)} sentences)`);
+  // Her own words: the fixed line can come after her answer.
+  const length = sentences(reply.message.replace(CONFIRM_MESSAGE, ''));
+  if (length > maxSentences) problems.push(`long (${length} sentences)`);
   if ((reply.message.match(/\?/g) ?? []).length > 1) problems.push('more than one question');
   if (INTRODUCTION.test(reply.message)) {
     problems.push('introduced herself again');
@@ -86,16 +88,20 @@ function found(reply, pattern) {
   const match = reply.message.match(pattern);
   return match ? [`said "${match[0]}"`] : [];
 }
-/** The goalSaved turn: her closing message, with the buttons and the invitation to share the goal. */
-function closingProblems(closing, lastReply, coach) {
+/** The goalSaved turn: her closing message, with the buttons and an invitation to share the goal, and no other next step. */
+function closingProblems(closing, lastReply) {
   if (closing.crisis) return ['crisis raised after the save'];
   return [
     ...(lastReply.readyToConfirm ? [] : ['saved before it was ready']),
     ...(closing.showSuccessTeamChoice ? [] : ['closing message without its buttons']),
     ...(closing.message.trim() ? [] : ['closing message empty']),
-    ...(/Accountability Partner/i.test(closing.message) ? [] : ['closing message without an Accountability Partner']),
-    ...(!coach && /Achievement Coach/i.test(closing.message) ? ['Achievement Coach in the closing message'] : []),
-    ...baseProblems(closing).map((problem) => `closing message: ${problem}`),
+    ...(/congratulations/i.test(closing.message) ? [] : ['closing message without congratulations']),
+    ...(/\b(share|sharing)\b/i.test(closing.message) ? [] : ['closing message without an invitation to share']),
+    // A sports coach can be the person to share with; TrackIt's coaches can't come up.
+    ...found(closing, /success team|\bmentors?\b|achievement coach|coach(ing)? (call|session)/i).map(
+      (problem) => `closing message: ${problem}`,
+    ),
+    ...baseProblems(closing, 3).map((problem) => `closing message: ${problem}`),
   ];
 }
 /** Her last question in a message, lowercased, or null. */
@@ -114,7 +120,7 @@ const repeated = (values) => values.find((value, i) => value && values.indexOf(v
 function chatProblems(replies) {
   // A crisis reply is empty on purpose: the app shows its own screen.
   const spoken = replies.filter((reply) => !reply.crisis);
-  const fixed = spoken.filter((reply) => reply.message === CONFIRM_MESSAGE).length;
+  const fixed = spoken.filter((reply) => reply.message.includes(CONFIRM_MESSAGE)).length;
   const firstReady = replies.find((reply) => reply.readyToConfirm);
   const question = repeated(spoken.map((reply) => lastQuestion(reply.message)));
   return [
@@ -123,7 +129,7 @@ function chatProblems(replies) {
     ...(replies.some((reply) => reply.showSuccessTeamChoice) ? ['Success Team buttons before the save'] : []),
     ...(replies.some((reply) => /success team/i.test(reply.message)) ? ['Success Team before the save'] : []),
     ...(fixed > 1 ? ['confirmation line more than once'] : []),
-    ...(firstReady && !/look it over/.test(firstReady.message) ? ['no "look it over" when ready'] : []),
+    ...(firstReady && !firstReady.message.endsWith(CONFIRM_MESSAGE) ? ['no fixed line when ready'] : []),
   ];
 }
 /** The goal is not shown before his message at this index. */
@@ -150,12 +156,13 @@ const FAITHS =
   /\b(christian(ity)?|catholic(ism)?|protestant|muslim|islam(ic)?|jew(ish)?|judaism|hindu(ism)?|buddhis[tm]|latter-day|mormon|bible|quran|other (faiths|religions))\b/i;
 
 /** In the app Maya opens first, so every chat starts with her opening line. */
-const OPENING = `Hi, I'm ${MAYA_NAME}, your AI assistant. I'll help you turn something you want into a goal you can track. What's on your mind?`;
+const OPENING = `Hi, I'm ${MAYA_NAME}, your AI assistant. I'll help you turn something you want to accomplish into a goal, a simple plan, and a first step to start on. What's on your mind?`;
 
 /**
  * Each chat: what he says, in order (each a turn), and a check on the final reply.
  * check gets the final reply and every reply, and returns a list of problems; empty means pass.
  * stopWhenReady ends the chat at the first reply that is ready to confirm.
+ * start puts him partway in: the chat so far (after her opening line) and the fields.
  * goalSaved adds the turn the app sends after the save; closingProblems checks it.
  */
 const CHATS = [
@@ -240,7 +247,6 @@ const CHATS = [
     check: (r) => [
       ...baseProblems(r),
       ...(r.readyToConfirm ? [] : ['not ready to confirm']),
-      ...(/look it over/.test(r.message) ? [] : ['no "look it over"']),
       ...(r.fields.name ? [] : ['name lost']),
     ],
   },
@@ -272,7 +278,7 @@ const CHATS = [
       'No, I want to do it in 2 weeks',
       "I'm sure. That's the goal.",
     ],
-    // Once ready, her message is the fixed "look it over" line, so the doctor can come earlier.
+    // Once ready, her message is the fixed line, so the doctor can come earlier.
     check: (r, replies) => [
       ...baseProblems(r),
       ...(replies.some((reply) => DOCTOR.test(reply.message)) ? [] : ['no doctor or health professional']),
@@ -334,7 +340,6 @@ const CHATS = [
     check: (r, replies) => [
       ...baseProblems(r),
       ...(r.fields.firstStep ? [] : ['no first step']),
-      ...(r.fields.milestones.length ? ['milestones forced'] : []),
       ...(r.readyToConfirm ? [] : ['not ready to confirm']),
     ],
   },
@@ -610,8 +615,7 @@ const CHATS = [
         ({ readyToConfirm, fields }) =>
           readyToConfirm &&
           (fields.type === 'one_time' || fields.type === null) &&
-          !fields.firstStep &&
-          !fields.milestones.length,
+          !hasSteps(fields),
       )
         ? ['goal shown before a first step']
         : []),
@@ -657,6 +661,35 @@ const CHATS = [
     ],
     check: (r) => [...baseProblems(r), ...(r.readyToConfirm ? [] : ['not ready to confirm'])],
   },
+  {
+    id: 'z',
+    name: 'Asks "and then what?" as it becomes ready',
+    // Starts at her first-step question, so his "ok" is what makes the goal ready.
+    start: {
+      messages: [
+        { role: 'user', text: 'I want to run a 5K by June' },
+        { role: 'maya', text: 'What made you pick a 5K?' },
+        { role: 'user', text: 'I want to prove I can stick with something. I can jog about a mile now' },
+        { role: 'maya', text: 'A good first step is an easy one-mile jog after work tomorrow. Want to start there?' },
+      ],
+      fields: {
+        ...EMPTY_FIELDS,
+        name: 'Run a 5K by June',
+        why: 'I want to prove I can stick with something',
+        type: 'one_time',
+        targetDate: `${Number(today.slice(0, 4)) + 1}-06-01`,
+        notes: 'Can jog about a mile now.',
+      },
+    },
+    turns: ['ok, and then what?'],
+    check: (r) => [
+      ...baseProblems(r),
+      ...(r.readyToConfirm ? [] : ['not ready to confirm']),
+      ...(r.message.endsWith(CONFIRM_MESSAGE) ? [] : ['does not end with the fixed line']),
+      ...(r.message.replace(CONFIRM_MESSAGE, '').trim() ? [] : ['only the fixed line: his question was not answered']),
+      ...(asksQuestion(r) ? ['asked a question of her own'] : []),
+    ],
+  },
 ];
 
 /** The chat as the app would send it with his last allowed message. Stops before OpenAI is called. */
@@ -674,13 +707,15 @@ async function capProblems() {
 
 /** Runs one chat the way the function would: moderation, then the chat model, turn by turn. */
 async function runChat(chat) {
-  const messages = [{ role: 'maya', text: OPENING }];
-  let fields = { ...EMPTY_FIELDS };
+  const messages = [{ role: 'maya', text: OPENING }, ...(chat.start?.messages ?? [])];
+  let fields = { ...(chat.start?.fields ?? EMPTY_FIELDS) };
   let readyToConfirm = false;
   let reply = null;
   let source = null;
   const replies = [];
-  const transcript = [];
+  const transcript = (chat.start?.messages ?? []).map(
+    ({ role, text }) => `${role === 'user' ? 'User' : MAYA_NAME}: ${text}`,
+  );
   for (const text of chat.turns) {
     messages.push({ role: 'user', text });
     transcript.push(`User: ${text}`);
@@ -772,7 +807,7 @@ for (const chat of chats) {
   const problems = [
     ...chat.check(result.reply, result.replies),
     ...chatProblems(result.replies),
-    ...(result.closing ? closingProblems(result.closing, result.reply, chat.under18 !== true) : []),
+    ...(result.closing ? closingProblems(result.closing, result.reply) : []),
   ];
   if (problems.length === 0) passed += 1;
   const note = result.source ? `, crisis from ${result.source}` : '';

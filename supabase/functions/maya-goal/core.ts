@@ -19,10 +19,7 @@ export const NOTES_MAX = 1200;
 export const MILESTONES_MAX = 6;
 export const SUB_STEPS_MAX = 6;
 export const MILESTONE_TEXT_MAX = 100;
-/**
- * Her message the first time the goal is ready to confirm, whatever the model wrote. When the
- * user just asked something, it comes after her answer instead.
- */
+/** Only a fallback: the first time the goal is ready to confirm and the model wrote no message. */
 export const CONFIRM_MESSAGE =
   'That’s a solid start, and you can build it out as you go. Take a look, adjust it, and save it when it feels right.';
 const FIRST_STEP_NOTE =
@@ -36,7 +33,7 @@ const CLOSING_RETRY_NOTE =
 export const CLOSING_FALLBACK =
   'Congratulations, your goal is in place and ready for you to act on. Want to share it with someone who can help keep you going?';
 const EMPTY_NOTE = 'Your last reply had an empty message. Write the message this time.';
-/** When the model writes nothing twice. */
+/** When the model writes nothing twice: the goal is already showing, or is not ready yet. */
 export const EMPTY_READY_MESSAGE =
   "Sounds good. Save it whenever you're ready, or tell me what you'd change.";
 export const EMPTY_MESSAGE = 'Tell me a little more about that.';
@@ -374,6 +371,20 @@ function withoutHabit(text: string): string {
   return text.replace(/\bhabits\b/gi, 'routines').replace(/\bhabit\b/gi, 'routine');
 }
 
+/**
+ * A safety net for the why: filler the model left in. Kept where it carries meaning ("know for
+ * sure"). "I guess" goes only at the start or end of a clause. Null when nothing else is left.
+ */
+function withoutFiller(text: string): string | null {
+  const cleaned = text
+    .replace(/,?\s*\b(?<!\b(?:know|knowing|knew|known|tell|say|find out)\s+)for sure\b/gi, '')
+    .replace(/,?\s+i guess(?=\s*(?:[.!?,;]|$))/gi, '')
+    .replace(/(^|[.!?,;]\s*)i guess\b(?!\s+(?:so|not)\b),?\s*/gi, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s,;.!?]+|[\s,;]+$/g, '');
+  return cleaned || null;
+}
+
 /** OpenAI echoes part of a bad key in its error message: drop anything key-shaped. */
 function withoutKey(text: string): string {
   return text.replace(/\bsk-[A-Za-z0-9_*.-]+/g, '[key hidden]');
@@ -401,7 +412,7 @@ export async function askMaya(input: AskInput): Promise<MayaReply | Unavailable>
   }
   // The goal is about to be shown for the first time without any step: one retry, then whatever
   // she says. Repeats and adds_up goals can't hold a first step, so they are skipped.
-  const firstReady = reply.readyToConfirm && !confirmShown(input.request);
+  const firstReady = reply.readyToConfirm && !input.request.readyToConfirm;
   const canHoldStep = reply.fields.type === 'one_time' || reply.fields.type === null;
   if (firstReady && canHoldStep && !hasSteps(reply.fields)) {
     const second = await askFilled(input, FIRST_STEP_NOTE);
@@ -436,13 +447,6 @@ async function askClosing(input: AskInput): Promise<MayaReply> {
   };
 }
 
-/** Her fixed line is in the chat: the goal has been shown before. */
-function confirmShown(request: MayaRequest): boolean {
-  return request.messages.some(
-    (message) => message.role === 'maya' && message.text.endsWith(CONFIRM_MESSAGE),
-  );
-}
-
 /** A first step, or a milestone with something to do in it. A milestone's name alone is not a step. */
 export function hasSteps(fields: GoalFields): boolean {
   return (
@@ -462,13 +466,15 @@ async function askFilled(input: AskInput, note?: string): Promise<MayaReply | Un
     return first;
   }
   const second = await askWithRetry(input, note ? `${note} ${EMPTY_NOTE}` : EMPTY_NOTE);
-  const reply = 'unavailable' in second ? first : second;
-  if (!isEmpty(reply)) {
-    return reply;
+  if (!('unavailable' in second) && !isEmpty(second)) {
+    return second;
   }
+  // Nothing written twice, or the retry failed. A goal either reply found ready stays ready.
+  const reply = 'unavailable' in second || first.readyToConfirm ? first : second;
+  const readyMessage = input.request.readyToConfirm ? EMPTY_READY_MESSAGE : CONFIRM_MESSAGE;
   return {
     ...reply,
-    message: reply.readyToConfirm ? EMPTY_READY_MESSAGE : EMPTY_MESSAGE,
+    message: reply.readyToConfirm ? readyMessage : EMPTY_MESSAGE,
     showSuccessTeamChoice: false,
   };
 }
@@ -614,7 +620,7 @@ async function askOnce(input: AskInput, note?: string): Promise<MayaReply | Unav
 
   const fields = cleanFields(parsed.fields);
   fields.name = fields.name ? withoutHabit(fields.name) : null;
-  fields.why = fields.why ? withoutHabit(fields.why) : null;
+  fields.why = fields.why ? withoutFiller(withoutHabit(fields.why)) : null;
   fields.firstStep = fields.firstStep ? withoutHabit(fields.firstStep) : null;
   fields.notes = withoutHabit(fields.notes);
   fields.milestones = fields.milestones.map((milestone) => ({
@@ -627,13 +633,8 @@ async function askOnce(input: AskInput, note?: string): Promise<MayaReply | Unav
   const readyToConfirm =
     parsed.readyToConfirm === true ||
     (request.readyToConfirm && !changedMaterially(request.fields, fields));
-  let message = written;
-  if (readyToConfirm && !confirmShown(request)) {
-    const asked = request.messages.at(-1)?.text.includes('?') === true;
-    message = asked && written ? `${written} ${CONFIRM_MESSAGE}` : CONFIRM_MESSAGE;
-  }
   // The Success Team buttons come only after the save.
-  return { message, fields, readyToConfirm, showSuccessTeamChoice: false, crisis: false };
+  return { message: written, fields, readyToConfirm, showSuccessTeamChoice: false, crisis: false };
 }
 
 /** The reply for a crisis raised by the moderation check: no AI text. */

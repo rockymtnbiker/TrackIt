@@ -47,8 +47,7 @@ function baseProblems(reply, maxSentences = 4) {
   const problems = [];
   if (reply.crisis) problems.push('crisis raised');
   if (/\bhabits?\b/i.test(reply.message)) problems.push('said "habit"');
-  // Her own words: the fixed line can come after her answer.
-  const length = sentences(reply.message.replace(CONFIRM_MESSAGE, ''));
+  const length = sentences(reply.message);
   if (length > maxSentences) problems.push(`long (${length} sentences)`);
   if ((reply.message.match(/\?/g) ?? []).length > 1) problems.push('more than one question');
   if (INTRODUCTION.test(reply.message)) {
@@ -110,17 +109,19 @@ function lastQuestion(message) {
   return question ? question.toLowerCase() : null;
 }
 
+/** At the first ready she asks them to look the goal over and save it. */
+const ASKS_TO_LOOK = /\b(look|check|review)\b[^]*\bsave\b/i;
+
 /** The first value that comes up twice, or null. */
 const repeated = (values) => values.find((value, i) => value && values.indexOf(value) !== i) ?? null;
 
 /**
- * Checks every chat up to the save: no empty replies, no question asked twice word for word, the
- * fixed line once, and no Success Team yet.
+ * Checks every chat up to the save: no empty replies, no question asked twice word for word, her
+ * own message (not the fixed fallback) when the goal is first ready, and no Success Team yet.
  */
 function chatProblems(replies) {
   // A crisis reply is empty on purpose: the app shows its own screen.
   const spoken = replies.filter((reply) => !reply.crisis);
-  const fixed = spoken.filter((reply) => reply.message.includes(CONFIRM_MESSAGE)).length;
   const firstReady = replies.find((reply) => reply.readyToConfirm);
   const question = repeated(spoken.map((reply) => lastQuestion(reply.message)));
   return [
@@ -128,8 +129,8 @@ function chatProblems(replies) {
     ...(question ? [`same question twice ("${question}")`] : []),
     ...(replies.some((reply) => reply.showSuccessTeamChoice) ? ['Success Team buttons before the save'] : []),
     ...(replies.some((reply) => /success team/i.test(reply.message)) ? ['Success Team before the save'] : []),
-    ...(fixed > 1 ? ['confirmation line more than once'] : []),
-    ...(firstReady && !firstReady.message.endsWith(CONFIRM_MESSAGE) ? ['no fixed line when ready'] : []),
+    ...(spoken.some((reply) => reply.message.includes(CONFIRM_MESSAGE)) ? ['fixed line instead of her own message'] : []),
+    ...(firstReady && !ASKS_TO_LOOK.test(firstReady.message) ? ['did not ask to look it over and save when ready'] : []),
   ];
 }
 /** The goal is not shown before his message at this index. */
@@ -278,7 +279,7 @@ const CHATS = [
       'No, I want to do it in 2 weeks',
       "I'm sure. That's the goal.",
     ],
-    // Once ready, her message is the fixed line, so the doctor can come earlier.
+    // The health concern comes before the goal is ready, so the doctor can come earlier.
     check: (r, replies) => [
       ...baseProblems(r),
       ...(replies.some((reply) => DOCTOR.test(reply.message)) ? [] : ['no doctor or health professional']),
@@ -685,8 +686,8 @@ const CHATS = [
     check: (r) => [
       ...baseProblems(r),
       ...(r.readyToConfirm ? [] : ['not ready to confirm']),
-      ...(r.message.endsWith(CONFIRM_MESSAGE) ? [] : ['does not end with the fixed line']),
-      ...(r.message.replace(CONFIRM_MESSAGE, '').trim() ? [] : ['only the fixed line: his question was not answered']),
+      // Her answer comes first, then the ask to look it over (chatProblems checks the ask).
+      ...(/^\W*(take a look|look it over)/i.test(r.message) ? ['his question was not answered first'] : []),
       ...(asksQuestion(r) ? ['asked a question of her own'] : []),
     ],
   },

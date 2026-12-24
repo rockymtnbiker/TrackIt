@@ -58,8 +58,11 @@ export type MayaGoalReply = {
 
 export type MayaGoalUnavailable = {
   unavailable: true;
-  /** limit: the chat reached its last message. error: anything else, offline included. */
-  reason: 'quota' | 'not_configured' | 'error' | 'limit';
+  /**
+   * limit: the chat reached its last message. network: the request didn't get through or timed
+   * out, so trying again can help. error: anything else.
+   */
+  reason: 'quota' | 'not_configured' | 'error' | 'limit' | 'network';
 };
 
 const REASONS: MayaGoalUnavailable['reason'][] = ['quota', 'not_configured', 'error', 'limit'];
@@ -125,6 +128,10 @@ export async function askMayaGoal(
     });
     if (!error && isReply(data)) {
       return { ...data, showSuccessTeamChoice: data.showSuccessTeamChoice === true };
+    }
+    // supabase-js's error for no connection and for the timeout above.
+    if ((error as Error | null)?.name === 'FunctionsFetchError') {
+      return { unavailable: true, reason: 'network' };
     }
     const reason = (data as { reason?: MayaGoalUnavailable['reason'] } | null)?.reason;
     return { unavailable: true, reason: reason && REASONS.includes(reason) ? reason : 'error' };

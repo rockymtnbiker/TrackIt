@@ -4,7 +4,7 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 
 ## Slices
 1. **Built:** the flag, the request code (src/lib/mayaGoalApi.ts), her fields to a goal with steps (src/lib/mayaGoalPlan.ts), the bulk save (`createGoalTree`). No UI. Check: scripts/check-ava-goal-save.mjs.
-2. Chat screen (board 17's style), the entry on the Create sheet, the fallback note, and the crisis screen (18c), which must ship with the chat.
+2. **Built:** the chat (src/components/AvaGoalChatView.tsx, board 17's style) and the crisis screen (AvaCrisisView.tsx, 18c) inside the Create sheet, both entries, the fallback and the message limit. Logic: src/lib/mayaGoalChat.ts and useAvaGoalChat.ts. Check: scripts/check-ava-goal-chat.mjs.
 3. Review card and save.
 4. One `goalSaved` request per goal, her closing message, and the Success Team buttons.
 5. Later: onboarding's first goal (34).
@@ -20,6 +20,16 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 - **Ava's notes are never saved to the goal:** a partner he shares it with could read them there.
 - **Age is not sent:** the server reads it from the profile.
 - **Chat ID:** one per chat, sent on every request. The server ignores it for now; daily limits will count by it.
+
+## How the chat behaves
+- She opens with a fixed line shown by the app (`AVA_OPENING`, the same as scripts/chat-maya.mjs). No request until he writes.
+- From "Set up with Ava" with a goal already typed, that text is sent as his first message, and his why, type, amount and date go along in the fields. The form's untouched "once a week" does not.
+- Skip fills the form with what the chat has and keeps the chat, so the row returns to it while the sheet is open.
+- No connection or a timeout (60 seconds): one Try again per message. A second failure, or any other problem, opens the form with a short note.
+- The form can't hold steps. Until slice 3, the note says to add them after creating the goal.
+- After his 40th message: a friendly line and a button to the form.
+- Crisis: the chat is dropped and only fixed text shows. "Call or text 988" asks which. Back to my goals goes to Home. **The wording is a placeholder for the lawyer.**
+- + opens on Ava only when he has no goals at all, not even ended ones or a group's. If the goals don't load in 4 seconds, the form opens.
 
 ## How her fields are saved
 - Repeats, One time and Adds up are saved as the Create form saves them (docs/goal-types.md), with the same count limits: 12 a day, 21 a week, 60 a month. No type yet: One time.

@@ -79,7 +79,7 @@ export async function sendMayaTurn(
 const PERIOD: Record<Cadence, MayaGoalPeriod> = { daily: 'day', weekly: 'week', monthly: 'month' };
 const CADENCE: Record<MayaGoalPeriod, Cadence> = { day: 'daily', week: 'weekly', month: 'monthly' };
 
-function shapeFields(draft: NewGoalDraft): Partial<MayaGoalFields> {
+export function shapeFields(draft: NewGoalDraft): Partial<MayaGoalFields> {
   if (draft.kind === 'once') {
     return { type: 'one_time', amount: null, unit: null, period: null };
   }
@@ -144,6 +144,18 @@ export function draftFromChat(
     targetDate:
       fields.targetDate && fields.targetDate >= today ? fields.targetDate : base.targetDate,
   };
+}
+
+/** Her fields on the review card. No type yet is saved as one time, so it is shown as that. */
+export function draftFromFields(fields: MayaGoalFields, today: string): NewGoalDraft {
+  const chat = { chatId: '', messages: [], fields, readyToConfirm: true };
+  return draftFromChat(chat, { ...newGoalDraft(), why: '', kind: 'once' }, today);
+}
+
+/** Whether her reply changed the goal itself; her own notes don't count. */
+export function goalChanged(before: MayaGoalFields, after: MayaGoalFields): boolean {
+  const goal = (fields: MayaGoalFields) => JSON.stringify({ ...fields, notes: '' });
+  return goal(before) !== goal(after);
 }
 
 /** The line above the form after the chat, or null when there is nothing to say. */

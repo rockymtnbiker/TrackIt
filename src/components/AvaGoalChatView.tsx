@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, type ComponentRef } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AVA_CHAT_COPY } from '../constants/maya/goalChat';
+import { AVA_CHAT_COPY, AVA_REVIEW_COPY } from '../constants/maya/goalChat';
 import { MAYA_MESSAGE_MAX } from '../lib/mayaGoalChat';
 import type { useAvaGoalChat } from '../lib/useAvaGoalChat';
 import { colors, fonts, space, tap } from '../theme';
@@ -86,11 +86,14 @@ export function AvaGoalChatView({ ava, keyboardOpen, onCancel, onForm }: Props) 
           <Notice text={AVA_CHAT_COPY.limit} button={AVA_CHAT_COPY.limitButton} onPress={onForm} />
         ) : null}
 
-        {/* TEMP (slice 15a2-3): the review card replaces this row. */}
-        {__DEV__ && phase === 'idle' && chat?.readyToConfirm ? (
-          <View style={styles.placeholder}>
-            <Text style={styles.placeholderText}>Review comes in the next slice</Text>
-          </View>
+        {chat?.readyToConfirm && phase !== 'sending' ? (
+          <Pressable
+            onPress={ava.review}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.reviewButton, pressed && styles.pressed]}
+          >
+            <Text style={styles.reviewText}>{AVA_REVIEW_COPY.open}</Text>
+          </Pressable>
         ) : null}
 
         <Text style={styles.footer}>{AVA_CHAT_COPY.footer}</Text>
@@ -289,19 +292,18 @@ const styles = StyleSheet.create({
     fontWeight: fonts.semibold,
     color: colors.blueText,
   },
-  placeholder: {
-    minHeight: tap,
+  reviewButton: {
+    minHeight: 52,
     marginTop: space.lg,
-    paddingHorizontal: space.lg,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.outline,
+    borderRadius: 26,
+    backgroundColor: colors.blue,
+    alignItems: 'center',
     justifyContent: 'center',
   },
-  placeholderText: {
-    fontSize: 14,
-    color: colors.muted,
+  reviewText: {
+    fontSize: 16,
+    fontWeight: fonts.semibold,
+    color: colors.card,
   },
   footer: {
     marginTop: 14,

@@ -38,3 +38,26 @@ export const AVA_CRISIS_COPY = {
   back: 'Back to my goals',
   paused: 'This chat has paused.',
 } as const;
+
+/** The button that saves the goal. Always a button, never something he types. */
+export const AVA_SAVE_LABEL = 'Save goal';
+
+export const AVA_REVIEW_COPY = {
+  title: 'Your goal',
+  back: 'Back to chat',
+  /** In the chat, once the goal is ready: opens the card again. */
+  open: 'Review your goal',
+  name: 'What do you want to do?',
+  namePlaceholder: 'Name your goal',
+  why: 'Why does this matter?',
+  whyPlaceholder: 'Add a why (optional)',
+  firstStep: 'First step',
+  firstStepPlaceholder: 'Add a first step (optional)',
+  milestones: 'Milestones',
+  milestonesNote: 'You can add more steps on the goal after you save it.',
+  kindNote: 'To change the kind of goal, go back and tell Ava.',
+  nameNeeded: 'Add a name to save your goal.',
+  stepNameNeeded: 'A milestone or step has no name. Name it or remove it to save.',
+  failed: "Your goal didn't save. Check your connection and try again. Your changes are still here.",
+  retry: 'Try again',
+} as const;

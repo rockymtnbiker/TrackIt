@@ -5,14 +5,14 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 ## Slices
 1. **Built:** the flag, the request code (src/lib/mayaGoalApi.ts), her fields to a goal with steps (src/lib/mayaGoalPlan.ts), the bulk save (`createGoalTree`). No UI. Check: scripts/check-ava-goal-save.mjs.
 2. **Built:** the chat (src/components/AvaGoalChatView.tsx, board 17's style) and the crisis screen (AvaCrisisView.tsx, 18c) inside the Create sheet, both entries, the fallback and the message limit. Logic: src/lib/mayaGoalChat.ts and useAvaGoalChat.ts. Check: scripts/check-ava-goal-chat.mjs.
-3. Review card and save.
+3. **Built:** the review card (src/components/AvaGoalReviewView.tsx) and Save. Logic: src/lib/mayaGoalReview.ts and useAvaGoalReview.ts. Check: scripts/check-ava-goal-review.mjs.
 4. One `goalSaved` request per goal, her closing message, and the Success Team buttons.
 5. Later: onboarding's first goal (34).
 
 ## Decisions
 - **Entry (slice 2):** with no goals yet, + opens on Ava with a Skip to the form. Later goals: a "Set up with Ava" row at the top of the form, which carries over what is typed. **With Ava set to Off, she never opens on her own on the first goal; the "Set up with Ava" row stays.**
-- **Fallback (slice 2):** unavailable goes to the normal Create form with a short friendly note. Proposed: once there are milestones, open the review card instead, because the form can't hold them.
-- **Review card (slice 3):** the Create form's style, form-style rows with the milestones listed below. He can rename or remove a milestone; adding steps happens on the goal screen after saving. Saved with a button, never by typing. The button label is one constant (wording not decided).
+- **Fallback (slice 2):** unavailable goes to the normal Create form with a short friendly note. Proposed, not built: once there are milestones, open the review card instead, because the form can't hold them.
+- **Review card (slice 3):** the Create form's style, form-style rows with the milestones listed below. He can rename or remove a milestone; adding steps happens on the goal screen after saving. Saved with a button, never by typing. The button label is one constant, "Save goal" (`AVA_SAVE_LABEL`). The kind of goal is changed in the chat, not on the card. No board exists for the card.
 - **Buttons (slice 4):** only when `showSuccessTeamChoice` is true.
   - Invite a partner: "Invite someone to cheer you on. You choose what they see."
   - Book a coach call (adult and coachBookable only): "A 20-minute call with an Achievement Coach." for a first call, "A 30-minute coaching call." for a follow-up.
@@ -26,10 +26,18 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 - From "Set up with Ava" with a goal already typed, that text is sent as his first message, and his why, type, amount and date go along in the fields. The form's untouched "once a week" does not.
 - Skip fills the form with what the chat has and keeps the chat, so the row returns to it while the sheet is open.
 - No connection or a timeout (60 seconds): one Try again per message. A second failure, or any other problem, opens the form with a short note.
-- The form can't hold steps. Until slice 3, the note says to add them after creating the goal.
+- The form can't hold steps. The note says to add them after creating the goal.
 - After his 40th message: a friendly line and a button to the form.
 - Crisis: the chat is dropped and only fixed text shows. "Call or text 988" asks which. Back to my goals goes to Home. **The wording is a placeholder for the lawyer.**
 - + opens on Ava only when he has no goals at all, not even ended ones or a group's. If the goals don't load in 4 seconds, the form opens.
+
+## How the review card behaves
+- It opens over the chat when the goal becomes ready, and again when a later reply changes the goal. Her latest message is at the top, because the card covers the chat. When she only answers a question, the chat stays, with a "Review your goal" button.
+- Back to chat puts his edits into the chat's saved fields, so they go out with his next message. An emptied milestone or step name goes back as it was; removing it is what drops it.
+- When the first step is also a milestone or step in the list, the two share one name: renaming either renames both, and removing it clears the first step.
+- Save is off, with the reason above it, while the goal name or any milestone or step name is empty.
+- Save works once per tap. On failure the card stays as it was and the button reads "Try again".
+- After saving: Home with the goal-added toast. From Wrap up: back to Wrap up, as the form does. Slice 4 puts her closing message in between.
 
 ## How her fields are saved
 - Repeats, One time and Adds up are saved as the Create form saves them (docs/goal-types.md), with the same count limits: 12 a day, 21 a week, 60 a month. No type yet: One time.

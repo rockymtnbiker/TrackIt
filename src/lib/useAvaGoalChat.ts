@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MayaGoalChat } from './mayaGoalApi';
-import { openMayaGoalChat, sendMayaTurn } from './mayaGoalChat';
+import { goalChanged, openMayaGoalChat, sendMayaTurn } from './mayaGoalChat';
 
 export type AvaChatState = {
   /** The whole chat, or null before it opens and after a crisis. */
@@ -9,9 +9,11 @@ export type AvaChatState = {
   outgoing: string | null;
   input: string;
   phase: 'idle' | 'sending' | 'retry' | 'limit' | 'crisis';
+  /** The review card is over the chat. */
+  reviewing: boolean;
 };
 
-const CLOSED: AvaChatState = { chat: null, outgoing: null, input: '', phase: 'idle' };
+const CLOSED: AvaChatState = { chat: null, outgoing: null, input: '', phase: 'idle', reviewing: false };
 
 /**
  * Ava's goal chat for the Create sheet. It lives with the sheet, not the chat view, so going to
@@ -58,7 +60,15 @@ export function useAvaGoalChat(options: {
       }
       switch (result.kind) {
         case 'reply':
-          update({ chat: result.chat, outgoing: null, phase: 'idle' });
+          update({
+            chat: result.chat,
+            outgoing: null,
+            phase: 'idle',
+            // Not when she only answered a question about a goal he has already seen.
+            reviewing:
+              result.chat.readyToConfirm &&
+              (!chat.readyToConfirm || goalChanged(chat.fields, result.chat.fields)),
+          });
           break;
         case 'limit':
           update({ chat: result.chat, outgoing: null, phase: 'limit' });
@@ -111,6 +121,21 @@ export function useAvaGoalChat(options: {
     [run, update],
   );
 
+  const review = useCallback(() => {
+    if (stateRef.current.chat?.readyToConfirm && stateRef.current.phase !== 'sending') {
+      update({ reviewing: true });
+    }
+  }, [update]);
+
+  /** Back to chat, with his edits as the saved fields for his next message. */
+  const closeReview = useCallback(
+    (fields: MayaGoalChat['fields']) => {
+      const { chat } = stateRef.current;
+      update({ chat: chat && { ...chat, fields }, reviewing: false });
+    },
+    [update],
+  );
+
   /** Leaves for the form. A message still waiting for its reply goes back into the input. */
   const pause = useCallback((): { chat: MayaGoalChat; unsent: string } | null => {
     turnRef.current += 1;
@@ -123,5 +148,5 @@ export function useAvaGoalChat(options: {
     return { chat, unsent };
   }, [update]);
 
-  return { ...state, open, setInput, send, retry, pause };
+  return { ...state, open, setInput, send, retry, review, closeReview, pause };
 }

@@ -15,8 +15,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AvaCrisisView } from '../components/AvaCrisisView';
 import { AvaGoalChatView } from '../components/AvaGoalChatView';
-import { DatePickerModal } from '../components/DatePickerModal';
+import { AvaGoalReviewView } from '../components/AvaGoalReviewView';
 import { RepeatFields } from '../components/goal/RepeatFields';
+import { TargetDateField } from '../components/goal/TargetDateField';
 import { AVA_CHAT_COPY, SHOW_AVA_GOAL_CHAT } from '../constants/maya/goalChat';
 import { useSettings } from '../context/SettingsContext';
 import { showGoalAddedToast } from '../lib/goalAddedToast';
@@ -30,13 +31,14 @@ import {
 } from '../lib/mayaGoalChat';
 import { newGoalDraft, newGoalFields, type NewGoalDraft } from '../lib/newGoal';
 import { recordWrapChange } from '../lib/reflect/wrapChanges';
-import { parseLocalDate, toLocalDateString, todayLocal } from '../lib/localDate';
-import { formatTargetDate, KINDS } from '../lib/goalShape';
+import { todayLocal } from '../lib/localDate';
+import { KINDS } from '../lib/goalShape';
 import { useAvaGoalChat } from '../lib/useAvaGoalChat';
 import { useCoachAvailable } from '../lib/useCoachAvailable';
 import type { TodayStackParamList } from '../navigation/GoalsStackNavigator';
 import { leaveGoalFlow } from '../navigation/leaveGoalFlow';
 import { colors, radius, space, tap, text } from '../theme';
+import type { Goal } from '../types/goal';
 
 type Props = NativeStackScreenProps<TodayStackParamList, 'CreateGoal'>;
 
@@ -103,7 +105,6 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState<Draft>(newGoalDraft);
   const sheetRef = useRef<ComponentRef<typeof View>>(null);
-  const [pickingDate, setPickingDate] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -177,7 +178,8 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
   // which also works inside this page sheet. Android: the sheet is padded by the measured overlap.
   const measuredOverlap = useKeyboardOverlap(sheetRef);
   // Ava's chat has its input at the bottom, so there the sheet is padded on both.
-  const keyboardOverlap = Platform.OS === 'ios' && view !== 'ava' ? 0 : measuredOverlap;
+  const inChat = view === 'ava' && !ava.reviewing;
+  const keyboardOverlap = Platform.OS === 'ios' && !inChat ? 0 : measuredOverlap;
 
   const save = async (openDetails: boolean) => {
     if (!canSave) {
@@ -202,6 +204,25 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
       setError(e instanceof Error ? e.message : "Couldn't save the goal. Try again.");
     }
   };
+
+  /** The same end as the form's Create goal. TEMP: slice 15a2-4 puts her closing message first. */
+  const avaGoalSaved = (goal: Goal) => {
+    if (fromWrapUp) {
+      recordWrapChange(fromWrapUp, { kind: 'newGoal', goalId: goal.id, title: goal.title });
+      navigation.goBack();
+      return;
+    }
+    leaveGoalFlow(navigation, 'home');
+    showGoalAddedToast(goal.id);
+  };
+
+  if (view === 'ava' && ava.reviewing && ava.chat) {
+    return (
+      <View ref={sheetRef} style={[styles.sheet, { paddingBottom: keyboardOverlap }]}>
+        <AvaGoalReviewView chat={ava.chat} onBack={ava.closeReview} onSaved={avaGoalSaved} />
+      </View>
+    );
+  }
 
   if (view === 'ava') {
     return (
@@ -317,34 +338,10 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
 
           <RepeatFields shape={draft} onChange={update} />
 
-          <View style={styles.dateRow}>
-            <Pressable
-              onPress={() => setPickingDate(true)}
-              accessibilityRole="button"
-              accessibilityLabel={
-                draft.targetDate
-                  ? `Target date (optional), ${formatTargetDate(draft.targetDate)}`
-                  : 'Target date (optional)'
-              }
-              style={({ pressed }) => [styles.dateButton, pressed && styles.pressed]}
-            >
-              <Ionicons name="calendar-outline" size={18} color={colors.muted} />
-              <Text style={styles.dateLabel}>Target date (optional)</Text>
-              {draft.targetDate ? (
-                <Text style={styles.dateValue}>{formatTargetDate(draft.targetDate)}</Text>
-              ) : null}
-            </Pressable>
-            {draft.targetDate ? (
-              <Pressable
-                onPress={() => update({ targetDate: null })}
-                accessibilityRole="button"
-                accessibilityLabel="Clear target date"
-                style={({ pressed }) => [styles.clearButton, pressed && styles.pressed]}
-              >
-                <Ionicons name="close-circle" size={20} color={colors.muted} />
-              </Pressable>
-            ) : null}
-          </View>
+          <TargetDateField
+            value={draft.targetDate}
+            onChange={(targetDate) => update({ targetDate })}
+          />
 
           <View style={styles.actions}>
             {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -381,20 +378,6 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
           </View>
         </ScrollView>
       )}
-
-      {pickingDate ? (
-        <DatePickerModal
-          title="Target date"
-          value={draft.targetDate ? parseLocalDate(draft.targetDate) : null}
-          minimumDate={parseLocalDate(todayLocal())}
-          rollForward
-          onConfirm={(date) => {
-            update({ targetDate: toLocalDateString(date) });
-            setPickingDate(false);
-          }}
-          onCancel={() => setPickingDate(false)}
-        />
-      ) : null}
     </View>
   );
 }
@@ -517,36 +500,6 @@ const styles = StyleSheet.create({
   },
   segmentTextSelected: {
     color: colors.text,
-  },
-  dateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: space.xl,
-    backgroundColor: colors.card,
-    borderRadius: radius.md,
-  },
-  dateButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    minHeight: tap,
-    paddingHorizontal: space.md,
-  },
-  dateLabel: {
-    ...text.body,
-    color: colors.text,
-    flex: 1,
-  },
-  dateValue: {
-    ...text.body,
-    color: colors.blueText,
-  },
-  clearButton: {
-    width: tap,
-    height: tap,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   error: {
     ...text.rowSub,

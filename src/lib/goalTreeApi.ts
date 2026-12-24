@@ -1,3 +1,4 @@
+import * as Crypto from 'expo-crypto';
 import type {
   CloseReason,
   GoalEntry,
@@ -81,6 +82,9 @@ export type GoalInput = {
   starterKey?: string | null;
   progressPct?: number | null;
 };
+
+/** A goal or step with the steps under it, in order. */
+export type GoalTreeInput = Omit<GoalInput, 'parentId'> & { steps?: GoalTreeInput[] };
 
 export type GoalUpdates = Partial<
   Omit<GoalInput, 'parentId' | 'title'>
@@ -433,6 +437,18 @@ export async function getChildren(
   return withHistory(((data as GoalRow[] | null) ?? []).map(mapRowToNode), history);
 }
 
+function targetRow(goal: Goal, userId: string, day: string) {
+  return {
+    goal_id: goal.id,
+    user_id: userId,
+    effective_from: day,
+    target_amount: goal.targetAmount,
+    repeat_period: goal.repeatPeriod,
+    planned_days: goal.plannedDays,
+    times_per_day: storedTimesPerDay(goal.timesPerDay),
+  };
+}
+
 /** Insert or replace the target version that starts on effectiveFrom. */
 export async function upsertGoalTarget(goal: Goal, effectiveFrom: string): Promise<void> {
   const day = normalizeDateOnly(effectiveFrom);
@@ -440,18 +456,9 @@ export async function upsertGoalTarget(goal: Goal, effectiveFrom: string): Promi
     throw new Error('A target needs a start date.');
   }
   const userId = goal.userId || (await requireUserId());
-  const { error } = await supabase.from(GOAL_TARGETS_TABLE).upsert(
-    {
-      goal_id: goal.id,
-      user_id: userId,
-      effective_from: day,
-      target_amount: goal.targetAmount,
-      repeat_period: goal.repeatPeriod,
-      planned_days: goal.plannedDays,
-      times_per_day: storedTimesPerDay(goal.timesPerDay),
-    },
-    { onConflict: 'goal_id,effective_from' },
-  );
+  const { error } = await supabase.from(GOAL_TARGETS_TABLE).upsert(targetRow(goal, userId, day), {
+    onConflict: 'goal_id,effective_from',
+  });
   if (error) {
     throw error;
   }
@@ -510,26 +517,7 @@ async function recordTargetChange(
   }
 }
 
-export async function createGoal(input: GoalInput): Promise<Goal> {
-  const userId = await requireUserId();
-  const parentId = input.parentId ?? null;
-
-  if (parentId) {
-    const parent = await fetchNodeRow(parentId, userId);
-    if (!parent) {
-      throw new Error('Parent step not found.');
-    }
-    if (isRepeating(mapRowToNode(parent))) {
-      throw new Error("Repeating steps can't have children.");
-    }
-  }
-
-  const repeat = normalizeRepeat(
-    input.repeatPeriod ?? null,
-    input.plannedDays === undefined ? null : input.plannedDays,
-  );
-  const repeating = repeat.planned_days !== null;
-
+async function nextSortOrder(userId: string, parentId: string | null): Promise<number> {
   let siblingQuery = supabase
     .from(GOALS_TABLE)
     .select('sort_order')
@@ -551,30 +539,58 @@ export async function createGoal(input: GoalInput): Promise<Goal> {
   const maxOrder =
     (siblings as { sort_order: number | null }[] | null)?.[0]?.sort_order ??
     -1;
+  return maxOrder + 1;
+}
+
+/** The row a new goal or step is saved as. */
+function insertRow(input: GoalInput, userId: string, parentId: string | null, sortOrder: number) {
+  const repeat = normalizeRepeat(
+    input.repeatPeriod ?? null,
+    input.plannedDays === undefined ? null : input.plannedDays,
+  );
+  const repeating = repeat.planned_days !== null;
+  return {
+    user_id: userId,
+    parent_id: parentId,
+    title: input.title,
+    description: blankToNull(input.description),
+    why: blankToNull(input.why),
+    category: blankToNull(input.category),
+    sort_order: sortOrder,
+    status: statusForDb(input.status ?? (repeating ? 'active' : 'pending')),
+    target_start_date: dateOrNull(input.targetStartDate),
+    target_end_date: dateOrNull(input.targetEndDate),
+    actual_start_date: dateOrNull(input.actualStartDate),
+    actual_end_date: dateOrNull(input.actualEndDate),
+    created_date: createdDateStamp(parseLocalDate(todayLocal())),
+    unit: blankToNull(input.unit),
+    target_amount: input.targetAmount ?? null,
+    repeat_period: repeat.repeat_period,
+    planned_days: repeat.planned_days,
+    times_per_day: storedTimesPerDay(input.timesPerDay),
+    starter_key: blankToNull(input.starterKey),
+  };
+}
+
+export async function createGoal(input: GoalInput): Promise<Goal> {
+  const userId = await requireUserId();
+  const parentId = input.parentId ?? null;
+
+  if (parentId) {
+    const parent = await fetchNodeRow(parentId, userId);
+    if (!parent) {
+      throw new Error('Parent step not found.');
+    }
+    if (isRepeating(mapRowToNode(parent))) {
+      throw new Error("Repeating steps can't have children.");
+    }
+  }
+
+  const sortOrder = await nextSortOrder(userId, parentId);
 
   const { data, error } = await supabase
     .from(GOALS_TABLE)
-    .insert({
-      user_id: userId,
-      parent_id: parentId,
-      title: input.title,
-      description: blankToNull(input.description),
-      why: blankToNull(input.why),
-      category: blankToNull(input.category),
-      sort_order: maxOrder + 1,
-      status: statusForDb(input.status ?? (repeating ? 'active' : 'pending')),
-      target_start_date: dateOrNull(input.targetStartDate),
-      target_end_date: dateOrNull(input.targetEndDate),
-      actual_start_date: dateOrNull(input.actualStartDate),
-      actual_end_date: dateOrNull(input.actualEndDate),
-      created_date: createdDateStamp(parseLocalDate(todayLocal())),
-      unit: blankToNull(input.unit),
-      target_amount: input.targetAmount ?? null,
-      repeat_period: repeat.repeat_period,
-      planned_days: repeat.planned_days,
-      times_per_day: storedTimesPerDay(input.timesPerDay),
-      starter_key: blankToNull(input.starterKey),
-    })
+    .insert(insertRow(input, userId, parentId, sortOrder))
     .select('*')
     .single();
 
@@ -589,6 +605,86 @@ export async function createGoal(input: GoalInput): Promise<Goal> {
   const history = await fetchTargetHistory(userId);
   refreshReminders();
   return withHistory([created], history)[0];
+}
+
+/** Goals from a failed save that could not be removed yet; the next save removes them first. */
+const leftoverGoals = new Map<string, string>();
+
+/** Removes a goal; the database removes its steps and targets with it. */
+async function removeLeftover(goalId: string, userId: string): Promise<void> {
+  const { error } = await supabase
+    .from(GOALS_TABLE)
+    .delete()
+    .eq('id', goalId)
+    .eq('user_id', userId);
+  if (error) {
+    throw error;
+  }
+  leftoverGoals.delete(goalId);
+}
+
+/**
+ * Saves a new top-level goal with all its steps: every row goes in one insert, so either all of
+ * them are saved or none, and the repeating ones' targets in a second. When anything fails, the
+ * goal is removed again and the error is thrown.
+ */
+export async function createGoalTree(tree: GoalTreeInput): Promise<Goal> {
+  if (!tree.title.trim()) {
+    throw new Error('Add a name before saving.');
+  }
+  const userId = await requireUserId();
+  for (const [goalId, ownerId] of leftoverGoals) {
+    if (ownerId === userId) {
+      await removeLeftover(goalId, userId);
+    }
+  }
+
+  const rows: (ReturnType<typeof insertRow> & { id: string })[] = [];
+  const add = (node: GoalTreeInput, parentId: string | null, sortOrder: number) => {
+    const { steps = [], ...input } = node;
+    const row = { id: Crypto.randomUUID(), ...insertRow(input, userId, parentId, sortOrder) };
+    if (steps.length > 0 && row.planned_days !== null) {
+      throw new Error("Repeating steps can't have children.");
+    }
+    rows.push(row);
+    steps.forEach((step, index) => add(step, row.id, index));
+    return row.id;
+  };
+  const rootId = add(tree, null, await nextSortOrder(userId, null));
+
+  try {
+    const { data, error } = await supabase.from(GOALS_TABLE).insert(rows).select('*');
+    if (error) {
+      throw error;
+    }
+    const saved = ((data as GoalRow[] | null) ?? []).map(mapRowToNode);
+    const root = saved.find((goal) => goal.id === rootId);
+    if (!root || saved.length !== rows.length) {
+      throw new Error("Couldn't save the goal. Try again.");
+    }
+    const targets = saved
+      .filter(isRepeating)
+      .map((goal) => targetRow(goal, userId, goalStartDate(goal) || todayLocal()));
+    if (targets.length > 0) {
+      const { error: targetError } = await supabase
+        .from(GOAL_TARGETS_TABLE)
+        .upsert(targets, { onConflict: 'goal_id,effective_from' });
+      if (targetError) {
+        throw targetError;
+      }
+    }
+    refreshReminders();
+    return root;
+  } catch (error) {
+    // Also after a failed insert: the reply can be lost after the rows were saved.
+    leftoverGoals.set(rootId, userId);
+    try {
+      await removeLeftover(rootId, userId);
+    } catch {
+      // Still in leftoverGoals: the next save tries again.
+    }
+    throw error;
+  }
 }
 
 /** Move a repeating goal's repeat and logs into a new first step. Returns that step's id. */

@@ -10,13 +10,16 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
+  type LayoutChangeEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AvaCrisisView } from '../components/AvaCrisisView';
 import { AvaGoalChatView } from '../components/AvaGoalChatView';
 import { AvaGoalReviewView } from '../components/AvaGoalReviewView';
 import { AvaGoalSavedView } from '../components/AvaGoalSavedView';
+import { KeyboardSafe } from '../components/KeyboardSafe';
 import { RepeatFields } from '../components/goal/RepeatFields';
 import { TargetDateField } from '../components/goal/TargetDateField';
 import { AVA_CHAT_COPY, SHOW_AVA_GOAL_CHAT } from '../constants/maya/goalChat';
@@ -38,6 +41,7 @@ import { todayLocal } from '../lib/localDate';
 import { KINDS } from '../lib/goalShape';
 import { useAvaGoalChat } from '../lib/useAvaGoalChat';
 import { useAvaGoalClosing } from '../lib/useAvaGoalClosing';
+import { useKeyboardOpen } from '../lib/useKeyboardOpen';
 import { useBookableCall } from '../lib/useBookableCall';
 import type { TodayStackParamList } from '../navigation/GoalsStackNavigator';
 import { leaveGoalFlow } from '../navigation/leaveGoalFlow';
@@ -50,9 +54,8 @@ type Props = NativeStackScreenProps<TodayStackParamList, 'CreateGoal'>;
 type Draft = NewGoalDraft;
 
 /**
- * How far the keyboard covers the sheet, in points. KeyboardAvoidingView measures itself inside
- * the page sheet but the keyboard in screen terms, so in a sheet it lifts too little and the
- * bottom of the sheet ends up behind the keyboard. Measuring in window terms avoids that.
+ * Android only: how far the keyboard covers the sheet, in points. On iOS, measureInWindow leaves out
+ * the gap above a page sheet, so the result is too small by that much there.
  */
 function useKeyboardOverlap(ref: RefObject<ComponentRef<typeof View> | null>): number {
   const [overlap, setOverlap] = useState(0);
@@ -186,9 +189,16 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
   // iOS: the scroll view adds the keyboard's height itself (automaticallyAdjustKeyboardInsets),
   // which also works inside this page sheet. Android: the sheet is padded by the measured overlap.
   const measuredOverlap = useKeyboardOverlap(sheetRef);
-  // Ava's chat has its input at the bottom, so there the sheet is padded on both.
-  const inChat = view === 'ava' && !ava.reviewing;
-  const keyboardOverlap = Platform.OS === 'ios' && !inChat ? 0 : measuredOverlap;
+  const keyboardOverlap = Platform.OS === 'ios' ? 0 : measuredOverlap;
+  // Ava's chat on iOS: KeyboardSafe, as on the partner chat. The sheet starts below the top of the
+  // screen, and KeyboardSafe has to be told by how much or it lifts the input too little.
+  const keyboardOpen = useKeyboardOpen();
+  const { height: windowHeight } = useWindowDimensions();
+  const [sheetHeight, setSheetHeight] = useState<number | null>(null);
+  // On the form too: the sheet opens there, and moving on to the chat is not a new layout.
+  const onSheetLayout = (event: LayoutChangeEvent) =>
+    setSheetHeight(event.nativeEvent.layout.height);
+  const sheetTop = sheetHeight === null ? 0 : Math.max(0, windowHeight - sheetHeight);
 
   const save = async (openDetails: boolean) => {
     if (!canSave) {
@@ -325,23 +335,34 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
       <View
         ref={sheetRef}
         style={[styles.sheet, styles.avaSheet, { paddingBottom: keyboardOverlap }]}
+        onLayout={onSheetLayout}
       >
         {ava.phase === 'crisis' ? (
           <AvaCrisisView onBack={() => leaveGoalFlow(navigation, 'home')} />
         ) : (
-          <AvaGoalChatView
-            ava={ava}
-            keyboardOpen={keyboardOverlap > 0}
-            onCancel={() => navigation.goBack()}
-            onForm={continueInForm}
-          />
+          <KeyboardSafe
+            behavior="padding"
+            keyboardVerticalOffset={sheetTop}
+            enabled={Platform.OS === 'ios'}
+          >
+            <AvaGoalChatView
+              ava={ava}
+              keyboardOpen={keyboardOpen}
+              onCancel={() => navigation.goBack()}
+              onForm={continueInForm}
+            />
+          </KeyboardSafe>
         )}
       </View>
     );
   }
 
   return (
-    <View ref={sheetRef} style={[styles.sheet, { paddingBottom: keyboardOverlap }]}>
+    <View
+      ref={sheetRef}
+      style={[styles.sheet, { paddingBottom: keyboardOverlap }]}
+      onLayout={onSheetLayout}
+    >
       <View style={styles.header}>
         <Pressable
           onPress={() => navigation.goBack()}

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, type ComponentRef } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AVA_CHAT_COPY, AVA_REVIEW_COPY } from '../constants/maya/goalChat';
 import { MAYA_MESSAGE_MAX } from '../lib/mayaGoalChat';
@@ -25,6 +25,14 @@ export function AvaGoalChatView({ ava, keyboardOpen, onCancel, onForm }: Props) 
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const { chat, outgoing, input, phase } = ava;
   const toEnd = () => scrollRef.current?.scrollToEnd({ animated: true });
+  // The scroll view is still shrinking when its layout event arrives, so go to the end again once
+  // the keyboard is up.
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', () =>
+      scrollRef.current?.scrollToEnd({ animated: true }),
+    );
+    return () => shown.remove();
+  }, []);
   const canSend = phase === 'idle' && input.trim().length > 0;
 
   return (

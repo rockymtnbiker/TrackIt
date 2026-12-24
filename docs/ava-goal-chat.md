@@ -6,7 +6,7 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 1. **Built:** the flag, the request code (src/lib/mayaGoalApi.ts), her fields to a goal with steps (src/lib/mayaGoalPlan.ts), the bulk save (`createGoalTree`). No UI. Check: scripts/check-ava-goal-save.mjs.
 2. **Built:** the chat (src/components/AvaGoalChatView.tsx, board 17's style) and the crisis screen (AvaCrisisView.tsx, 18c) inside the Create sheet, both entries, the fallback and the message limit. Logic: src/lib/mayaGoalChat.ts and useAvaGoalChat.ts. Check: scripts/check-ava-goal-chat.mjs.
 3. **Built:** the review card (src/components/AvaGoalReviewView.tsx) and Save. Logic: src/lib/mayaGoalReview.ts and useAvaGoalReview.ts. Check: scripts/check-ava-goal-review.mjs.
-4. One `goalSaved` request per goal, her closing message, and the Success Team buttons.
+4. **Built:** the goal-saved screen (src/components/AvaGoalSavedView.tsx): one `goalSaved` request per goal, her closing message, and the Success Team buttons. Logic: src/lib/mayaGoalClosing.ts and useAvaGoalClosing.ts. Check: scripts/check-ava-goal-closing.mjs.
 5. Later: onboarding's first goal (34).
 
 ## Decisions
@@ -37,7 +37,15 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 - When the first step is also a milestone or step in the list, the two share one name: renaming either renames both, and removing it clears the first step.
 - Save is off, with the reason above it, while the goal name or any milestone or step name is empty.
 - Save works once per tap. On failure the card stays as it was and the button reads "Try again".
-- After saving: Home with the goal-added toast. From Wrap up: back to Wrap up, as the form does. Slice 4 puts her closing message in between.
+- After saving, the goal-saved screen opens.
+
+## How the goal-saved screen behaves
+- One closing request per goal: the whole chat, the saved fields and coachBookable. 30 seconds, one retry on any failure or empty message, then the fixed backup with the buttons (the server's own backup does the same).
+- Done is at the top while she writes. Every way out, swipe down included, goes to Home with the goal-added toast, or to Wrap up without it when he started there.
+- **Invite a partner shares nothing**, this goal included: the invite carries no goal, and he shares goals himself once the partner has joined. So "You choose what they see" is true. After sending, or Back, he lands on Home with the toast (it waits until he is back from Messages).
+- **Book a coach call** opens the usual flow with this goal chosen. It shows only for a known adult age, with booking on and no call already booked; it is also hidden when his calls can't be read. Requests send coachBookable false in the same cases, so Ava doesn't offer what the app can't open.
+- When booking ends, by Done, Back or the full-week screen, he goes back to Home or Wrap up. Using the bottom bar during booking cancels that.
+- Crisis on this turn shows 18c; the goal stays saved, and there is no toast.
 
 ## How her fields are saved
 - Repeats, One time and Adds up are saved as the Create form saves them (docs/goal-types.md), with the same count limits: 12 a day, 21 a week, 60 a month. No type yet: One time.

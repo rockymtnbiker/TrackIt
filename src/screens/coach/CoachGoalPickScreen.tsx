@@ -28,6 +28,7 @@ import { isFinished } from '../../lib/goalStatus';
 import { getAllGoals, getEntries } from '../../lib/goalTreeApi';
 import { todayLocal } from '../../lib/localDate';
 import { useKeyboardOpen } from '../../lib/useKeyboardOpen';
+import { useReturnAfterBooking } from '../../lib/useReturnAfterBooking';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
 import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import { colors, fonts, radius, space, tap, text } from '../../theme';
@@ -53,6 +54,7 @@ function personalActiveGoals(all: Goal[]): Goal[] {
  * stays on errors and when he comes back.
  */
 export default function CoachGoalPickScreen({ navigation, route }: Props) {
+  useReturnAfterBooking(navigation, route.params?.returnTo);
   const kind = route.params?.kind ?? 'first';
   const preselectGoalIds = route.params?.preselectGoalIds;
   // A stable key, so opening 23b again with other goals preselects again.

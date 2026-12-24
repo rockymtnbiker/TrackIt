@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 
 /**
  * The "Goal added" toast on Home (board 53). The Create sheet sets it after saving;
@@ -21,6 +22,25 @@ export function showGoalAddedToast(id: string): void {
   }
   timer = setTimeout(hideGoalAddedToast, SHOW_MS);
   emit();
+}
+
+/** iOS takes a moment to report that Messages has opened. */
+const APP_SWITCH_MS = 600;
+
+/** For leaving Invite a partner: he may be in Messages, so the toast waits until he is back. */
+export function showGoalAddedToastWhenActive(id: string): void {
+  setTimeout(() => {
+    if (AppState.currentState === 'active') {
+      showGoalAddedToast(id);
+      return;
+    }
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        subscription.remove();
+        showGoalAddedToast(id);
+      }
+    });
+  }, APP_SWITCH_MS);
 }
 
 export function hideGoalAddedToast(): void {

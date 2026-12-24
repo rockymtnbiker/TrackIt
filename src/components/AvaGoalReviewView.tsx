@@ -36,7 +36,8 @@ type Props = {
   chat: MayaGoalChat;
   /** Back to chat, with the card's edits as the chat's saved fields. */
   onBack: (fields: MayaGoalFields) => void;
-  onSaved: (goal: Goal) => void;
+  /** fields: what was saved. */
+  onSaved: (goal: Goal, fields: MayaGoalFields) => void;
 };
 
 /** Ava's goal, ready to check and save (slice 15a2-3), in the Create form's style. */

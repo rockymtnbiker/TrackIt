@@ -1,5 +1,6 @@
 import { LAUNCH_COACH_SLUG } from '../constants/coach';
 import { navigationRef } from '../navigation/navigationRef';
+import type { BookingReturn } from './useReturnAfterBooking';
 import { getMyCoachHistory, isCoachWeekFull, type CoachHistory } from './coachBookingApi';
 
 /**
@@ -9,9 +10,15 @@ import { getMyCoachHistory, isCoachWeekFull, type CoachHistory } from './coachBo
  * - A call has ended: 23b for a Coaching call, with goalId preselected when it is an active
  *   personal goal, else the last call's goal.
  * - Otherwise: the Level up path. A full week opens 23c; else 23b with goalId preselected.
+ * returnTo: where the flow goes when it ends, when that isn't People. beforeOpen runs just before the
+ * navigation (to close a sheet); false stops it, because he left while this was loading.
  * Never logs anything. Resolves when the navigation has been made.
  */
-export async function startCoachBooking(goalId?: string | null): Promise<void> {
+export async function startCoachBooking(
+  goalId?: string | null,
+  options: { returnTo?: BookingReturn; beforeOpen?: () => boolean } = {},
+): Promise<void> {
+  const { returnTo, beforeOpen = () => true } = options;
   let history: CoachHistory;
   try {
     history = await getMyCoachHistory();
@@ -26,14 +33,20 @@ export async function startCoachBooking(goalId?: string | null): Promise<void> {
   }
 
   if (history.kind === 'upcoming') {
+    if (!beforeOpen()) {
+      return;
+    }
     navigationRef.navigate('Community', { screen: 'CommunityMain' });
     return;
   }
 
   if (history.kind === 'past') {
+    if (!beforeOpen()) {
+      return;
+    }
     navigationRef.navigate('Community', {
       screen: 'CoachBooking',
-      params: { kind: 'follow_up', preselectGoalIds: goalIds(goalId, history.last.goalId) },
+      params: { kind: 'follow_up', preselectGoalIds: goalIds(goalId, history.last.goalId), returnTo },
     });
     return;
   }
@@ -45,16 +58,16 @@ export async function startCoachBooking(goalId?: string | null): Promise<void> {
     // Fail open: Cal.com enforces the real limit.
     full = false;
   }
-  if (!navigationRef.isReady()) {
+  if (!navigationRef.isReady() || !beforeOpen()) {
     return;
   }
   if (full) {
-    navigationRef.navigate('Community', { screen: 'CoachWeekFull' });
+    navigationRef.navigate('Community', { screen: 'CoachWeekFull', params: { returnTo } });
     return;
   }
   navigationRef.navigate('Community', {
     screen: 'CoachBooking',
-    params: { kind: 'first', preselectGoalIds: goalIds(goalId) },
+    params: { kind: 'first', preselectGoalIds: goalIds(goalId), returnTo },
   });
 }
 

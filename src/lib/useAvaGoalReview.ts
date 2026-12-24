@@ -9,7 +9,7 @@ import { fieldsFromReview, reviewBlocked, reviewFromFields, type GoalReview } fr
 type ReviewState = { review: GoalReview; saving: boolean; failed: boolean };
 
 /** The review card's edits and Save. fields: the chat's when the card opened. */
-export function useAvaGoalReview(fields: MayaGoalFields, onSaved: (goal: Goal) => void) {
+export function useAvaGoalReview(fields: MayaGoalFields, onSaved: (goal: Goal, fields: MayaGoalFields) => void) {
   const [state, setState] = useState<ReviewState>(() => ({
     review: reviewFromFields(fields, todayLocal()),
     saving: false,
@@ -47,16 +47,17 @@ export function useAvaGoalReview(fields: MayaGoalFields, onSaved: (goal: Goal) =
     }
     lockedRef.current = true;
     update({ saving: true, failed: false });
+    const saved = currentFields();
     let goal: Goal;
     try {
-      goal = await createGoalTree(mayaGoalPlan(currentFields(), todayLocal()));
+      goal = await createGoalTree(mayaGoalPlan(saved, todayLocal()));
     } catch {
       lockedRef.current = false;
       update({ saving: false, failed: true });
       return;
     }
-    // Stays locked: this goal is saved, and the sheet is closing.
-    onSavedRef.current(goal);
+    // Stays locked: this goal is saved.
+    onSavedRef.current(goal, saved);
   }, [currentFields, update]);
 
   return { ...state, blocked: reviewBlocked(state.review), edit, save, currentFields };

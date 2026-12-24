@@ -70,10 +70,10 @@ export function AvaGoalChatView({ ava, keyboardOpen, onCancel, onForm }: Props) 
       >
         {chat?.messages.map((message, index) => (
           // Messages are only ever added at the end.
-          <Bubble key={index} mine={message.role === 'user'} text={message.text} />
+          <AvaBubble key={index} mine={message.role === 'user'} text={message.text} />
         ))}
-        {outgoing ? <Bubble mine text={outgoing} /> : null}
-        {phase === 'sending' ? <Typing /> : null}
+        {outgoing ? <AvaBubble mine text={outgoing} /> : null}
+        {phase === 'sending' ? <AvaTyping /> : null}
 
         {phase === 'retry' ? (
           <Notice
@@ -136,7 +136,7 @@ export function AvaGoalChatView({ ava, keyboardOpen, onCancel, onForm }: Props) 
   );
 }
 
-function Bubble({ mine = false, text }: { mine?: boolean; text: string }) {
+export function AvaBubble({ mine = false, text }: { mine?: boolean; text: string }) {
   return (
     <View
       style={[styles.bubble, mine ? styles.mine : styles.hers]}
@@ -148,7 +148,7 @@ function Bubble({ mine = false, text }: { mine?: boolean; text: string }) {
   );
 }
 
-function Typing() {
+export function AvaTyping() {
   const opacity = useRef(new Animated.Value(0.35)).current;
   useEffect(() => {
     const loop = Animated.loop(

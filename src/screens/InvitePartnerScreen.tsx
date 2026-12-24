@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomSheet } from '../components/BottomSheet';
@@ -12,6 +12,7 @@ import {
   partnerInviteText,
   shareInviteText,
 } from '../lib/invitesApi';
+import { showGoalAddedToastWhenActive } from '../lib/goalAddedToast';
 import { pickContact, type PickedContact } from '../lib/phoneContacts';
 import { useKeyboardOpen } from '../lib/useKeyboardOpen';
 import type { CommunityStackParamList } from '../navigation/CommunityStackNavigator';
@@ -47,6 +48,15 @@ export default function InvitePartnerScreen({ navigation, route }: Props) {
   useLayoutEffect(() => {
     navigation.setOptions({ headerShown: false });
   }, [navigation]);
+
+  const addedGoalId = route.params?.addedGoalId;
+  useEffect(
+    () =>
+      addedGoalId
+        ? navigation.addListener('beforeRemove', () => showGoalAddedToastWhenActive(addedGoalId))
+        : undefined,
+    [navigation, addedGoalId],
+  );
 
   const pickFromContacts = async () => {
     const picked = await pickContact();

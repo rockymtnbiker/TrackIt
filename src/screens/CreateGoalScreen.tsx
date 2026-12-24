@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AvaCrisisView } from '../components/AvaCrisisView';
 import { AvaGoalChatView } from '../components/AvaGoalChatView';
 import { AvaGoalReviewView } from '../components/AvaGoalReviewView';
+import { AvaGoalSavedView } from '../components/AvaGoalSavedView';
 import { RepeatFields } from '../components/goal/RepeatFields';
 import { TargetDateField } from '../components/goal/TargetDateField';
 import { AVA_CHAT_COPY, SHOW_AVA_GOAL_CHAT } from '../constants/maya/goalChat';
@@ -30,13 +31,17 @@ import {
   opensOnAva,
 } from '../lib/mayaGoalChat';
 import { newGoalDraft, newGoalFields, type NewGoalDraft } from '../lib/newGoal';
+import type { MayaGoalFields } from '../lib/mayaGoalApi';
+import { startCoachBooking } from '../lib/startCoachBooking';
 import { recordWrapChange } from '../lib/reflect/wrapChanges';
 import { todayLocal } from '../lib/localDate';
 import { KINDS } from '../lib/goalShape';
 import { useAvaGoalChat } from '../lib/useAvaGoalChat';
-import { useCoachAvailable } from '../lib/useCoachAvailable';
+import { useAvaGoalClosing } from '../lib/useAvaGoalClosing';
+import { useBookableCall } from '../lib/useBookableCall';
 import type { TodayStackParamList } from '../navigation/GoalsStackNavigator';
 import { leaveGoalFlow } from '../navigation/leaveGoalFlow';
+import { navigationRef } from '../navigation/navigationRef';
 import { colors, radius, space, tap, text } from '../theme';
 import type { Goal } from '../types/goal';
 
@@ -110,7 +115,8 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
 
   const { settings, loading: settingsLoading } = useSettings();
   const goalCount = useGoalCount();
-  const coachBookable = useCoachAvailable();
+  const bookableCall = useBookableCall(SHOW_AVA_GOAL_CHAT);
+  const coachBookable = bookableCall !== null;
   /** null until it is known whether the sheet opens on Ava. */
   const [view, setView] = useState<'form' | 'ava' | null>(
     SHOW_AVA_GOAL_CHAT && !fromWrapUp ? null : 'form',
@@ -126,6 +132,8 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
     },
   });
   const { open: openAva } = ava;
+  const closing = useAvaGoalClosing({ firstGoal: goalCount === 0, coachBookable });
+  const savedGoalId = closing.goal?.id ?? null;
 
   // Decided once, when the goals and the Ava setting are known.
   useEffect(() => {
@@ -149,7 +157,8 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
 
   // Chats aren't saved: once he has written something, a swipe down can't close the sheet.
   const chatStarted = ava.outgoing !== null || (ava.chat?.messages.length ?? 0) > 1;
-  const holdSheet = view === 'ava' && (chatStarted || ava.phase === 'crisis');
+  const holdSheet =
+    view === 'ava' && savedGoalId === null && (chatStarted || ava.phase === 'crisis');
   useEffect(() => {
     navigation.setOptions({ gestureEnabled: !holdSheet });
   }, [navigation, holdSheet]);
@@ -205,16 +214,103 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
     }
   };
 
-  /** The same end as the form's Create goal. TEMP: slice 15a2-4 puts her closing message first. */
-  const avaGoalSaved = (goal: Goal) => {
+  /** Saved: her closing message is next, over the chat. The goal no longer depends on this sheet. */
+  const avaGoalSaved = (goal: Goal, fields: MayaGoalFields) => {
     if (fromWrapUp) {
       recordWrapChange(fromWrapUp, { kind: 'newGoal', goalId: goal.id, title: goal.title });
+    }
+    if (ava.chat) {
+      void closing.start(goal, { ...ava.chat, fields });
+    }
+  };
+
+  /** Set by the first way out of the goal-saved screen, so a second tap does nothing. */
+  const leftSavedRef = useRef(false);
+  const inCrisis = closing.closing?.kind === 'crisis';
+
+  // A swipe down or Android's back closes the sheet without the buttons: the same end as Done.
+  useEffect(() => {
+    if (!savedGoalId) {
+      return undefined;
+    }
+    return navigation.addListener('beforeRemove', () => {
+      if (leftSavedRef.current) {
+        return;
+      }
+      leftSavedRef.current = true;
+      if (fromWrapUp) {
+        return; // Wrap up is under the sheet.
+      }
+      if (!inCrisis) {
+        showGoalAddedToast(savedGoalId);
+      }
+      setTimeout(() => {
+        if (navigationRef.isReady()) {
+          navigationRef.navigate('Today', { screen: 'TodayMain', pop: true });
+        }
+      }, 0);
+    });
+  }, [navigation, savedGoalId, fromWrapUp, inCrisis]);
+
+  /** Closes the sheet onto Home, or Wrap up when he started there. False: already left. */
+  const leaveSaved = (): boolean => {
+    if (leftSavedRef.current) {
+      return false;
+    }
+    leftSavedRef.current = true;
+    if (fromWrapUp) {
       navigation.goBack();
+    } else {
+      leaveGoalFlow(navigation, 'home');
+    }
+    return true;
+  };
+
+  const finishSaved = (goalId: string) => {
+    if (leaveSaved() && !fromWrapUp) {
+      showGoalAddedToast(goalId);
+    }
+  };
+
+  const invitePartner = (goalId: string) => {
+    if (!leaveSaved()) {
       return;
     }
-    leaveGoalFlow(navigation, 'home');
-    showGoalAddedToast(goal.id);
+    if (fromWrapUp) {
+      navigation.navigate('InvitePartner', { returnTo: 'back' });
+      return;
+    }
+    navigationRef.navigate('Today', {
+      screen: 'InvitePartner',
+      params: { returnTo: 'back', addedGoalId: goalId },
+    });
   };
+
+  const bookCoachCall = (goalId: string) =>
+    startCoachBooking(goalId, {
+      returnTo: fromWrapUp ? { to: 'wrapUp' } : { to: 'home', addedGoalId: goalId },
+      beforeOpen: leaveSaved,
+    });
+
+  if (closing.goal) {
+    const goal = closing.goal;
+    return (
+      <View style={[styles.sheet, styles.avaSheet]}>
+        {inCrisis ? (
+          <AvaCrisisView onBack={() => void leaveSaved()} />
+        ) : (
+          <AvaGoalSavedView
+            goalTitle={goal.title}
+            closing={closing.closing}
+            bookableCall={bookableCall}
+            onDone={() => finishSaved(goal.id)}
+            onInvite={() => invitePartner(goal.id)}
+            onBookCoach={() => bookCoachCall(goal.id)}
+          />
+        )}
+      </View>
+    );
+  }
 
   if (view === 'ava' && ava.reviewing && ava.chat) {
     return (

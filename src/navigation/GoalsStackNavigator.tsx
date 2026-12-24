@@ -39,8 +39,11 @@ export type FinishParams = {
   GoalClosed: { goalId: string; title: string };
 };
 
-/** Invite a partner (slice 12d). returnTo 'back': after sending, go back (the goal share sheet). */
-export type InvitePartnerParams = { returnTo?: 'back' } | undefined;
+/**
+ * Invite a partner (slice 12d). returnTo 'back': after sending, go back (the goal share sheet).
+ * addedGoalId: the goal just saved with Ava; its toast shows when this screen closes.
+ */
+export type InvitePartnerParams = { returnTo?: 'back'; addedGoalId?: string } | undefined;
 
 export type ChatParams = {
   connectionId: string;

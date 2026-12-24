@@ -110,7 +110,12 @@ function isReply(data: unknown): data is MayaGoalReply {
  */
 export async function askMayaGoal(
   chat: MayaGoalChat,
-  options: { firstGoal: boolean; coachBookable: boolean; goalSaved?: boolean },
+  options: {
+    firstGoal: boolean;
+    coachBookable: boolean;
+    goalSaved?: boolean;
+    timeoutMs?: number;
+  },
 ): Promise<MayaGoalReply | MayaGoalUnavailable> {
   try {
     const { data, error } = await supabase.functions.invoke('maya-goal', {
@@ -124,7 +129,7 @@ export async function askMayaGoal(
         goalSaved: options.goalSaved === true,
         today: todayLocal(),
       },
-      timeout: TIMEOUT_MS,
+      timeout: options.timeoutMs ?? TIMEOUT_MS,
     });
     if (!error && isReply(data)) {
       return { ...data, showSuccessTeamChoice: data.showSuccessTeamChoice === true };

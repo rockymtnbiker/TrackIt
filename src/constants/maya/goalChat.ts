@@ -61,3 +61,18 @@ export const AVA_REVIEW_COPY = {
   failed: "Your goal didn't save. Check your connection and try again. Your changes are still here.",
   retry: 'Try again',
 } as const;
+
+/** When her closing message can't be had. The same words as CLOSING_FALLBACK in maya-goal. */
+export const AVA_CLOSING_FALLBACK =
+  'Congratulations, your goal is in place and ready for you to act on. Want to share it with someone who can help keep you going?';
+
+export const AVA_CLOSING_COPY = {
+  saved: 'Goal saved',
+  done: 'Done',
+  invite: 'Invite a partner',
+  /** True: the invite shares nothing, this goal included. He shares goals himself afterwards. */
+  inviteLine: 'Invite someone to cheer you on. You choose what they see.',
+  coach: 'Book a coach call',
+  skip: 'Skip for now',
+  skipLine: 'You can do this later from the goal.',
+} as const;

@@ -1,0 +1,383 @@
+// Checks Ava's goal summary, Save and what follows in the chat thread (slice 15a2-5):
+// src/lib/mayaGoalReview.ts, useAvaGoalChat.ts, useAvaGoalClosing.ts and AvaGoalChatView.tsx.
+// Offline: the database, the function's replies, React and React Native are fakes. The thread is
+// drawn as a list of its texts and buttons; how it looks and the keyboard are checked on the phone.
+// Run from the project folder: node scripts/check-ava-goal-summary.mjs
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import Module, { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+// Resolved, not a fixed path: in a git worktree node_modules is further up.
+const tsc = join(require.resolve('typescript/package.json'), '../bin/tsc');
+const out = mkdtempSync(join(tmpdir(), 'ava-goal-summary-'));
+const FILES = ['clock', 'goalShape', 'goalStatus', 'goalTables', 'goalTree', 'goalTreeApi', 'localDate', 'mayaGoalApi', 'mayaGoalChat', 'mayaGoalClosing', 'mayaGoalPlan', 'mayaGoalReview', 'newGoal', 'settingsApi', 'statusDates', 'useAvaGoalChat', 'useAvaGoalClosing', 'week'];
+execFileSync(
+  process.execPath,
+  [
+    tsc,
+    '--ignoreConfig', '--rootDir', 'src', '--outDir', out,
+    '--jsx', 'react-jsx', '--module', 'commonjs', '--target', 'es2020',
+    // Only the files the check runs; types are already checked by `npx tsc --noEmit`.
+    '--noResolve', '--noCheck',
+    ...FILES.map((name) => `src/lib/${name}.ts`),
+    'src/constants/coach.ts',
+    'src/constants/maya/goalChat.ts',
+    ...['colors', 'index', 'spacing', 'type'].map((name) => `src/theme/${name}.ts`),
+    ...['AvaGoalChatView', 'AvaGoalSummary', 'AvaSuccessTeam'].map((name) => `src/components/${name}.tsx`),
+    'src/utils/date.ts',
+  ],
+  { stdio: 'inherit', cwd: fileURLToPath(new URL('..', import.meta.url)) },
+);
+
+/** The fake database: what is saved, every call, and which calls fail. */
+let db;
+const resetDb = (goals = []) => {
+  db = { goals, goal_targets: [], calls: [], fail: {}, invoke: null };
+};
+resetDb();
+const FAILED = { data: null, error: new Error('offline') };
+
+function table(name) {
+  const query = { op: 'select', filters: {} };
+  const run = () => {
+    db.calls.push(`${name}.${query.op}`);
+    const mode = db.fail[`${name}.${query.op}`];
+    if (mode === 'before') return FAILED;
+    let data = null;
+    if (query.op === 'select') {
+      data = db[name].filter((row) => row.parent_id === null).sort((a, b) => b.sort_order - a.sort_order);
+    } else if (query.op === 'delete') {
+      const gone = new Set([query.filters.id]);
+      // As the database does: steps and targets go with their goal.
+      for (const row of db.goals) if (gone.has(row.parent_id)) gone.add(row.id);
+      db.goals = db.goals.filter((row) => !gone.has(row.id));
+      db.goal_targets = db.goal_targets.filter((row) => !gone.has(row.goal_id));
+    } else {
+      data = [query.rows].flat();
+      db[name].push(...data);
+    }
+    // 'after': saved, but the reply is lost.
+    return mode === 'after' ? FAILED : { data, error: null };
+  };
+  const chain = {
+    insert: (rows) => Object.assign(query, { op: 'insert', rows }) && chain,
+    upsert: (rows) => Object.assign(query, { op: 'upsert', rows }) && chain,
+    delete: () => Object.assign(query, { op: 'delete' }) && chain,
+    eq: (column, value) => { query.filters[column] = value; return chain; },
+    then: (resolve, reject) => Promise.resolve().then(run).then(resolve, reject),
+  };
+  for (const name of ['select', 'is', 'order', 'limit']) chain[name] = () => chain;
+  return chain;
+}
+
+const supabase = {
+  auth: { getUser: async () => ({ data: { user: { id: 'rich' } }, error: null }) },
+  from: table,
+  functions: { invoke: (...args) => db.invoke(...args) },
+};
+let ids = 0;
+globalThis.__DEV__ = true;
+/** The state of the hook that ran last, held as it changes. */
+let slot;
+const element = (type, props) => ({ type, props });
+const STUBS = {
+  'react/jsx-runtime': { jsx: element, jsxs: element, Fragment: 'Fragment' },
+  'react-native': {
+    ActivityIndicator: 'Spinner', Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', TextInput: 'TextInput', View: 'View',
+    Animated: { View: 'View', Value: class {} },
+    Keyboard: {},
+    StyleSheet: { create: (styles) => styles },
+  },
+  'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
+  '@expo/vector-icons': { Ionicons: 'Icon' },
+  './goal/TargetDateField': { TargetDateField: 'TargetDateField' },
+  react: {
+    Fragment: 'Fragment',
+    useState: (first) => {
+      const own = { value: typeof first === 'function' ? first() : first };
+      slot = own;
+      return [own.value, (next) => { own.value = next; }];
+    },
+    useRef: (current) => ({ current }),
+    useCallback: (callback) => callback,
+    useEffect: () => {},
+  },
+  './supabase': { supabase },
+  'expo-crypto': { randomUUID: () => `id-${(ids += 1)}` },
+  './badgeCelebration': {},
+  './reminders': { rebuildReminders: async () => {}, cancelTodayIfDone: async () => {} },
+};
+const load = Module._load;
+Module._load = (request, ...rest) => STUBS[request] ?? load(request, ...rest);
+
+const { AvaGoalChatView } = require(join(out, 'components/AvaGoalChatView.js'));
+const { AVA_CLOSING_FALLBACK } = require(join(out, 'constants/maya/goalChat.js'));
+const { EMPTY_MAYA_GOAL_FIELDS } = require(join(out, 'lib/mayaGoalApi.js'));
+const { closingChoices } = require(join(out, 'lib/mayaGoalClosing.js'));
+const { fieldsFromReview, goalAmountText, removeStep, renameStep, reviewFromFields, stepRepeatText } = require(join(out, 'lib/mayaGoalReview.js'));
+const { useAvaGoalChat } = require(join(out, 'lib/useAvaGoalChat.js'));
+const { useAvaGoalClosing } = require(join(out, 'lib/useAvaGoalClosing.js'));
+
+const TODAY = '2026-12-23';
+const part = (name, steps = [], amount = null, unit = null, period = null) => ({ name, steps, amount, unit, period });
+const FIELDS = {
+  ...EMPTY_MAYA_GOAL_FIELDS,
+  name: 'Run a 5K',
+  why: 'Prove I can',
+  type: 'one_time',
+  targetDate: '2099-06-01',
+  firstStep: 'Work out daily',
+  notes: 'PRIVATE NOTE',
+  milestones: [part('Workout', [], 1, 'times', 'day'), part('Get ready', ['Buy shoes', 'Pick a plan']), part('Sign up')],
+};
+const said = (over = {}) => ({ data: { message: 'Take a look.', fields: FIELDS, readyToConfirm: true, showSuccessTeamChoice: false, crisis: false, ...over }, error: null });
+const CLOSING = said({ message: 'Nice work.', showSuccessTeamChoice: true });
+const DOWN = { data: { unavailable: true, reason: 'error' }, error: null };
+const OFFLINE = { data: null, error: Object.assign(new Error('no connection'), { name: 'FunctionsFetchError' }) };
+const settle = async () => { for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+
+/** The chat with these replies waiting, wired to the closing turn as the Create sheet does. */
+function openChat(replies) {
+  const sent = [];
+  const saves = [];
+  const forms = [];
+  db.invoke = async (_name, { body }) => {
+    sent.push(body);
+    assert.ok(replies.length, 'more requests than expected');
+    return replies.shift();
+  };
+  const closing = useAvaGoalClosing({ firstGoal: true, coachBookable: true });
+  const closingSlot = slot;
+  const ava = useAvaGoalChat({
+    firstGoal: true,
+    coachBookable: true,
+    onUnavailable: () => forms.push('form'),
+    onSaved: (goal, chat) => { saves.push(goal); void closing.start(goal, chat); },
+  });
+  const own = slot;
+  ava.open({});
+  const say = async (text) => { ava.setInput(text); ava.send(); await settle(); };
+  const save = async () => { await ava.save(); await settle(); };
+  const thread = () => {
+    const result = closingSlot.value.closing;
+    return draw(AvaGoalChatView({ ava: { ...ava, ...own.value }, closing: result, choices: closingChoices(result?.showChoice ?? false, 'first') }));
+  };
+  return { ava, say, save, sent, saves, forms, thread, state: () => own.value };
+}
+
+/** Everything shown, top to bottom. Buttons are "[label]", or "(label)" when off. */
+function draw(node) {
+  if (node == null || typeof node === 'boolean') return [];
+  if (Array.isArray(node)) return node.flatMap(draw);
+  if (typeof node !== 'object') return [String(node)];
+  const { type, props } = node;
+  if (typeof type === 'function') return draw(type(props));
+  if (type === 'Text') return [draw(props.children).join('')];
+  if (type === 'Icon') return props.name === 'pencil' ? ['<pencil>'] : [];
+  if (type === 'TextInput') return ['<input>'];
+  if (type === 'Pressable') {
+    const label = draw(typeof props.children === 'function' ? props.children({}) : props.children).join(' ') || props.accessibilityLabel;
+    return [props.disabled ? `(${label})` : `[${label}]`];
+  }
+  return draw(props.children);
+}
+const titles = () => db.goals.map((row) => row.title);
+const at = (list, text) => { const i = list.findIndex((item) => item.includes(text)); assert.ok(i >= 0, `not shown: ${text}`); return i; };
+const hidden = (list, text) => assert.ok(!list.some((item) => item.includes(text)), `shown: ${text}`);
+
+const CHECKS = {
+  "the summary is in the thread, under her message, in the app's own words": async () => {
+    const { say, thread } = openChat([said()]);
+    await say('Run');
+    const shown = thread();
+    const order = ['Take a look.', 'Run a 5K', 'Prove I can', 'Workout, once a day', 'Get ready', 'Buy shoes', 'Sign up', '[Save goal]', '<input>'].map((text) => at(shown, text));
+    assert.deepEqual(order, [...order].sort((a, b) => a - b));
+    for (const word of ['ilestone', 'irst step', 'ind of goal', 'Work out daily', 'PRIVATE']) hidden(shown.slice(at(shown, 'Take a look.')), word);
+  },
+  'no why and no target date: neither line is there': async () => {
+    const { say, thread } = openChat([said({ fields: { ...FIELDS, why: null, targetDate: null } })]);
+    await say('Run');
+    assert.ok(!thread().includes('Why'));
+    assert.ok(!thread().includes('Target date'));
+  },
+  'nothing to save yet: no summary': async () => {
+    const { say, thread } = openChat([said({ readyToConfirm: false })]);
+    await say('Run');
+    hidden(thread(), 'Save goal');
+  },
+  'a changed goal replaces the summary; an answer leaves it in place': async () => {
+    const { say, thread, state } = openChat([said(), said({ message: 'Not hard.' }), said({ message: 'Changed.', fields: { ...FIELDS, name: 'Run far' } })]);
+    await say('Run');
+    await say('Is it hard?');
+    let shown = thread();
+    assert.ok(at(shown, 'Save goal') < at(shown, 'Not hard.'));
+    await say('Change it');
+    shown = thread();
+    assert.equal(shown.filter((item) => item.includes('Save goal')).length, 1);
+    assert.ok(at(shown, 'Changed.') < at(shown, 'Run far'));
+    hidden(shown, 'Run a 5K');
+    assert.equal(state().review.title, 'Run far');
+  },
+  'edits go out with his next message, and survive an answer': async () => {
+    const { ava, say, sent, state } = openChat([said(), said({ readyToConfirm: true })]);
+    await say('Run');
+    ava.edit((review) => ({ ...review, title: ' Run a 10K ', targetDate: null }));
+    ava.edit((review) => removeStep(renameStep(review, '1.0', 'Borrow shoes'), '2'));
+    const pending = say('What next?');
+    const { fields } = sent[1];
+    assert.deepEqual([fields.name, fields.targetDate, fields.milestones.map(({ name }) => name), fields.milestones[1].steps], ['Run a 10K', null, ['Workout', 'Get ready'], ['Borrow shoes', 'Pick a plan']]);
+    // Locked while she answers.
+    ava.edit((review) => ({ ...review, title: 'Other' }));
+    assert.equal(state().review.title, ' Run a 10K ');
+    await pending;
+  },
+  'edited wording is what saves; a removed step and her notes are not saved': async () => {
+    const { ava, say, save } = openChat([said(), CLOSING]);
+    await say('Run');
+    ava.edit((review) => ({ ...review, title: 'Run a 10K' }));
+    ava.edit((review) => removeStep(removeStep(renameStep(review, '1.0', 'Borrow shoes'), '1.1'), '2'));
+    await save();
+    assert.deepEqual(titles(), ['Run a 10K', 'Workout', 'Get ready', 'Borrow shoes']);
+    assert.ok(!JSON.stringify(db.goals).includes('PRIVATE NOTE'));
+  },
+  'one Save and one goalSaved request per goal, on a double tap too': async () => {
+    const { ava, say, save, sent, saves } = openChat([said(), CLOSING]);
+    await say('Run');
+    await Promise.all([ava.save(), ava.save()]);
+    await save();
+    assert.equal(titles().filter((title) => title === 'Run a 5K').length, 1);
+    assert.equal(saves.length, 1);
+    assert.deepEqual(sent.map(({ goalSaved }) => goalSaved), [false, true]);
+    assert.equal(sent[1].fields.name, 'Run a 5K');
+  },
+  'saved: read-only with a Saved mark, then her closing and the buttons below it': async () => {
+    const { ava, say, save, thread, state, sent } = openChat([said(), CLOSING]);
+    await say('Run');
+    await save();
+    ava.edit((review) => ({ ...review, title: 'Other' }));
+    await say('Hello?');
+    assert.equal(state().review.title, 'Run a 5K');
+    assert.equal(sent.length, 2);
+    const shown = thread();
+    for (const gone of ['Save goal', '<pencil>', '<input>', 'Remove', 'Cancel']) hidden(shown, gone);
+    const order = ['[Done]', 'Take a look.', 'Saved', 'Run a 5K', 'Nice work.', '[Invite a partner Invite someone to cheer you on. You choose what they see.]', '[Book a coach call A 20-minute call with an Achievement Coach.]', '[Skip for now You can do this later from the goal.]'].map((text) => at(shown, text));
+    assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  },
+  'he can leave with Done while her closing message is on its way': async () => {
+    const { ava, say, thread } = openChat([said(), CLOSING]);
+    await say('Run');
+    let answer;
+    db.invoke = () => new Promise((resolve) => { answer = resolve; });
+    await ava.save();
+    at(thread(), '[Done]');
+    at(thread(), 'Saved');
+    answer(CLOSING);
+    await settle();
+    at(thread(), 'Nice work.');
+  },
+  'no buttons when showSuccessTeamChoice is false; the backup when the request fails twice': async () => {
+    let chat = openChat([said(), said({ message: 'Bye.' })]);
+    await chat.say('Run');
+    await chat.save();
+    at(chat.thread(), 'Bye.');
+    hidden(chat.thread(), 'Invite');
+    resetDb();
+    chat = openChat([said(), OFFLINE, OFFLINE]);
+    await chat.say('Run');
+    await chat.save();
+    at(chat.thread(), AVA_CLOSING_FALLBACK);
+    at(chat.thread(), 'Skip for now');
+  },
+  'a failed save keeps the chat, the summary and his edits, and can be tried again': async () => {
+    for (const call of ['goals.insert', 'goal_targets.upsert']) {
+      resetDb();
+      const { ava, say, save, saves, thread } = openChat([said(), CLOSING]);
+      await say('Run');
+      ava.edit((review) => ({ ...review, title: 'Run a 10K' }));
+      db.fail[call] = 'before';
+      await save();
+      assert.deepEqual([db.goals.length, saves.length], [0, 0]);
+      for (const text of ['Take a look.', 'Run a 10K', "didn't save", '[Try again]', '<input>']) at(thread(), text);
+      db.fail = {};
+      await save();
+      assert.equal(titles().filter((title) => title === 'Run a 10K').length, 1);
+      assert.equal(saves.length, 1);
+    }
+  },
+  'Ava unavailable: the summary stays and saves; without one the form opens': async () => {
+    let chat = openChat([said(), DOWN, CLOSING]);
+    await chat.say('Run');
+    await chat.say('One more thing');
+    assert.deepEqual(chat.forms, []);
+    assert.equal(chat.state().input, 'One more thing');
+    at(chat.thread(), 'You can still save your goal.');
+    at(chat.thread(), '[Save goal]');
+    await chat.save();
+    assert.equal(chat.saves.length, 1);
+    hidden(chat.thread(), 'You can still save your goal.');
+    chat = openChat([DOWN]);
+    await chat.say('Run');
+    assert.deepEqual(chat.forms, ['form']);
+  },
+  'the message limit: the summary still saves': async () => {
+    const { say, save, saves, thread } = openChat([said(), { data: { unavailable: true, reason: 'limit' }, error: null }, CLOSING]);
+    await say('Run');
+    await say('More');
+    at(thread(), 'You can still save your goal.');
+    hidden(thread(), 'Continue in the form');
+    await save();
+    assert.equal(saves.length, 1);
+  },
+  'her first step is shown and saved once when it is one of the steps': async () => {
+    const shown = (firstStep) => reviewFromFields({ ...FIELDS, firstStep }, TODAY).steps.map(({ text }) => text);
+    for (const same of ['Work out daily', 'Workout, once a day', 'work out every day.', 'Buy shoes']) {
+      assert.deepEqual(shown(same), ['Workout', 'Get ready', 'Sign up'], same);
+    }
+    assert.deepEqual(shown('Call a friend'), ['Call a friend', 'Workout', 'Get ready', 'Sign up']);
+    const { say, save } = openChat([said(), CLOSING]);
+    await say('Run');
+    await save();
+    assert.deepEqual(titles(), ['Run a 5K', 'Workout', 'Get ready', 'Buy shoes', 'Pick a plan', 'Sign up']);
+  },
+  'an untouched summary gives back the same goal; removing the first step clears it': () => {
+    const same = { ...FIELDS, firstStep: 'Workout' };
+    assert.deepEqual(fieldsFromReview(reviewFromFields(same, TODAY), same), same);
+    const own = { ...FIELDS, firstStep: 'Call a friend' };
+    const review = reviewFromFields(own, TODAY);
+    assert.deepEqual(fieldsFromReview(review, own), own);
+    assert.equal(fieldsFromReview(renameStep(review, 'first', 'Call Sam'), own).firstStep, 'Call Sam');
+    assert.equal(fieldsFromReview(removeStep(review, 'first'), own).firstStep, null);
+  },
+  'amounts and repeats in plain words': () => {
+    assert.equal(stepRepeatText({ amount: 3, unit: 'times', period: 'week' }), '3 times a week');
+    assert.equal(stepRepeatText({ amount: 10, unit: 'pages', period: 'day' }), '10 pages a day');
+    assert.equal(stepRepeatText({ amount: null, unit: null, period: null }), null);
+    assert.equal(goalAmountText({ type: 'repeats', amount: 100, unit: '$', period: 'month' }), '$100 a month');
+    assert.equal(goalAmountText({ type: 'repeats', amount: 40, unit: 'times', period: 'day' }), '12 times a day');
+    assert.equal(goalAmountText({ type: 'adds_up', amount: 500, unit: 'miles', period: null }), '500 miles in total');
+    assert.equal(goalAmountText(FIELDS), null);
+  },
+};
+
+let failed = 0;
+for (const [name, check] of Object.entries(CHECKS)) {
+  resetDb();
+  try {
+    await check();
+    console.log(`PASS  ${name}`);
+  } catch (error) {
+    failed += 1;
+    console.log(`FAIL  ${name}: ${error.message}`);
+  }
+}
+rmSync(out, { recursive: true, force: true });
+if (failed > 0) {
+  console.error(`${failed} failed`);
+  process.exit(1);
+}
+console.log('All passed');

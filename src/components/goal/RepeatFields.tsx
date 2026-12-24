@@ -18,12 +18,9 @@ import { colors, radius, space, tap, text } from '../../theme';
 export function RepeatFields({
   shape,
   onChange,
-  showPlannedDays = true,
 }: {
   shape: GoalShape;
   onChange: (changes: Partial<GoalShape>) => void;
-  /** False on Ava's review card: her goals have no planned days. */
-  showPlannedDays?: boolean;
 }) {
   const count = isCountUnit(shape.unit);
   const showsAmount = shape.kind !== 'once';
@@ -139,7 +136,7 @@ export function RepeatFields({
         </>
       ) : null}
 
-      {showPlannedDays && shape.kind === 'repeats' && shape.cadence === 'weekly' ? (
+      {shape.kind === 'repeats' && shape.cadence === 'weekly' ? (
         <>
           <Text style={styles.label}>Planned days (optional). A plan, not a rule: log any day.</Text>
           <View style={styles.days}>

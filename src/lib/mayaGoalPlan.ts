@@ -27,8 +27,20 @@ function storedShape(kind: GoalShape['kind'], { amount, unit, period }: Repeat) 
   });
 }
 
-const sameText = (left: string, right: string) =>
-  left.trim().toLowerCase() === right.trim().toLowerCase();
+const HOW_OFTEN =
+  /\b(once|twice|(\d+|one|two|three|four|five|six|seven)( times?| days?)?) (a|an|per|each|every) (day|week|month)\b|\b(every|each) (single )?(day|week|month)\b|\b(daily|weekly|monthly)\b/g;
+
+/** What a step is about: without how often, spaces and punctuation ("Work out daily" is "workout"). */
+function stepKey(text: string): string {
+  const plain = text.toLowerCase();
+  const letters = (value: string) => value.replace(/[^\p{L}\p{N}]+/gu, '');
+  return letters(plain.replace(HOW_OFTEN, ' ')) || letters(plain) || plain.trim();
+}
+
+/** The same step in slightly different words, so it is shown and saved once. */
+export function sameStep(left: string, right: string): boolean {
+  return stepKey(left) === stepKey(right);
+}
 
 function started(active: boolean, today: string): Pick<GoalInput, 'status' | 'actualStartDate'> {
   return active ? { status: 'active', actualStartDate: today } : { status: 'pending' };
@@ -54,7 +66,7 @@ function milestoneStep(
   if (repeats && names.length === 0) {
     return repeatingStep(title, milestone, today);
   }
-  const chosen = firstStep ? names.findIndex((name) => sameText(name, firstStep)) : -1;
+  const chosen = firstStep ? names.findIndex((name) => sameStep(name, firstStep)) : -1;
   const activeIndex = Math.max(chosen, 0);
   return {
     title,
@@ -81,7 +93,7 @@ export function mayaGoalPlan(fields: MayaGoalFields, today: string): GoalTreeInp
   // Her first step can also be one of the milestones or their steps: then it isn't added again,
   // and that one is the Active one.
   const isFirst = ({ name, steps }: MayaMilestone) =>
-    firstStep !== null && [name, ...steps].some((text) => sameText(text, firstStep));
+    firstStep !== null && [name, ...steps].some((text) => sameStep(text, firstStep));
   const named = milestones.findIndex(isFirst);
   const addFirstStep = firstStep !== null && named < 0;
   // A repeating milestone is always Active, so it doesn't take the turn of a one-time one.

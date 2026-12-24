@@ -6,7 +6,7 @@ import { parseLocalDate, toLocalDateString, todayLocal } from '../../lib/localDa
 import { colors, radius, space, tap, text } from '../../theme';
 import { DatePickerModal } from '../DatePickerModal';
 
-/** The Create sheet's target date row with the date wheel (board 42). Also on Ava's review card. */
+/** The Create sheet's target date row with the date wheel (board 42). Also in Ava's goal summary. */
 export function TargetDateField({
   value,
   onChange,

@@ -1,61 +1,165 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useRef, type ComponentRef } from 'react';
-import { Animated, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Fragment, useEffect, useRef, type ComponentRef } from 'react';
+import {
+  Animated,
+  Keyboard,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AVA_CHAT_COPY, AVA_REVIEW_COPY } from '../constants/maya/goalChat';
+import { AVA_CHAT_COPY, AVA_CLOSING_COPY, AVA_SUMMARY_COPY } from '../constants/maya/goalChat';
 import { MAYA_MESSAGE_MAX } from '../lib/mayaGoalChat';
+import type { ClosingChoice, MayaClosing } from '../lib/mayaGoalClosing';
 import type { useAvaGoalChat } from '../lib/useAvaGoalChat';
 import { colors, fonts, space, tap } from '../theme';
+import { AvaGoalSummary } from './AvaGoalSummary';
+import { AvaSuccessTeam } from './AvaSuccessTeam';
 
 type Props = {
   ava: ReturnType<typeof useAvaGoalChat>;
+  /** After the save. null while her closing message is on its way. */
+  closing: MayaClosing | null;
+  /** The Success Team buttons; empty: Done at the top is the way out. */
+  choices: ClosingChoice[];
   /** The keyboard covers the sheet's bottom, so the home indicator needs no room. */
   keyboardOpen: boolean;
   onCancel: () => void;
   /** Skip, and the button at the chat's limit: the normal form, with what he has so far. */
   onForm: () => void;
+  onDone: () => void;
+  onInvite: () => void;
+  onBookCoach: () => Promise<void>;
 };
 
 /**
- * Ava's goal-creation chat (slice 15a2-2), in board 17's style, inside the Create sheet. Messages
- * are plain text: nothing in them is ever a link.
+ * Ava's goal-creation chat (slices 15a2-2 and 15a2-5), in board 17's style, inside the Create sheet.
+ * Everything happens in the thread: the goal summary with Save, her closing message and the buttons.
+ * Messages are plain text: nothing in them is ever a link.
  */
-export function AvaGoalChatView({ ava, keyboardOpen, onCancel, onForm }: Props) {
+export function AvaGoalChatView({
+  ava,
+  closing,
+  choices,
+  keyboardOpen,
+  onCancel,
+  onForm,
+  onDone,
+  onInvite,
+  onBookCoach,
+}: Props) {
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const { chat, outgoing, input, phase } = ava;
-  const toEnd = () => scrollRef.current?.scrollToEnd({ animated: true });
-  // The scroll view is still shrinking when its layout event arrives, so go to the end again once
-  // the keyboard is up.
+  const frameRef = useRef<ComponentRef<typeof View>>(null);
+  const offsetRef = useRef(0);
+  /** Follow the end of the thread. Off once he scrolls, or edits a line of the summary. */
+  const followRef = useRef(true);
+  const lineRef = useRef<ComponentRef<typeof View> | null>(null);
+  const { chat, outgoing, input, phase, review, reviewAt, away, saving } = ava;
+  const saved = saving === 'saved';
+  const busy = saving === 'saving';
+  const messageCount = chat?.messages.length ?? 0;
+
+  /** Scrolls just enough to show the line being edited. */
+  const revealLine = () => {
+    const line = lineRef.current;
+    line?.measureInWindow((_x, top, _width, height) => {
+      frameRef.current?.measureInWindow((_fx, frameTop, _fw, frameHeight) => {
+        const below = top + height + space.md - (frameTop + frameHeight);
+        const above = frameTop + space.md - top;
+        const move = below > 0 ? below : above > 0 ? -above : 0;
+        if (move !== 0) {
+          scrollRef.current?.scrollTo({ y: Math.max(0, offsetRef.current + move), animated: true });
+        }
+      });
+    });
+  };
+  const settle = () => {
+    if (lineRef.current) {
+      revealLine();
+    } else if (followRef.current) {
+      scrollRef.current?.scrollToEnd({ animated: true });
+    }
+  };
+  const settleRef = useRef(settle);
+  settleRef.current = settle;
+
+  // Something new in the thread: back to its end.
   useEffect(() => {
-    const shown = Keyboard.addListener('keyboardDidShow', () =>
-      scrollRef.current?.scrollToEnd({ animated: true }),
-    );
+    followRef.current = true;
+    lineRef.current = null;
+    settleRef.current();
+  }, [messageCount, outgoing, phase, away, saved, closing]);
+
+  // The scroll view is still shrinking when its layout event arrives, so settle again once the
+  // keyboard is up.
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', () => settleRef.current());
     return () => shown.remove();
   }, []);
-  const canSend = phase === 'idle' && input.trim().length > 0;
+
+  const canSend = phase === 'idle' && !busy && input.trim().length > 0;
+
+  const summary = review && chat ? (
+    <AvaGoalSummary
+      // A new summary starts with no line open.
+      key={reviewAt}
+      review={review}
+      fields={chat.fields}
+      saving={saving}
+      waiting={phase === 'sending'}
+      onEdit={(change) => {
+        followRef.current = false;
+        ava.edit(change);
+      }}
+      onSave={() => {
+        Keyboard.dismiss();
+        void ava.save();
+      }}
+      onEditLine={(line, editing) => {
+        followRef.current = false;
+        if (editing) {
+          lineRef.current = line;
+          revealLine();
+        } else if (lineRef.current === line) {
+          // Not when he has already moved on to another line.
+          lineRef.current = null;
+        }
+      }}
+    />
+  ) : null;
 
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        <Pressable
-          onPress={onCancel}
-          accessibilityRole="button"
-          hitSlop={space.sm}
-          style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}
-        >
-          <Text style={styles.headerLink}>Cancel</Text>
-        </Pressable>
+        {saved ? (
+          <View style={styles.headerButton} />
+        ) : (
+          <Pressable
+            onPress={onCancel}
+            disabled={busy}
+            accessibilityRole="button"
+            hitSlop={space.sm}
+            style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}
+          >
+            <Text style={styles.headerLink}>Cancel</Text>
+          </Pressable>
+        )}
         <View style={styles.name}>
           <Ionicons name="sparkles" size={20} color={colors.purpleText} />
           <Text style={styles.nameText} accessibilityRole="header">
             Ava
           </Text>
         </View>
+        {/* Saved: Done is always here, so waiting for her closing message never holds him. */}
         <Pressable
-          onPress={onForm}
+          onPress={saved ? onDone : onForm}
+          disabled={busy}
           accessibilityRole="button"
-          accessibilityLabel="Skip to the form"
+          accessibilityLabel={saved ? AVA_CLOSING_COPY.done : 'Skip to the form'}
           hitSlop={space.sm}
           style={({ pressed }) => [
             styles.headerButton,
@@ -63,88 +167,123 @@ export function AvaGoalChatView({ ava, keyboardOpen, onCancel, onForm }: Props) 
             pressed && styles.pressed,
           ]}
         >
-          <Text style={styles.headerLink}>{AVA_CHAT_COPY.skip}</Text>
+          <Text style={styles.headerLink}>{saved ? AVA_CLOSING_COPY.done : AVA_CHAT_COPY.skip}</Text>
         </Pressable>
       </View>
 
-      <ScrollView
-        ref={scrollRef}
-        style={styles.scroll}
-        contentContainerStyle={styles.content}
-        onContentSizeChange={toEnd}
-        onLayout={toEnd}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-      >
-        {chat?.messages.map((message, index) => (
-          // Messages are only ever added at the end.
-          <AvaBubble key={index} mine={message.role === 'user'} text={message.text} />
-        ))}
-        {outgoing ? <AvaBubble mine text={outgoing} /> : null}
-        {phase === 'sending' ? <AvaTyping /> : null}
+      <View ref={frameRef} style={styles.scroll} collapsable={false}>
+        <ScrollView
+          ref={scrollRef}
+          style={styles.scroll}
+          contentContainerStyle={[
+            styles.content,
+            saved && { paddingBottom: insets.bottom + space.xl },
+          ]}
+          onContentSizeChange={settle}
+          onLayout={settle}
+          onScroll={(event) => {
+            offsetRef.current = event.nativeEvent.contentOffset.y;
+          }}
+          onScrollBeginDrag={() => {
+            followRef.current = false;
+          }}
+          scrollEventThrottle={16}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+        >
+          {chat?.messages.map((message, index) => (
+            // Messages are only ever added at the end.
+            <Fragment key={index}>
+              <AvaBubble mine={message.role === 'user'} text={message.text} />
+              {index === reviewAt - 1 ? summary : null}
+            </Fragment>
+          ))}
+          {outgoing ? <AvaBubble mine text={outgoing} /> : null}
+          {phase === 'sending' ? <AvaTyping /> : null}
 
-        {phase === 'retry' ? (
-          <Notice
-            text={AVA_CHAT_COPY.retry}
-            button={AVA_CHAT_COPY.retryButton}
-            onPress={ava.retry}
-          />
-        ) : null}
-        {phase === 'limit' ? (
-          <Notice text={AVA_CHAT_COPY.limit} button={AVA_CHAT_COPY.limitButton} onPress={onForm} />
-        ) : null}
+          {phase === 'retry' ? (
+            <Notice
+              text={AVA_CHAT_COPY.retry}
+              button={AVA_CHAT_COPY.retryButton}
+              onPress={ava.retry}
+            />
+          ) : null}
+          {phase === 'limit' && !saved ? (
+            review ? (
+              <Notice text={AVA_SUMMARY_COPY.limit} />
+            ) : (
+              <Notice
+                text={AVA_CHAT_COPY.limit}
+                button={AVA_CHAT_COPY.limitButton}
+                onPress={onForm}
+              />
+            )
+          ) : null}
+          {away ? <Notice text={AVA_SUMMARY_COPY.away} /> : null}
 
-        {chat?.readyToConfirm && phase !== 'sending' ? (
-          <Pressable
-            onPress={ava.review}
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.reviewButton, pressed && styles.pressed]}
-          >
-            <Text style={styles.reviewText}>{AVA_REVIEW_COPY.open}</Text>
-          </Pressable>
-        ) : null}
+          {saved ? (
+            closing?.kind === 'message' ? (
+              <>
+                <AvaBubble text={closing.message} />
+                <AvaSuccessTeam
+                  choices={choices}
+                  onInvite={onInvite}
+                  onBookCoach={onBookCoach}
+                  onSkip={onDone}
+                />
+              </>
+            ) : (
+              <AvaTyping />
+            )
+          ) : (
+            <Text style={styles.footer}>{AVA_CHAT_COPY.footer}</Text>
+          )}
+        </ScrollView>
+      </View>
 
-        <Text style={styles.footer}>{AVA_CHAT_COPY.footer}</Text>
-      </ScrollView>
-
-      <View
-        style={[
-          styles.composer,
-          { marginBottom: keyboardOpen ? space.md : Math.max(insets.bottom, space.xl) },
-        ]}
-      >
-        <TextInput
-          value={input}
-          onChangeText={ava.setInput}
-          editable={phase !== 'limit'}
-          multiline
-          maxLength={MAYA_MESSAGE_MAX}
-          placeholder={AVA_CHAT_COPY.placeholder}
-          placeholderTextColor={colors.muted}
-          accessibilityLabel="Your message to Ava"
-          style={styles.input}
-        />
-        <Pressable
-          onPress={ava.send}
-          disabled={!canSend}
-          accessibilityRole="button"
-          accessibilityLabel="Send"
-          accessibilityState={{ disabled: !canSend }}
-          hitSlop={space.xs}
-          style={({ pressed }) => [
-            styles.send,
-            !canSend && styles.sendOff,
-            pressed && styles.pressed,
+      {saved ? null : (
+        <View
+          style={[
+            styles.composer,
+            { marginBottom: keyboardOpen ? space.md : Math.max(insets.bottom, space.xl) },
           ]}
         >
-          <Ionicons name="arrow-up" size={22} color={canSend ? colors.card : colors.muted} />
-        </Pressable>
-      </View>
+          <TextInput
+            value={input}
+            onChangeText={ava.setInput}
+            onFocus={() => {
+              followRef.current = true;
+            }}
+            editable={phase !== 'limit' && !busy}
+            multiline
+            maxLength={MAYA_MESSAGE_MAX}
+            placeholder={AVA_CHAT_COPY.placeholder}
+            placeholderTextColor={colors.muted}
+            accessibilityLabel="Your message to Ava"
+            style={styles.input}
+          />
+          <Pressable
+            onPress={ava.send}
+            disabled={!canSend}
+            accessibilityRole="button"
+            accessibilityLabel="Send"
+            accessibilityState={{ disabled: !canSend }}
+            hitSlop={space.xs}
+            style={({ pressed }) => [
+              styles.send,
+              !canSend && styles.sendOff,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Ionicons name="arrow-up" size={22} color={canSend ? colors.card : colors.muted} />
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }
 
-export function AvaBubble({ mine = false, text }: { mine?: boolean; text: string }) {
+function AvaBubble({ mine = false, text }: { mine?: boolean; text: string }) {
   return (
     <View
       style={[styles.bubble, mine ? styles.mine : styles.hers]}
@@ -156,7 +295,7 @@ export function AvaBubble({ mine = false, text }: { mine?: boolean; text: string
   );
 }
 
-export function AvaTyping() {
+function AvaTyping() {
   const opacity = useRef(new Animated.Value(0.35)).current;
   useEffect(() => {
     const loop = Animated.loop(
@@ -186,19 +325,21 @@ function Notice({
   onPress,
 }: {
   text: string;
-  button: string;
-  onPress: () => void;
+  button?: string;
+  onPress?: () => void;
 }) {
   return (
     <View style={styles.notice} accessibilityLiveRegion="polite">
       <Text style={styles.noticeText}>{text}</Text>
-      <Pressable
-        onPress={onPress}
-        accessibilityRole="button"
-        style={({ pressed }) => [styles.noticeButton, pressed && styles.pressed]}
-      >
-        <Text style={styles.noticeButtonText}>{button}</Text>
-      </Pressable>
+      {button ? (
+        <Pressable
+          onPress={onPress}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.noticeButton, pressed && styles.pressed]}
+        >
+          <Text style={styles.noticeButtonText}>{button}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -299,19 +440,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: fonts.semibold,
     color: colors.blueText,
-  },
-  reviewButton: {
-    minHeight: 52,
-    marginTop: space.lg,
-    borderRadius: 26,
-    backgroundColor: colors.blue,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  reviewText: {
-    fontSize: 16,
-    fontWeight: fonts.semibold,
-    color: colors.card,
   },
   footer: {
     marginTop: 14,

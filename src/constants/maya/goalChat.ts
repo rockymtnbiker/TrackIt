@@ -42,24 +42,20 @@ export const AVA_CRISIS_COPY = {
 /** The button that saves the goal. Always a button, never something he types. */
 export const AVA_SAVE_LABEL = 'Save goal';
 
-export const AVA_REVIEW_COPY = {
-  title: 'Your goal',
-  back: 'Back to chat',
-  /** In the chat, once the goal is ready: opens the card again. */
-  open: 'Review your goal',
-  name: 'What do you want to do?',
-  namePlaceholder: 'Name your goal',
-  why: 'Why does this matter?',
-  whyPlaceholder: 'Add a why (optional)',
-  firstStep: 'First step',
-  firstStepPlaceholder: 'Add a first step (optional)',
-  milestones: 'Milestones',
-  milestonesNote: 'You can add more steps on the goal after you save it.',
-  kindNote: 'To change the kind of goal, go back and tell Ava.',
-  nameNeeded: 'Add a name to save your goal.',
-  stepNameNeeded: 'A milestone or step has no name. Name it or remove it to save.',
-  failed: "Your goal didn't save. Check your connection and try again. Your changes are still here.",
+export const AVA_SUMMARY_COPY = {
+  goal: 'Goal',
+  /** Only when she left the name out: the goal can't be saved without one. */
+  goalMissing: 'Name your goal',
+  why: 'Why',
+  amount: 'How much',
+  targetDate: 'Target date',
+  steps: 'Steps',
+  saved: 'Saved',
+  failed: "Your goal didn't save. Check your connection and try again.",
   retry: 'Try again',
+  /** Ava stopped answering with a summary in the chat. */
+  away: "Ava can't chat right now. You can still save your goal.",
+  limit: "That's as far as this chat goes. You can still save your goal.",
 } as const;
 
 /** When her closing message can't be had. The same words as CLOSING_FALLBACK in maya-goal. */
@@ -67,7 +63,6 @@ export const AVA_CLOSING_FALLBACK =
   'Congratulations, your goal is in place and ready for you to act on. Want to share it with someone who can help keep you going?';
 
 export const AVA_CLOSING_COPY = {
-  saved: 'Goal saved',
   done: 'Done',
   invite: 'Invite a partner',
   /** True: the invite shares nothing, this goal included. He shares goals himself afterwards. */

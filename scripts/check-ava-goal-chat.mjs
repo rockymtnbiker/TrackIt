@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 // Resolved, not a fixed path: in a git worktree node_modules is further up.
 const tsc = join(require.resolve('typescript/package.json'), '../bin/tsc');
 const out = mkdtempSync(join(tmpdir(), 'ava-goal-chat-'));
-const FILES = ['clock', 'goalShape', 'goalTree', 'localDate', 'mayaGoalApi', 'mayaGoalChat', 'newGoal', 'settingsApi', 'statusDates', 'useAvaGoalChat', 'week'];
+const FILES = ['clock', 'goalShape', 'goalTree', 'localDate', 'mayaGoalApi', 'mayaGoalChat', 'mayaGoalPlan', 'mayaGoalReview', 'newGoal', 'settingsApi', 'statusDates', 'useAvaGoalChat', 'week'];
 execFileSync(
   process.execPath,
   [
@@ -35,6 +35,8 @@ let invoke;
 let shown;
 const STUBS = {
   './supabase': { supabase: { functions: { invoke: (...args) => invoke(...args) } } },
+  // Saving is checked in check-ava-goal-summary.mjs.
+  './goalTreeApi': { createGoalTree: () => assert.fail('saved') },
   'expo-crypto': { randomUUID: () => 'chat-id' },
   react: {
     useState: (first) => { shown = first; return [first, (next) => { shown = next; }]; },

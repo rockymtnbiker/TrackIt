@@ -5,14 +5,15 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 ## Slices
 1. **Built:** the flag, the request code (src/lib/mayaGoalApi.ts), her fields to a goal with steps (src/lib/mayaGoalPlan.ts), the bulk save (`createGoalTree`). No UI. Check: scripts/check-ava-goal-save.mjs.
 2. **Built:** the chat (src/components/AvaGoalChatView.tsx, board 17's style) and the crisis screen (AvaCrisisView.tsx, 18c) inside the Create sheet, both entries, the fallback and the message limit. Logic: src/lib/mayaGoalChat.ts and useAvaGoalChat.ts. Check: scripts/check-ava-goal-chat.mjs.
-3. **Built:** the review card (src/components/AvaGoalReviewView.tsx) and Save. Logic: src/lib/mayaGoalReview.ts and useAvaGoalReview.ts. Check: scripts/check-ava-goal-review.mjs.
-4. **Built:** the goal-saved screen (src/components/AvaGoalSavedView.tsx): one `goalSaved` request per goal, her closing message, and the Success Team buttons. Logic: src/lib/mayaGoalClosing.ts and useAvaGoalClosing.ts. Check: scripts/check-ava-goal-closing.mjs.
-5. Later: onboarding's first goal (34).
+3. **Built, then replaced by slice 5:** the review card on its own screen.
+4. **Built:** one `goalSaved` request per goal, her closing message, and the Success Team buttons. Its own screen was replaced by slice 5. Logic: src/lib/mayaGoalClosing.ts and useAvaGoalClosing.ts. Check: scripts/check-ava-goal-closing.mjs.
+5. **Built:** everything in the chat thread, nothing over it: the goal summary with Save goal (src/components/AvaGoalSummary.tsx), the closing message and the buttons (AvaSuccessTeam.tsx). Logic: src/lib/mayaGoalReview.ts and useAvaGoalChat.ts. Check: scripts/check-ava-goal-summary.mjs.
+6. Later: onboarding's first goal (34).
 
 ## Decisions
 - **Entry (slice 2):** with no goals yet, + opens on Ava with a Skip to the form. Later goals: a "Set up with Ava" row at the top of the form, which carries over what is typed. **With Ava set to Off, she never opens on her own on the first goal; the "Set up with Ava" row stays.**
-- **Fallback (slice 2):** unavailable goes to the normal Create form with a short friendly note. Proposed, not built: once there are milestones, open the review card instead, because the form can't hold them.
-- **Review card (slice 3):** the Create form's style, form-style rows with the milestones listed below. He can rename or remove a milestone; adding steps happens on the goal screen after saving. Saved with a button, never by typing. The button label is one constant, "Save goal" (`AVA_SAVE_LABEL`). The kind of goal is changed in the chat, not on the card. No board exists for the card.
+- **Fallback (slice 2):** unavailable goes to the normal Create form with a short friendly note. With a summary in the chat (slice 5), the chat stays and the summary can still be saved.
+- **Goal summary (slice 5, replaces the review card):** in the thread under her message, in the Create form's fields and the app's own words (steps, never "milestone", "first step" or "kind of goal"). He can change the wording and remove steps; adding steps happens on the goal screen after saving. Saved with a button, never by typing. The label is one constant, "Save goal" (`AVA_SAVE_LABEL`).
 - **Buttons (slice 4):** only when `showSuccessTeamChoice` is true.
   - Invite a partner: "Invite someone to cheer you on. You choose what they see."
   - Book a coach call (adult and coachBookable only): "A 20-minute call with an Achievement Coach." for a first call, "A 30-minute coaching call." for a follow-up.
@@ -31,17 +32,17 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 - Crisis: the chat is dropped and only fixed text shows. "Call or text 988" asks which. Back to my goals goes to Home. **The wording is a placeholder for the lawyer.**
 - + opens on Ava only when he has no goals at all, not even ended ones or a group's. If the goals don't load in 4 seconds, the form opens.
 
-## How the review card behaves
-- It opens over the chat when the goal becomes ready, and again when a later reply changes the goal. Her latest message is at the top, because the card covers the chat. When she only answers a question, the chat stays, with a "Review your goal" button.
-- Back to chat puts his edits into the chat's saved fields, so they go out with his next message. An emptied milestone or step name goes back as it was; removing it is what drops it.
-- When the first step is also a milestone or step in the list, the two share one name: renaming either renames both, and removing it clears the first step.
-- Save is off, with the reason above it, while the goal name or any milestone or step name is empty.
-- Save works once per tap. On failure the card stays as it was and the button reads "Try again".
-- After saving, the goal-saved screen opens.
+## How the goal summary behaves
+- It appears when the goal is ready. When a reply changes the goal, a new one replaces it under that message; when she only answers a question, it stays where it is. If the goal is no longer ready, it goes away.
+- A pencil marks each line he can edit: name, why, steps and sub-steps. A line left empty goes back as it was; the remove control is what drops a step. The target date uses the date wheel. The amount is only text: he changes it by telling Ava.
+- His edits are the chat's saved fields, sent with his next message. The summary is locked while she answers and while it saves.
+- Save works once per tap. On failure the chat and summary stay and the button reads "Try again".
+- Ava unavailable, or the 40th message, with a summary showing: a short note, and Save still works.
+- After the save it is read-only with "Saved", and the input goes away.
 
-## How the goal-saved screen behaves
+## After the save
 - One closing request per goal: the whole chat, the saved fields and coachBookable. 30 seconds, one retry on any failure or empty message, then the fixed backup with the buttons (the server's own backup does the same).
-- Done is at the top while she writes. Every way out, swipe down included, goes to Home with the goal-added toast, or to Wrap up without it when he started there.
+- Done is at the top from the save on. Every way out, swipe down included, goes to Home with the goal-added toast, or to Wrap up without it when he started there.
 - **Invite a partner shares nothing**, this goal included: the invite carries no goal, and he shares goals himself once the partner has joined. So "You choose what they see" is true. After sending, or Back, he lands on Home with the toast (it waits until he is back from Messages).
 - **Book a coach call** opens the usual flow with this goal chosen. It shows only for a known adult age, with booking on and no call already booked; it is also hidden when his calls can't be read. Requests send coachBookable false in the same cases, so Ava doesn't offer what the app can't open.
 - When booking ends, by Done, Back or the full-week screen, he goes back to Home or Wrap up. Using the bottom bar during booking cancels that.
@@ -53,7 +54,7 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 - Repeating goals and steps can't hold steps, so:
   - a repeating goal with milestones is saved as One time, with the repeating part as its first step (same name);
   - a repeating milestone with sub-steps is a plain step, with the repeating part inside it (same name).
-- `firstStep` is the first step, unless it is already one of the milestones or sub-steps.
+- `firstStep` is the first step, unless it is already one of the milestones or sub-steps. How often, spaces and punctuation don't count: "Work out daily" and "Workout, once a day" are the same step, saved once with her step's repeat.
 - One one-time step is Active (the first step, or the first milestone and its first sub-step); the rest are Not started. Repeating steps are always Active.
 - A target date that has passed is left out.
 - All rows go in one insert, then the repeating targets. If anything fails, the goal is removed again; if that fails too, the next save in the same app session removes it first.

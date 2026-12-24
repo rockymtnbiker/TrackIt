@@ -17,8 +17,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AvaCrisisView } from '../components/AvaCrisisView';
 import { AvaGoalChatView } from '../components/AvaGoalChatView';
-import { AvaGoalReviewView } from '../components/AvaGoalReviewView';
-import { AvaGoalSavedView } from '../components/AvaGoalSavedView';
 import { KeyboardSafe } from '../components/KeyboardSafe';
 import { RepeatFields } from '../components/goal/RepeatFields';
 import { TargetDateField } from '../components/goal/TargetDateField';
@@ -34,7 +32,7 @@ import {
   opensOnAva,
 } from '../lib/mayaGoalChat';
 import { newGoalDraft, newGoalFields, type NewGoalDraft } from '../lib/newGoal';
-import type { MayaGoalFields } from '../lib/mayaGoalApi';
+import { closingChoices } from '../lib/mayaGoalClosing';
 import { startCoachBooking } from '../lib/startCoachBooking';
 import { recordWrapChange } from '../lib/reflect/wrapChanges';
 import { todayLocal } from '../lib/localDate';
@@ -47,7 +45,6 @@ import type { TodayStackParamList } from '../navigation/GoalsStackNavigator';
 import { leaveGoalFlow } from '../navigation/leaveGoalFlow';
 import { navigationRef } from '../navigation/navigationRef';
 import { colors, radius, space, tap, text } from '../theme';
-import type { Goal } from '../types/goal';
 
 type Props = NativeStackScreenProps<TodayStackParamList, 'CreateGoal'>;
 
@@ -125,6 +122,7 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
     SHOW_AVA_GOAL_CHAT && !fromWrapUp ? null : 'form',
   );
   const [note, setNote] = useState<string | null>(null);
+  const closing = useAvaGoalClosing({ firstGoal: goalCount === 0, coachBookable });
   const ava = useAvaGoalChat({
     firstGoal: goalCount === 0,
     coachBookable,
@@ -133,9 +131,14 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
       setNote(formNote(chat, true));
       setView('form');
     },
+    onSaved: (goal, chat) => {
+      if (fromWrapUp) {
+        recordWrapChange(fromWrapUp, { kind: 'newGoal', goalId: goal.id, title: goal.title });
+      }
+      void closing.start(goal, chat);
+    },
   });
   const { open: openAva } = ava;
-  const closing = useAvaGoalClosing({ firstGoal: goalCount === 0, coachBookable });
   const savedGoalId = closing.goal?.id ?? null;
 
   // Decided once, when the goals and the Ava setting are known.
@@ -224,17 +227,7 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
     }
   };
 
-  /** Saved: her closing message is next, over the chat. The goal no longer depends on this sheet. */
-  const avaGoalSaved = (goal: Goal, fields: MayaGoalFields) => {
-    if (fromWrapUp) {
-      recordWrapChange(fromWrapUp, { kind: 'newGoal', goalId: goal.id, title: goal.title });
-    }
-    if (ava.chat) {
-      void closing.start(goal, { ...ava.chat, fields });
-    }
-  };
-
-  /** Set by the first way out of the goal-saved screen, so a second tap does nothing. */
+  /** Set by the first way out after the save, so a second tap does nothing. */
   const leftSavedRef = useRef(false);
   const inCrisis = closing.closing?.kind === 'crisis';
 
@@ -302,33 +295,14 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
       beforeOpen: leaveSaved,
     });
 
-  if (closing.goal) {
-    const goal = closing.goal;
-    return (
-      <View style={[styles.sheet, styles.avaSheet]}>
-        {inCrisis ? (
-          <AvaCrisisView onBack={() => void leaveSaved()} />
-        ) : (
-          <AvaGoalSavedView
-            goalTitle={goal.title}
-            closing={closing.closing}
-            bookableCall={bookableCall}
-            onDone={() => finishSaved(goal.id)}
-            onInvite={() => invitePartner(goal.id)}
-            onBookCoach={() => bookCoachCall(goal.id)}
-          />
-        )}
-      </View>
-    );
-  }
-
-  if (view === 'ava' && ava.reviewing && ava.chat) {
-    return (
-      <View ref={sheetRef} style={[styles.sheet, { paddingBottom: keyboardOverlap }]}>
-        <AvaGoalReviewView chat={ava.chat} onBack={ava.closeReview} onSaved={avaGoalSaved} />
-      </View>
-    );
-  }
+  const closingMessage = closing.closing?.kind === 'message' ? closing.closing : null;
+  const choices = closingChoices(closingMessage?.showChoice ?? false, bookableCall);
+  /** After the save these have a goal; before it, nothing calls them. */
+  const withSaved = (act: (goalId: string) => void) => () => {
+    if (savedGoalId) {
+      act(savedGoalId);
+    }
+  };
 
   if (view === 'ava') {
     return (
@@ -337,8 +311,10 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
         style={[styles.sheet, styles.avaSheet, { paddingBottom: keyboardOverlap }]}
         onLayout={onSheetLayout}
       >
-        {ava.phase === 'crisis' ? (
-          <AvaCrisisView onBack={() => leaveGoalFlow(navigation, 'home')} />
+        {ava.phase === 'crisis' || inCrisis ? (
+          <AvaCrisisView
+            onBack={() => (inCrisis ? void leaveSaved() : leaveGoalFlow(navigation, 'home'))}
+          />
         ) : (
           <KeyboardSafe
             behavior="padding"
@@ -347,9 +323,18 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
           >
             <AvaGoalChatView
               ava={ava}
+              closing={closing.closing}
+              choices={choices}
               keyboardOpen={keyboardOpen}
               onCancel={() => navigation.goBack()}
               onForm={continueInForm}
+              onDone={withSaved(finishSaved)}
+              onInvite={withSaved(invitePartner)}
+              onBookCoach={async () => {
+                if (savedGoalId) {
+                  await bookCoachCall(savedGoalId);
+                }
+              }}
             />
           </KeyboardSafe>
         )}

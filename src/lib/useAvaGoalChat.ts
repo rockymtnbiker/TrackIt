@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Goal } from '../types/goal';
+import { createGoalTree } from './goalTreeApi';
+import { todayLocal } from './localDate';
 import type { MayaGoalChat } from './mayaGoalApi';
 import { goalChanged, openMayaGoalChat, sendMayaTurn } from './mayaGoalChat';
+import { mayaGoalPlan } from './mayaGoalPlan';
+import { fieldsFromReview, reviewFromFields, type GoalReview } from './mayaGoalReview';
 
 export type AvaChatState = {
   /** The whole chat, or null before it opens and after a crisis. */
@@ -9,11 +14,30 @@ export type AvaChatState = {
   outgoing: string | null;
   input: string;
   phase: 'idle' | 'sending' | 'retry' | 'limit' | 'crisis';
-  /** The review card is over the chat. */
-  reviewing: boolean;
+  /** The goal summary in the thread, with his edits. Only while the goal is ready to save. */
+  review: GoalReview | null;
+  /** How many messages come before the summary. */
+  reviewAt: number;
+  /** She stopped answering, but the summary can still be saved. */
+  away: boolean;
+  saving: 'no' | 'saving' | 'failed' | 'saved';
 };
 
-const CLOSED: AvaChatState = { chat: null, outgoing: null, input: '', phase: 'idle', reviewing: false };
+const CLOSED: AvaChatState = {
+  chat: null,
+  outgoing: null,
+  input: '',
+  phase: 'idle',
+  review: null,
+  reviewAt: 0,
+  away: false,
+  saving: 'no',
+};
+
+/** The chat with his edits to the summary as its saved fields. */
+function withEdits({ chat, review }: AvaChatState): MayaGoalChat | null {
+  return chat && review ? { ...chat, fields: fieldsFromReview(review, chat.fields) } : chat;
+}
 
 /**
  * Ava's goal chat for the Create sheet. It lives with the sheet, not the chat view, so going to
@@ -22,8 +46,10 @@ const CLOSED: AvaChatState = { chat: null, outgoing: null, input: '', phase: 'id
 export function useAvaGoalChat(options: {
   firstGoal: boolean;
   coachBookable: boolean;
-  /** Ava can't answer: open the form. text is his message that got no reply. */
+  /** Ava can't answer and there is nothing to save yet: open the form. text got no reply. */
   onUnavailable: (chat: MayaGoalChat, text: string) => void;
+  /** chat: the whole chat, with the fields that were saved. */
+  onSaved: (goal: Goal, chat: MayaGoalChat) => void;
 }) {
   const [state, setState] = useState<AvaChatState>(CLOSED);
   const stateRef = useRef(state);
@@ -31,6 +57,8 @@ export function useAvaGoalChat(options: {
   optionsRef.current = options;
   /** Replies to an earlier turn are ignored. */
   const turnRef = useRef(0);
+  /** Set at once, before React draws the button as off, so a double tap saves one goal. */
+  const lockedRef = useRef(false);
 
   const update = useCallback((changes: Partial<AvaChatState>) => {
     stateRef.current = { ...stateRef.current, ...changes };
@@ -46,30 +74,50 @@ export function useAvaGoalChat(options: {
 
   const run = useCallback(
     async (text: string, retried: boolean) => {
-      const { chat, phase } = stateRef.current;
-      if (!chat || !text || phase === 'sending' || phase === 'limit' || phase === 'crisis') {
+      const { phase } = stateRef.current;
+      const chat = withEdits(stateRef.current);
+      if (
+        !chat ||
+        !text ||
+        lockedRef.current ||
+        phase === 'sending' ||
+        phase === 'limit' ||
+        phase === 'crisis'
+      ) {
         return;
       }
       turnRef.current += 1;
       const turn = turnRef.current;
-      update({ outgoing: text, phase: 'sending' });
+      update({ chat, outgoing: text, phase: 'sending', away: false });
       const { firstGoal, coachBookable } = optionsRef.current;
       const result = await sendMayaTurn(chat, text, { firstGoal, coachBookable, retried });
       if (turn !== turnRef.current) {
         return;
       }
       switch (result.kind) {
-        case 'reply':
-          update({
-            chat: result.chat,
-            outgoing: null,
-            phase: 'idle',
-            // Not when she only answered a question about a goal he has already seen.
-            reviewing:
-              result.chat.readyToConfirm &&
-              (!chat.readyToConfirm || goalChanged(chat.fields, result.chat.fields)),
-          });
+        case 'reply': {
+          const { fields, messages, readyToConfirm } = result.chat;
+          update({ chat: result.chat, outgoing: null, phase: 'idle' });
+          if (!readyToConfirm) {
+            update({ review: null, saving: 'no' });
+          } else {
+            // A new summary, under this message. One she didn't change stays where it is; both sides
+            // are compared as the summary has them, so other words for the same first step don't count.
+            const next = reviewFromFields(fields, todayLocal());
+            if (
+              stateRef.current.review &&
+              !goalChanged(chat.fields, fieldsFromReview(next, fields))
+            ) {
+              break;
+            }
+            update({
+              review: next,
+              reviewAt: messages.length,
+              saving: 'no',
+            });
+          }
           break;
+        }
         case 'limit':
           update({ chat: result.chat, outgoing: null, phase: 'limit' });
           break;
@@ -82,7 +130,11 @@ export function useAvaGoalChat(options: {
         case 'unavailable':
           // Kept in the input, in case he opens the chat again.
           update({ input: text, outgoing: null, phase: 'idle' });
-          optionsRef.current.onUnavailable(chat, text);
+          if (stateRef.current.review) {
+            update({ away: true });
+          } else {
+            optionsRef.current.onUnavailable(chat, text);
+          }
           break;
       }
     },
@@ -93,7 +145,7 @@ export function useAvaGoalChat(options: {
 
   const send = useCallback(() => {
     const text = stateRef.current.input.trim();
-    if (text && stateRef.current.phase === 'idle') {
+    if (text && stateRef.current.phase === 'idle' && !lockedRef.current) {
       update({ input: '' });
       void run(text, false);
     }
@@ -108,9 +160,13 @@ export function useAvaGoalChat(options: {
   /** Opens a new chat, or the same one again. firstMessage is sent only in a new chat. */
   const open = useCallback(
     (fields: Partial<MayaGoalChat['fields']>, firstMessage = '') => {
-      const { chat } = stateRef.current;
+      const { chat, review } = stateRef.current;
       if (chat) {
-        update({ chat: { ...chat, fields: { ...chat.fields, ...fields } } });
+        const merged = { ...chat.fields, ...fields };
+        update({
+          chat: { ...chat, fields: merged },
+          review: review && reviewFromFields(merged, todayLocal()),
+        });
         return;
       }
       update({ ...CLOSED, chat: openMayaGoalChat(fields) });
@@ -121,32 +177,50 @@ export function useAvaGoalChat(options: {
     [run, update],
   );
 
-  const review = useCallback(() => {
-    if (stateRef.current.chat?.readyToConfirm && stateRef.current.phase !== 'sending') {
-      update({ reviewing: true });
-    }
-  }, [update]);
-
-  /** Back to chat, with his edits as the saved fields for his next message. */
-  const closeReview = useCallback(
-    (fields: MayaGoalChat['fields']) => {
-      const { chat } = stateRef.current;
-      update({ chat: chat && { ...chat, fields }, reviewing: false });
+  /** An edit to the summary. Not while she answers (her reply has the goal) or while it saves. */
+  const edit = useCallback(
+    (change: (review: GoalReview) => GoalReview) => {
+      const { review, phase } = stateRef.current;
+      if (review && phase !== 'sending' && !lockedRef.current) {
+        update({ review: change(review) });
+      }
     },
     [update],
   );
 
+  const save = useCallback(async () => {
+    const chat = withEdits(stateRef.current);
+    const { review, phase } = stateRef.current;
+    if (!chat?.fields.name || !review || phase === 'sending' || lockedRef.current) {
+      return;
+    }
+    lockedRef.current = true;
+    update({ saving: 'saving' });
+    let goal: Goal;
+    try {
+      goal = await createGoalTree(mayaGoalPlan(chat.fields, todayLocal()));
+    } catch {
+      lockedRef.current = false;
+      update({ saving: 'failed' });
+      return;
+    }
+    // Stays locked: this goal is saved. A message that never got through is dropped.
+    update({ chat, outgoing: null, phase: 'idle', away: false, saving: 'saved' });
+    optionsRef.current.onSaved(goal, chat);
+  }, [update]);
+
   /** Leaves for the form. A message still waiting for its reply goes back into the input. */
   const pause = useCallback((): { chat: MayaGoalChat; unsent: string } | null => {
     turnRef.current += 1;
-    const { chat, outgoing, input, phase } = stateRef.current;
+    const { outgoing, input, phase } = stateRef.current;
+    const chat = withEdits(stateRef.current);
     if (!chat) {
       return null;
     }
     const unsent = [outgoing, input.trim()].filter(Boolean).join('\n');
-    update({ input: unsent, outgoing: null, phase: phase === 'limit' ? 'limit' : 'idle' });
+    update({ chat, input: unsent, outgoing: null, phase: phase === 'limit' ? 'limit' : 'idle' });
     return { chat, unsent };
   }, [update]);
 
-  return { ...state, open, setInput, send, retry, review, closeReview, pause };
+  return { ...state, open, setInput, send, retry, edit, save, pause };
 }

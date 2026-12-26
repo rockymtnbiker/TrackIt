@@ -14,11 +14,11 @@ import {
  *
  * Input (signed in with the caller's JWT):
  *   { messages: [{ role: 'user' | 'maya', text }], fields, firstGoal?, today?, coachBookable?, readyToConfirm?, goalSaved? }
- *   messages is empty to open the chat, else ends with his message. At his 40th message: unavailable, 'limit'.
+ *   messages is empty to open the chat, else ends with his message. At his 30th message: unavailable, 'limit'.
  *   coachBookable (default false) counts only for adults. readyToConfirm: from her last reply.
  *   goalSaved: true for one last turn right after the goal is saved. Send the whole chat and the saved fields, and add no
  *   message of the app's own. The reply is her closing message, always with showSuccessTeamChoice true (unless crisis).
- *   It doesn't count toward the 40. On every other turn showSuccessTeamChoice is false.
+ *   It doesn't count toward the 30. On every other turn showSuccessTeamChoice is false.
  * Success: 200 { message, fields: { name, why, type, amount, unit, period, targetDate, firstStep,
  *   notes, milestones: [{ name, steps, amount, unit, period }] }, readyToConfirm, showSuccessTeamChoice, crisis }. When crisis is true the app shows its fixed crisis screen (18c).
  * Maya unavailable (spending limit, timeout, not set up, chat limit): 200 { unavailable: true, reason }.

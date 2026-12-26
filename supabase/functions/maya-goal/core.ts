@@ -9,7 +9,7 @@
 import { ADULT_NOTE, appRules, MAYA_INSTRUCTIONS, UNDER_18_NOTE } from './instructions.ts';
 
 /** At this many of his messages the chat is over: no more replies. */
-export const MAX_USER_MESSAGES = 40;
+export const MAX_USER_MESSAGES = 30;
 /** The longest message he can send. */
 export const MESSAGE_MAX = 1000;
 /** Her messages come back with the chat. */

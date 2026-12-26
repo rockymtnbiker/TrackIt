@@ -11,14 +11,14 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AVA_CHAT_COPY, AVA_CLOSING_COPY, AVA_SUMMARY_COPY } from '../constants/maya/goalChat';
+import { AVA_CHAT_COPY, AVA_CLOSING_COPY, AVA_SUMMARY_COPY, avaMessagesLeft } from '../constants/maya/goalChat';
 import { createChatAnchor } from '../lib/chatAnchor';
-import { MAYA_MESSAGE_MAX } from '../lib/mayaGoalChat';
+import { MAYA_MESSAGE_MAX, MESSAGES_LEFT_NOTE, messagesLeft } from '../lib/mayaGoalChat';
 import type { ClosingChoice, MayaClosing } from '../lib/mayaGoalClosing';
 import { MayaScrollJump } from '../lib/mayaTurnScroll';
 import type { useAvaGoalChat } from '../lib/useAvaGoalChat';
 import { colors, fonts, space, tap } from '../theme';
-import { AvaGoalSummary } from './AvaGoalSummary';
+import { AvaGoalSummary, AvaSaveGoal } from './AvaGoalSummary';
 import { AvaSuccessTeam } from './AvaSuccessTeam';
 
 type Props = {
@@ -68,14 +68,19 @@ export function AvaGoalChatView({
   );
   /** The line of the summary he is editing. While it is open, only it moves the scroll. */
   const lineRef = useRef<ComponentRef<typeof View> | null>(null);
+  /** Off once he scrolls away from that line, until he types in it again. */
+  const revealRef = useRef(true);
   const { chat, outgoing, input, phase, review, reviewAt, away, saving } = ava;
   const saved = saving === 'saved';
   const busy = saving === 'saving';
   const messageCount = chat?.messages.length ?? 0;
+  const left = chat ? messagesLeft(chat) : null;
+  /** No more messages: no input, and Save goal is pinned in its place. */
+  const atLimit = phase === 'limit' && !saved;
 
   /** Scrolls just enough to show the line being edited. */
   const revealLine = () => {
-    const line = lineRef.current;
+    const line = revealRef.current ? lineRef.current : null;
     line?.measureInWindow((_x, top, _width, height) => {
       frameRef.current?.measureInWindow((_fx, frameTop, _fw, frameHeight) => {
         const below = top + height + space.md - (frameTop + frameHeight);
@@ -136,6 +141,13 @@ export function AvaGoalChatView({
 
   const canSend = phase === 'idle' && !busy && input.trim().length > 0;
 
+  const save = () => {
+    lineRef.current = null;
+    anchor.hold();
+    Keyboard.dismiss();
+    void ava.save();
+  };
+
   const summary = review && chat ? (
     <AvaGoalSummary
       // A new summary starts with no line open.
@@ -145,18 +157,22 @@ export function AvaGoalChatView({
       saving={saving}
       waiting={phase === 'sending'}
       onEdit={(change) => {
+        revealRef.current = true;
         anchor.hold();
         ava.edit(change);
       }}
-      onSave={() => {
-        anchor.hold();
+      onSave={save}
+      onKeepGoing={() => {
         Keyboard.dismiss();
-        void ava.save();
+        ava.keepGoing();
       }}
+      canKeepGoing={phase === 'idle'}
+      pinned={atLimit}
       onEditLine={(line, editing) => {
         anchor.hold();
         if (editing) {
           lineRef.current = line;
+          revealRef.current = true;
           revealLine();
         } else if (lineRef.current === line) {
           // Not when he has already moved on to another line.
@@ -222,7 +238,11 @@ export function AvaGoalChatView({
             }
           }}
           onScroll={(event) => anchor.onScroll(event.nativeEvent.contentOffset.y)}
-          onScrollBeginDrag={anchor.onDrag}
+          onScrollBeginDrag={() => {
+            revealRef.current = false;
+            anchor.onDrag();
+          }}
+          onScrollEndDrag={anchor.onDragEnd}
           onMomentumScrollEnd={anchor.onScrollEnd}
           scrollEventThrottle={16}
           keyboardShouldPersistTaps="handled"
@@ -232,7 +252,7 @@ export function AvaGoalChatView({
           <View
             ref={threadRef}
             collapsable={false}
-            style={[styles.content, saved && { paddingBottom: insets.bottom + space.xl }]}
+            style={[styles.content, (saved || (atLimit && !review)) && { paddingBottom: insets.bottom + space.xl }]}
           >
             {chat?.messages.map((message, index) => (
               // Messages are only ever added at the end.
@@ -257,7 +277,7 @@ export function AvaGoalChatView({
                 onPress={ava.retry}
               />
             ) : null}
-            {phase === 'limit' && !saved ? (
+            {atLimit ? (
               review ? (
                 <Notice text={AVA_SUMMARY_COPY.limit} />
               ) : (
@@ -292,11 +312,26 @@ export function AvaGoalChatView({
         <MayaScrollJump
           visible={more}
           onPress={anchor.jump}
-          bottom={saved ? undefined : space.sm}
+          bottom={saved || (atLimit && !review) ? undefined : space.sm}
         />
       </View>
 
-      {saved ? null : (
+      {atLimit && review ? (
+        <View
+          style={[
+            styles.pinned,
+            { paddingBottom: keyboardOpen ? space.md : Math.max(insets.bottom, space.xl) },
+          ]}
+        >
+          <AvaSaveGoal review={review} saving={saving} waiting={false} onSave={save} />
+        </View>
+      ) : null}
+      {!saved && !atLimit && left !== null && left <= MESSAGES_LEFT_NOTE ? (
+        <Text style={styles.left} accessibilityLiveRegion="polite">
+          {avaMessagesLeft(left, review !== null)}
+        </Text>
+      ) : null}
+      {saved || atLimit ? null : (
         <View
           style={[
             styles.composer,
@@ -306,7 +341,7 @@ export function AvaGoalChatView({
           <TextInput
             value={input}
             onChangeText={ava.setInput}
-            editable={phase !== 'limit' && !busy}
+            editable={!busy}
             multiline
             maxLength={MAYA_MESSAGE_MAX}
             placeholder={AVA_CHAT_COPY.placeholder}
@@ -507,6 +542,20 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
     color: colors.muted,
+  },
+  left: {
+    marginHorizontal: 20,
+    marginTop: space.sm,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.muted,
+    textAlign: 'center',
+  },
+  pinned: {
+    paddingHorizontal: 20,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+    backgroundColor: colors.card,
   },
   composer: {
     flexDirection: 'row',

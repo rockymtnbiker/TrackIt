@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AVA_KEEP_GOING } from '../constants/maya/goalChat';
 import type { Goal } from '../types/goal';
 import { createGoalTree } from './goalTreeApi';
 import { todayLocal } from './localDate';
 import type { MayaGoalChat } from './mayaGoalApi';
-import { goalChanged, openMayaGoalChat, sendMayaTurn } from './mayaGoalChat';
+import { goalChanged, messagesLeft, openMayaGoalChat, sendMayaTurn } from './mayaGoalChat';
 import { mayaGoalPlan } from './mayaGoalPlan';
-import { fieldsFromReview, reviewFromFields, type GoalReview } from './mayaGoalReview';
+import {
+  fieldsFromReview,
+  reviewFromFields,
+  withoutRemovedFirstStep,
+  type GoalReview,
+} from './mayaGoalReview';
 
 export type AvaChatState = {
   /** The whole chat, or null before it opens and after a crisis. */
@@ -33,6 +39,13 @@ const CLOSED: AvaChatState = {
   away: false,
   saving: 'no',
 };
+
+/** A message that got no reply, back in the input before anything typed since. */
+function unsentText(outgoing: string | null, input: string): string {
+  // The Keep going button's words are not something he typed.
+  const mine = outgoing === AVA_KEEP_GOING.message ? null : outgoing;
+  return [mine, input.trim()].filter(Boolean).join('\n');
+}
 
 /** The chat with his edits to the summary as its saved fields. */
 function withEdits({ chat, review }: AvaChatState): MayaGoalChat | null {
@@ -96,8 +109,14 @@ export function useAvaGoalChat(options: {
       }
       switch (result.kind) {
         case 'reply': {
-          const { fields, messages, readyToConfirm } = result.chat;
-          update({ chat: result.chat, outgoing: null, phase: 'idle' });
+          const { messages, readyToConfirm } = result.chat;
+          const fields = withoutRemovedFirstStep(chat.fields, result.chat.fields);
+          const answered = { ...result.chat, fields };
+          update({
+            chat: answered,
+            outgoing: null,
+            phase: messagesLeft(answered) === 0 ? 'limit' : 'idle',
+          });
           if (!readyToConfirm) {
             update({ review: null, saving: 'no' });
           } else {
@@ -129,7 +148,11 @@ export function useAvaGoalChat(options: {
           break;
         case 'unavailable':
           // Kept in the input, in case he opens the chat again.
-          update({ input: text, outgoing: null, phase: 'idle' });
+          update({
+            input: unsentText(text, stateRef.current.input),
+            outgoing: null,
+            phase: 'idle',
+          });
           if (stateRef.current.review) {
             update({ away: true });
           } else {
@@ -150,6 +173,13 @@ export function useAvaGoalChat(options: {
       void run(text, false);
     }
   }, [run, update]);
+
+  /** The button next to Save goal. What he has typed stays in the input. */
+  const keepGoing = useCallback(() => {
+    if (stateRef.current.review && stateRef.current.phase === 'idle') {
+      void run(AVA_KEEP_GOING.message, false);
+    }
+  }, [run]);
 
   const retry = useCallback(() => {
     if (stateRef.current.phase === 'retry') {
@@ -217,10 +247,10 @@ export function useAvaGoalChat(options: {
     if (!chat) {
       return null;
     }
-    const unsent = [outgoing, input.trim()].filter(Boolean).join('\n');
+    const unsent = unsentText(outgoing, input);
     update({ chat, input: unsent, outgoing: null, phase: phase === 'limit' ? 'limit' : 'idle' });
     return { chat, unsent };
   }, [update]);
 
-  return { ...state, open, setInput, send, retry, edit, save, pause };
+  return { ...state, open, setInput, send, keepGoing, retry, edit, save, pause };
 }

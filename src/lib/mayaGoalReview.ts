@@ -53,6 +53,30 @@ export function reviewFromFields(fields: MayaGoalFields, today: string): GoalRev
   };
 }
 
+function firstStepIsListed({ firstStep, milestones }: MayaGoalFields): boolean {
+  return milestones.some(({ name, steps }) =>
+    [name, ...steps].some((text) => sameStep(text, firstStep ?? '')),
+  );
+}
+
+/**
+ * She keeps the first step apart from the steps, so when he has her remove or reword that step, her
+ * reply can still carry the old one there. It would come back as a step of its own: drop it.
+ */
+export function withoutRemovedFirstStep(
+  before: MayaGoalFields,
+  after: MayaGoalFields,
+): MayaGoalFields {
+  const removed =
+    before.firstStep !== null &&
+    after.firstStep !== null &&
+    after.milestones.length > 0 &&
+    sameStep(before.firstStep, after.firstStep) &&
+    firstStepIsListed(before) &&
+    !firstStepIsListed(after);
+  return removed ? { ...after, firstStep: null } : after;
+}
+
 /** Change the wording of a step or sub-step. */
 export function renameStep(review: GoalReview, id: string, text: string): GoalReview {
   const rename = <T extends { id: string; text: string }>(step: T): T =>

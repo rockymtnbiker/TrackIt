@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -10,7 +10,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { AVA_SAVE_LABEL, AVA_SUMMARY_COPY } from '../constants/maya/goalChat';
+import { AVA_KEEP_GOING, AVA_SAVE_LABEL, AVA_SUMMARY_COPY } from '../constants/maya/goalChat';
 import { formatTargetDate } from '../lib/goalShape';
 import type { MayaGoalFields } from '../lib/mayaGoalApi';
 import {
@@ -39,6 +39,11 @@ type Props = {
   waiting: boolean;
   onEdit: (change: (review: GoalReview) => GoalReview) => void;
   onSave: () => void;
+  onKeepGoing: () => void;
+  /** Off while a message of his waits for Try again. */
+  canKeepGoing: boolean;
+  /** At the message limit Save goal is pinned under the chat instead (AvaSaveGoal). */
+  pinned: boolean;
   /** A line he starts or stops editing, to keep it above the keyboard. */
   onEditLine: (line: Line | null, editing: boolean) => void;
 };
@@ -51,11 +56,13 @@ export function AvaGoalSummary({
   waiting,
   onEdit,
   onSave,
+  onKeepGoing,
+  canKeepGoing,
+  pinned,
   onEditLine,
 }: Props) {
   const saved = saving === 'saved';
   const locked = waiting || saving === 'saving' || saved;
-  const canSave = !locked && review.title.trim().length > 0;
   const amount = goalAmountText(fields);
   const line = { locked, saved, onEditLine };
 
@@ -141,12 +148,45 @@ export function AvaGoalSummary({
         </>
       ) : null}
 
+      {saved || pinned ? null : (
+        <AvaSaveGoal review={review} saving={saving} waiting={waiting} onSave={onSave}>
+          <Pressable
+            onPress={onKeepGoing}
+            disabled={locked || !canKeepGoing}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: locked || !canKeepGoing }}
+            style={({ pressed }) => [
+              styles.keepGoing,
+              (locked || !canKeepGoing) && styles.keepGoingOff,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.keepGoingText}>{AVA_KEEP_GOING.label}</Text>
+          </Pressable>
+        </AvaSaveGoal>
+      )}
+    </View>
+  );
+}
+
+/** Save goal, with the line above it when a save failed. children: a button to its left. */
+export function AvaSaveGoal({
+  review,
+  saving,
+  waiting,
+  onSave,
+  children,
+}: Pick<Props, 'review' | 'saving' | 'waiting' | 'onSave'> & { children?: ReactNode }) {
+  const canSave = !waiting && saving !== 'saving' && review.title.trim().length > 0;
+  return (
+    <>
       {saving === 'failed' ? (
         <Text style={styles.error} accessibilityLiveRegion="polite">
           {AVA_SUMMARY_COPY.failed}
         </Text>
       ) : null}
-      {saved ? null : (
+      <View style={styles.actions}>
+        {children}
         <Pressable
           onPress={onSave}
           disabled={!canSave}
@@ -166,8 +206,8 @@ export function AvaGoalSummary({
             </Text>
           )}
         </Pressable>
-      )}
-    </View>
+      </View>
+    </>
   );
 }
 
@@ -353,9 +393,31 @@ const styles = StyleSheet.create({
     color: colors.amberText,
     marginTop: space.md,
   },
-  save: {
-    minHeight: 52,
+  actions: {
+    flexDirection: 'row',
+    gap: space.sm,
     marginTop: space.lg,
+  },
+  keepGoing: {
+    flex: 2,
+    minHeight: 52,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.blueBorder,
+    backgroundColor: colors.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  keepGoingOff: {
+    opacity: 0.5,
+  },
+  keepGoingText: {
+    ...text.button,
+    color: colors.blueText,
+  },
+  save: {
+    flex: 3,
+    minHeight: 52,
     borderRadius: radius.pill,
     backgroundColor: colors.blue,
     alignItems: 'center',

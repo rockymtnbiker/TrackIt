@@ -5,7 +5,7 @@
 // Run from the project folder: node scripts/check-ava-goal-summary.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import Module, { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -118,11 +118,12 @@ const STUBS = {
 const load = Module._load;
 Module._load = (request, ...rest) => STUBS[request] ?? load(request, ...rest);
 
+const { MAYA_MESSAGES_PER_CHAT } = require(join(out, 'lib/mayaGoalChat.js'));
 const { AvaGoalChatView } = require(join(out, 'components/AvaGoalChatView.js'));
 const { AVA_CLOSING_FALLBACK } = require(join(out, 'constants/maya/goalChat.js'));
 const { EMPTY_MAYA_GOAL_FIELDS } = require(join(out, 'lib/mayaGoalApi.js'));
 const { closingChoices } = require(join(out, 'lib/mayaGoalClosing.js'));
-const { fieldsFromReview, goalAmountText, removeStep, renameStep, reviewFromFields, stepRepeatText } = require(join(out, 'lib/mayaGoalReview.js'));
+const { fieldsFromReview, goalAmountText, removeStep, renameStep, reviewFromFields, stepRepeatText, withoutRemovedFirstStep } = require(join(out, 'lib/mayaGoalReview.js'));
 const { useAvaGoalChat } = require(join(out, 'lib/useAvaGoalChat.js'));
 const { useAvaGoalClosing } = require(join(out, 'lib/useAvaGoalClosing.js'));
 
@@ -335,6 +336,100 @@ const CHECKS = {
     hidden(thread(), 'Continue in the form');
     await save();
     assert.equal(saves.length, 1);
+  },
+  'Keep going: sent as his message, nothing saved, what he typed stays': async () => {
+    const { ava, say, sent, saves, thread, state } = openChat([said(), said({ message: 'Next part.' }), DOWN]);
+    hidden(thread(), 'Keep going');
+    await say('Run');
+    let shown = thread();
+    assert.equal(at(shown, '[Save goal]'), at(shown, '[Keep going]') + 1);
+    ava.setInput('Also');
+    ava.keepGoing();
+    ava.keepGoing();
+    at(thread(), '(Keep going)');
+    await settle();
+    assert.equal(sent.length, 2);
+    assert.deepEqual(sent[1].messages.at(-1), { role: 'user', text: 'Looks right, keep going' });
+    assert.equal(state().input, 'Also');
+    shown = thread();
+    assert.equal(shown.filter((item) => item.includes('Keep going')).length, 1);
+    ava.keepGoing();
+    await settle();
+    assert.equal(state().input, 'Also');
+    assert.deepEqual([db.goals.length, saves.length], [0, 0]);
+  },
+  'the app and the function have the same limit': () => {
+    const core = readFileSync(new URL('../supabase/functions/maya-goal/core.ts', import.meta.url), 'utf8');
+    assert.equal(Number(core.match(/MAX_USER_MESSAGES = (\d+)/)[1]), MAYA_MESSAGES_PER_CHAT);
+  },
+  'the last messages are counted down; at the limit Save goal is pinned, and saves': async () => {
+    const { say, save, sent, saves, thread } = openChat([...Array.from({ length: 30 }, () => said()), CLOSING]);
+    for (let i = 1; i <= 26; i += 1) await say(`Message ${i}`);
+    hidden(thread(), 'left in this chat');
+    await say('Message 27');
+    at(thread(), "3 messages left in this chat. Save your goal when you're ready.");
+    await say('Message 28');
+    await say('Message 29');
+    at(thread(), '1 message left in this chat.');
+    at(thread(), '<input>');
+    await say('Message 30');
+    let shown = thread();
+    for (const gone of ['<input>', 'Keep going', 'left in this chat', '[Send]']) hidden(shown, gone);
+    assert.equal(shown.filter((item) => item.includes('Save goal')).length, 1);
+    // Under the thread, not in it.
+    assert.equal(at(shown, '[Save goal]'), shown.length - 1);
+    await say('Message 31');
+    assert.equal(sent.length, 30);
+    db.fail['goals.insert'] = 'before';
+    await save();
+    at(thread(), "didn't save");
+    assert.equal(at(thread(), '[Try again]'), thread().length - 1);
+    db.fail = {};
+    await save();
+    assert.equal(saves.length, 1);
+    assert.equal(sent.at(-1).goalSaved, true);
+    shown = thread();
+    hidden(shown, 'Save goal');
+    for (const text of ['Nice work.', '[Invite a partner', '[Book a coach call', '[Skip for now']) at(shown, text);
+  },
+  'the limit with no summary: the form, with what was captured': async () => {
+    const { ava, say, thread } = openChat(Array.from({ length: 30 }, () => said({ readyToConfirm: false })));
+    for (let i = 1; i <= 27; i += 1) await say(`Message ${i}`);
+    at(thread(), '3 messages left in this chat.');
+    hidden(thread(), 'Save your goal');
+    for (let i = 28; i <= 30; i += 1) await say(`Message ${i}`);
+    at(thread(), '[Continue in the form]');
+    for (const gone of ['<input>', 'Save goal']) hidden(thread(), gone);
+    assert.equal(ava.pause().chat.fields.name, 'Run a 5K');
+  },
+  'a sub-step she removes leaves the summary, and is not saved': async () => {
+    const steps = (list, firstStep = null) => ({ ...FIELDS, firstStep, milestones: [part('Get ready', list), part('Sign up')] });
+    for (const [before, after] of [
+      [steps(['Buy shoes', 'Buy shoes', 'Pick a plan']), steps(['Buy shoes', 'Pick a plan'])],
+      [steps(['Buy shoes', 'Get running shoes']), steps(['Buy shoes'])],
+      // The removed one was also her first step, and her reply still carries it there.
+      [steps(['Buy shoes', 'Get running shoes'], 'Get running shoes'), steps(['Buy shoes'], 'Get running shoes')],
+    ]) {
+      resetDb();
+      const { say, save, thread, state } = openChat([said({ fields: before }), said({ message: 'Removed.', fields: after }), CLOSING]);
+      await say('Run');
+      await say('Remove the duplicate');
+      const shown = thread().filter((item) => /shoes/.test(item));
+      assert.equal(shown.filter((item) => item.startsWith('[Buy shoes')).length, 1);
+      assert.ok(!shown.some((item) => item.includes('Get running shoes')), shown.join());
+      assert.ok(at(thread(), 'Removed.') < at(thread(), 'Buy shoes'));
+      assert.equal(state().chat.fields.milestones[0].steps.filter((step) => /shoes/.test(step)).length, 1);
+      await save();
+      assert.equal(titles().filter((title) => /shoes/.test(title)).length, 1);
+    }
+  },
+  'a first step she keeps on purpose stays': () => {
+    const listed = { ...FIELDS, firstStep: 'Buy shoes' };
+    const own = { ...FIELDS, firstStep: 'Call a friend' };
+    assert.equal(withoutRemovedFirstStep(listed, { ...listed, milestones: [] }).firstStep, 'Buy shoes');
+    assert.equal(withoutRemovedFirstStep(listed, own).firstStep, 'Call a friend');
+    assert.equal(withoutRemovedFirstStep(own, own).firstStep, 'Call a friend');
+    assert.equal(withoutRemovedFirstStep(listed, listed).firstStep, 'Buy shoes');
   },
   'her first step is shown and saved once when it is one of the steps': async () => {
     const shown = (firstStep) => reviewFromFields({ ...FIELDS, firstStep }, TODAY).steps.map(({ text }) => text);

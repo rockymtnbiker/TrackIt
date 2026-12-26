@@ -33,6 +33,8 @@ export function createChatAnchor(options: {
   /** Where the last scroll is headed, until it gets there or he drags. */
   let goal: number | null = null;
   let moving = false;
+  /** His finger is on the thread: nothing else moves it. */
+  let dragging = false;
   let more = false;
 
   const bottom = () => Math.max(0, content - view);
@@ -47,6 +49,11 @@ export function createChatAnchor(options: {
     }
   };
   const go = (to: number) => {
+    if (dragging) {
+      goal = null;
+      moving = false;
+      return;
+    }
     goal = Math.abs(to - y) > 1 ? to : null;
     moving = goal !== null;
     options.scrollTo(to);
@@ -139,11 +146,16 @@ export function createChatAnchor(options: {
       report();
     },
     onDrag: () => {
+      dragging = true;
       goal = null;
+      moving = false;
       if (mode !== 'reply') {
         mode = 'still';
       }
       report();
+    },
+    onDragEnd: () => {
+      dragging = false;
     },
     /** The keyboard is up: finish a scroll that the shrinking screen cut short. */
     settle: () => {
@@ -159,6 +171,7 @@ export function createChatAnchor(options: {
       report();
     },
     jump: () => {
+      dragging = false;
       mode = 'still';
       toEnd();
       report();

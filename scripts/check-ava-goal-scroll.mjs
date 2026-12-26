@@ -45,7 +45,7 @@ function open(height = 1000) {
     anchor,
     content: (next, editing) => { screen.content = next; anchor.onContent(next, editing); },
     viewport: (next, editing) => { screen.view = next; anchor.onViewport(next, editing); },
-    drag: (y) => { anchor.onDrag(); screen.y = y; anchor.onScroll(y); anchor.onScrollEnd(); },
+    drag: (y) => { anchor.onDrag(); screen.y = y; anchor.onScroll(y); anchor.onDragEnd(); anchor.onScrollEnd(); },
     send: () => { anchor.follow(); chat.content(screen.content + 100); },
     /** Her message starts at top; the thread is then next high. */
     reply: (top, next) => {
@@ -162,6 +162,25 @@ const CHECKS = {
     chat.screen.view = 200;
     chat.anchor.settle();
     assert.equal(chat.screen.y, 800);
+  },
+  'nothing moves the thread while his finger is on it': () => {
+    const chat = open();
+    chat.viewport(200);
+    assert.equal(chat.screen.y, 800);
+    chat.anchor.onDrag();
+    chat.screen.y = 795;
+    chat.anchor.onScroll(795);
+    // The keyboard goes away under his finger, and she reaches the limit.
+    chat.viewport(VIEW);
+    chat.anchor.follow();
+    chat.content(1100);
+    chat.anchor.settle();
+    assert.equal(chat.screen.y, 795);
+    chat.anchor.onDragEnd();
+    chat.drag(100);
+    assert.equal(chat.screen.y, 100);
+    chat.anchor.settle();
+    assert.equal(chat.screen.y, 100);
   },
   'editing a line: only the line moves the scroll': () => {
     const chat = open();

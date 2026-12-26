@@ -17,7 +17,17 @@ import type { MayaLevel } from './settingsApi';
 
 /** The server refuses a longer message. */
 export const MAYA_MESSAGE_MAX = 1000;
+/** She replies to this many of his messages. The same as MAX_USER_MESSAGES in maya-goal. */
+export const MAYA_MESSAGES_PER_CHAT = 30;
+/** From this many left, the chat says so. */
+export const MESSAGES_LEFT_NOTE = 3;
 const TITLE_MAX = 300;
+
+/** How many more messages he can send in this chat. */
+export function messagesLeft({ messages }: Pick<MayaGoalChat, 'messages'>): number {
+  const sent = messages.filter(({ role }) => role === 'user').length;
+  return Math.max(0, MAYA_MESSAGES_PER_CHAT - sent);
+}
 
 /** The + opens on Ava only for a first goal, and never when Ava is set to Off ('self'). */
 export function opensOnAva(input: {

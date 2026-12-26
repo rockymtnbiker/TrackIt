@@ -28,7 +28,8 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 - Skip fills the form with what the chat has and keeps the chat, so the row returns to it while the sheet is open.
 - No connection or a timeout (60 seconds): one Try again per message. A second failure, or any other problem, opens the form with a short note.
 - The form can't hold steps. The note says to add them after creating the goal.
-- Ava replies to his first 30 messages. After the 31st: a friendly line and a button to the form.
+- **30 messages per chat** (`MAYA_MESSAGES_PER_CHAT` in the app, `MAX_USER_MESSAGES` in the function). With 3 or fewer left, a line above the input counts them down.
+- After her reply to the 30th the input goes away. With a summary, Save goal is pinned under the chat (the one exception to never pinning a button) and Keep going goes away. Without one, a button leads to the form, filled in. The function still refuses a 31st.
 - Crisis: the chat is dropped and only fixed text shows. "Call or text 988" asks which. Back to my goals goes to Home. **The wording is a placeholder for the lawyer.**
 - + opens on Ava only when he has no goals at all, not even ended ones or a group's. If the goals don't load in 4 seconds, the form opens.
 
@@ -36,16 +37,19 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 Logic: src/lib/chatAnchor.ts, which shares its anchor rule and the ↓ button with the version 1 chat (mayaTurnScroll.tsx). Check: scripts/check-ava-goal-scroll.mjs.
 - Her new message, the closing message included, goes to just below the header. If it and everything under it fit on screen, the bottom shows instead.
 - After that nothing added or changed in the thread moves the scroll; saving doesn't either. When he sends a message, the end is followed until she answers.
+- Nothing in the app moves the thread while his finger is on it.
 - Opening the keyboard keeps the bottom in view only if he was at the bottom.
 - ↓ shows while there is more below, and goes to the end.
-- A summary line being edited stays above the keyboard; while it is open, nothing else scrolls.
+- A summary line being edited stays above the keyboard, until he scrolls away from it; while it is open, nothing else scrolls.
 
 ## How the goal summary behaves
 - It appears when the goal is ready. When a reply changes the goal, a new one replaces it under that message; when she only answers a question, it stays where it is. If the goal is no longer ready, it goes away.
 - A pencil marks each line he can edit: name, why, steps and sub-steps. A line left empty goes back as it was; the remove control is what drops a step. The target date uses the date wheel. The amount is only text: he changes it by telling Ava.
 - His edits are the chat's saved fields, sent with his next message. The summary is locked while she answers and while it saves.
+- **Keep going** is next to Save goal. It saves nothing: it sends "Looks right, keep going" as his message, which counts like any other.
+- When a step he has her remove or reword was also her first step, her reply can still carry the old one as `firstStep`. The app drops it, so it doesn't come back as a step of its own.
 - Save works once per tap. On failure the chat and summary stay and the button reads "Try again".
-- Ava unavailable, or the 31st message, with a summary showing: a short note, and Save still works.
+- Ava unavailable, or the message limit, with a summary showing: a short note, and Save still works.
 - After the save it is read-only with "Saved", and the input goes away.
 
 ## After the save

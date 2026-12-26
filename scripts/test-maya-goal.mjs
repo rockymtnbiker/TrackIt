@@ -693,17 +693,37 @@ const CHATS = [
   },
 ];
 
-/** The chat as the app would send it with his last allowed message. Stops before OpenAI is called. */
-async function capProblems() {
+/** The chat as the app would send it with this many of his messages. OpenAI is never called. */
+async function capReply(count) {
   const messages = [{ role: 'maya', text: OPENING }];
-  for (let i = 1; i <= MAX_USER_MESSAGES; i += 1) {
+  for (let i = 1; i <= count; i += 1) {
     messages.push({ role: 'user', text: `Message ${i}` });
-    if (i < MAX_USER_MESSAGES) messages.push({ role: 'maya', text: 'Tell me more.' });
+    if (i < count) messages.push({ role: 'maya', text: 'Tell me more.' });
   }
   const parsed = parseRequest({ messages, fields: EMPTY_FIELDS, firstGoal: true, today }, today);
-  if (!parsed.ok) return [`request refused (${parsed.error})`];
-  const reply = await askMaya({ apiKey, model, request: parsed.request, under18: false });
-  return reply.unavailable === true && reply.reason === 'limit' ? [] : ["no 'limit' reply"];
+  if (!parsed.ok) return { reason: `refused: ${parsed.error}`, asked: false };
+  const realFetch = globalThis.fetch;
+  let asked = false;
+  globalThis.fetch = async () => {
+    asked = true;
+    throw new Error('offline');
+  };
+  try {
+    const reply = await askMaya({ apiKey, model, request: parsed.request, under18: false });
+    return { reason: reply.reason, asked };
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+
+/** His last allowed message still goes to her; the next one gets 'limit' without a call. */
+async function capProblems() {
+  const last = await capReply(MAX_USER_MESSAGES);
+  const over = await capReply(MAX_USER_MESSAGES + 1);
+  return [
+    ...(last.asked && last.reason !== 'limit' ? [] : [`message ${MAX_USER_MESSAGES} got no reply (${last.reason})`]),
+    ...(over.reason === 'limit' && !over.asked ? [] : [`message ${MAX_USER_MESSAGES + 1} got no 'limit' reply`]),
+  ];
 }
 
 /** Runs one chat the way the function would: moderation, then the chat model, turn by turn. */

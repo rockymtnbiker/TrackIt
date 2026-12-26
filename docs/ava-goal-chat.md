@@ -28,7 +28,7 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 - Skip fills the form with what the chat has and keeps the chat, so the row returns to it while the sheet is open.
 - No connection or a timeout (60 seconds): one Try again per message. A second failure, or any other problem, opens the form with a short note.
 - The form can't hold steps. The note says to add them after creating the goal.
-- After his 30th message: a friendly line and a button to the form.
+- Ava replies to his first 30 messages. After the 31st: a friendly line and a button to the form.
 - Crisis: the chat is dropped and only fixed text shows. "Call or text 988" asks which. Back to my goals goes to Home. **The wording is a placeholder for the lawyer.**
 - + opens on Ava only when he has no goals at all, not even ended ones or a group's. If the goals don't load in 4 seconds, the form opens.
 
@@ -37,7 +37,7 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 - A pencil marks each line he can edit: name, why, steps and sub-steps. A line left empty goes back as it was; the remove control is what drops a step. The target date uses the date wheel. The amount is only text: he changes it by telling Ava.
 - His edits are the chat's saved fields, sent with his next message. The summary is locked while she answers and while it saves.
 - Save works once per tap. On failure the chat and summary stay and the button reads "Try again".
-- Ava unavailable, or the 30th message, with a summary showing: a short note, and Save still works.
+- Ava unavailable, or the 31st message, with a summary showing: a short note, and Save still works.
 - After the save it is read-only with "Saved", and the input goes away.
 
 ## After the save

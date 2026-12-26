@@ -8,7 +8,7 @@
 
 import { ADULT_NOTE, appRules, MAYA_INSTRUCTIONS, UNDER_18_NOTE } from './instructions.ts';
 
-/** At this many of his messages the chat is over: no more replies. */
+/** She replies to this many of his messages. The next one ends the chat with 'limit'. */
 export const MAX_USER_MESSAGES = 30;
 /** The longest message he can send. */
 export const MESSAGE_MAX = 1000;
@@ -98,7 +98,7 @@ export type MayaReply = {
 
 export type Unavailable = {
   unavailable: true;
-  /** limit: the chat reached MAX_USER_MESSAGES. */
+  /** limit: the chat went past MAX_USER_MESSAGES. */
   reason: 'quota' | 'not_configured' | 'error' | 'limit';
   /** OpenAI's HTTP status and error code, when the call returned an error. */
   status?: number;
@@ -238,7 +238,7 @@ export function parseRequest(body: unknown, fallbackToday: string): ParseResult 
   if (!goalSaved && messages.length > 0 && messages[messages.length - 1].role !== 'user') {
     return { ok: false, error: 'bad_request' };
   }
-  // A chat at his message limit passes here, so the moderation check still sees his last message;
+  // A chat past his message limit passes here, so the moderation check still sees his last message;
   // askMaya then answers with reason 'limit'.
   if (messages.length > MAX_USER_MESSAGES * 2 && userMessageCount(messages) < MAX_USER_MESSAGES) {
     return { ok: false, error: 'bad_request' };
@@ -508,7 +508,7 @@ function changedMaterially(before: GoalFields, after: GoalFields): boolean {
 /** One call. The message may come back empty: askFilled handles that. */
 async function askOnce(input: AskInput, note?: string): Promise<MayaReply | Unavailable> {
   const { apiKey, model, request, under18 } = input;
-  if (!request.goalSaved && userMessageCount(request.messages) >= MAX_USER_MESSAGES) {
+  if (!request.goalSaved && userMessageCount(request.messages) > MAX_USER_MESSAGES) {
     return { unavailable: true, reason: 'limit' };
   }
 

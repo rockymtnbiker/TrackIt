@@ -14,7 +14,7 @@ import {
  *
  * Input (signed in with the caller's JWT):
  *   { messages: [{ role: 'user' | 'maya', text }], fields, firstGoal?, today?, coachBookable?, readyToConfirm?, goalSaved? }
- *   messages is empty to open the chat, else ends with his message. At his 30th message: unavailable, 'limit'.
+ *   messages is empty to open the chat, else ends with his message. At his 31st message: unavailable, 'limit'.
  *   coachBookable (default false) counts only for adults. readyToConfirm: from her last reply.
  *   goalSaved: true for one last turn right after the goal is saved. Send the whole chat and the saved fields, and add no
  *   message of the app's own. The reply is her closing message, always with showSuccessTeamChoice true (unless crisis).

@@ -32,6 +32,14 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 - Crisis: the chat is dropped and only fixed text shows. "Call or text 988" asks which. Back to my goals goes to Home. **The wording is a placeholder for the lawyer.**
 - + opens on Ava only when he has no goals at all, not even ended ones or a group's. If the goals don't load in 4 seconds, the form opens.
 
+## How the chat scrolls (slice 15a2-8)
+Logic: src/lib/chatAnchor.ts, which shares its anchor rule and the ↓ button with the version 1 chat (mayaTurnScroll.tsx). Check: scripts/check-ava-goal-scroll.mjs.
+- Her new message, the closing message included, goes to just below the header. If it and everything under it fit on screen, the bottom shows instead.
+- After that nothing added or changed in the thread moves the scroll; saving doesn't either. When he sends a message, the end is followed until she answers.
+- Opening the keyboard keeps the bottom in view only if he was at the bottom.
+- ↓ shows while there is more below, and goes to the end.
+- A summary line being edited stays above the keyboard; while it is open, nothing else scrolls.
+
 ## How the goal summary behaves
 - It appears when the goal is ready. When a reply changes the goal, a new one replaces it under that message; when she only answers a question, it stays where it is. If the goal is no longer ready, it goes away.
 - A pencil marks each line he can edit: name, why, steps and sub-steps. A line left empty goes back as it was; the remove control is what drops a step. The target date uses the date wheel. The amount is only text: he changes it by telling Ava.

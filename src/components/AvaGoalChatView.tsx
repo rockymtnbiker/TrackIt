@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Fragment, useEffect, useRef, type ComponentRef } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
 import {
   Animated,
   Keyboard,
@@ -12,8 +12,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AVA_CHAT_COPY, AVA_CLOSING_COPY, AVA_SUMMARY_COPY } from '../constants/maya/goalChat';
+import { createChatAnchor } from '../lib/chatAnchor';
 import { MAYA_MESSAGE_MAX } from '../lib/mayaGoalChat';
 import type { ClosingChoice, MayaClosing } from '../lib/mayaGoalClosing';
+import { MayaScrollJump } from '../lib/mayaTurnScroll';
 import type { useAvaGoalChat } from '../lib/useAvaGoalChat';
 import { colors, fonts, space, tap } from '../theme';
 import { AvaGoalSummary } from './AvaGoalSummary';
@@ -54,9 +56,17 @@ export function AvaGoalChatView({
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const frameRef = useRef<ComponentRef<typeof View>>(null);
-  const offsetRef = useRef(0);
-  /** Follow the end of the thread. Off once he scrolls, or edits a line of the summary. */
-  const followRef = useRef(true);
+  const threadRef = useRef<ComponentRef<typeof View>>(null);
+  const replyRef = useRef<ComponentRef<typeof View>>(null);
+  const closingRef = useRef<ComponentRef<typeof View>>(null);
+  const [more, setMore] = useState(false);
+  const [anchor] = useState(() =>
+    createChatAnchor({
+      scrollTo: (y) => scrollRef.current?.scrollTo({ y, animated: true }),
+      onMore: setMore,
+    }),
+  );
+  /** The line of the summary he is editing. While it is open, only it moves the scroll. */
   const lineRef = useRef<ComponentRef<typeof View> | null>(null);
   const { chat, outgoing, input, phase, review, reviewAt, away, saving } = ava;
   const saved = saving === 'saved';
@@ -72,30 +82,53 @@ export function AvaGoalChatView({
         const above = frameTop + space.md - top;
         const move = below > 0 ? below : above > 0 ? -above : 0;
         if (move !== 0) {
-          scrollRef.current?.scrollTo({ y: Math.max(0, offsetRef.current + move), animated: true });
+          anchor.revealBy(move);
         }
       });
     });
   };
-  const settle = () => {
-    if (lineRef.current) {
-      revealLine();
-    } else if (followRef.current) {
-      scrollRef.current?.scrollToEnd({ animated: true });
+  /** Puts the top of her new message under the header. */
+  const anchorTo = (bubble: ComponentRef<typeof View> | null) => {
+    const thread = threadRef.current;
+    if (!bubble || !thread) {
+      anchor.follow();
+      return;
     }
+    anchor.expectReply();
+    bubble.measureLayout(
+      thread,
+      (_left, top) => thread.measure((_x, _y, _width, height) => anchor.replyAt(top, height)),
+      () => anchor.follow(),
+    );
   };
-  const settleRef = useRef(settle);
-  settleRef.current = settle;
 
-  // Something new in the thread: back to its end.
-  useEffect(() => {
-    followRef.current = true;
+  // Something new in the thread. A layout effect, so this is decided before the new sizes arrive.
+  const seenRef = useRef<{ messageCount: number; saved: boolean } | null>(null);
+  useLayoutEffect(() => {
+    const seen = seenRef.current;
+    seenRef.current = { messageCount, saved };
+    if (!seen && !outgoing && phase === 'idle') {
+      // Opened, or back from the form: the end of the thread, once.
+      return;
+    }
     lineRef.current = null;
-    settleRef.current();
+    if (saved) {
+      if (closing?.kind === 'message') {
+        anchorTo(closingRef.current);
+      } else {
+        anchor.hold();
+      }
+    } else if (seen && messageCount > seen.messageCount && !outgoing && replyRef.current) {
+      anchorTo(replyRef.current);
+    } else {
+      anchor.follow();
+    }
   }, [messageCount, outgoing, phase, away, saved, closing]);
 
   // The scroll view is still shrinking when its layout event arrives, so settle again once the
   // keyboard is up.
+  const settleRef = useRef(() => {});
+  settleRef.current = () => (lineRef.current ? revealLine() : anchor.settle());
   useEffect(() => {
     const shown = Keyboard.addListener('keyboardDidShow', () => settleRef.current());
     return () => shown.remove();
@@ -112,15 +145,16 @@ export function AvaGoalChatView({
       saving={saving}
       waiting={phase === 'sending'}
       onEdit={(change) => {
-        followRef.current = false;
+        anchor.hold();
         ava.edit(change);
       }}
       onSave={() => {
+        anchor.hold();
         Keyboard.dismiss();
         void ava.save();
       }}
       onEditLine={(line, editing) => {
-        followRef.current = false;
+        anchor.hold();
         if (editing) {
           lineRef.current = line;
           revealLine();
@@ -175,70 +209,91 @@ export function AvaGoalChatView({
         <ScrollView
           ref={scrollRef}
           style={styles.scroll}
-          contentContainerStyle={[
-            styles.content,
-            saved && { paddingBottom: insets.bottom + space.xl },
-          ]}
-          onContentSizeChange={settle}
-          onLayout={settle}
-          onScroll={(event) => {
-            offsetRef.current = event.nativeEvent.contentOffset.y;
+          onContentSizeChange={(_width, height) => {
+            anchor.onContent(height, lineRef.current !== null);
+            if (lineRef.current) {
+              revealLine();
+            }
           }}
-          onScrollBeginDrag={() => {
-            followRef.current = false;
+          onLayout={(event) => {
+            anchor.onViewport(event.nativeEvent.layout.height, lineRef.current !== null);
+            if (lineRef.current) {
+              revealLine();
+            }
           }}
+          onScroll={(event) => anchor.onScroll(event.nativeEvent.contentOffset.y)}
+          onScrollBeginDrag={anchor.onDrag}
+          onMomentumScrollEnd={anchor.onScrollEnd}
           scrollEventThrottle={16}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
         >
-          {chat?.messages.map((message, index) => (
-            // Messages are only ever added at the end.
-            <Fragment key={index}>
-              <AvaBubble mine={message.role === 'user'} text={message.text} />
-              {index === reviewAt - 1 ? summary : null}
-            </Fragment>
-          ))}
-          {outgoing ? <AvaBubble mine text={outgoing} /> : null}
-          {phase === 'sending' ? <AvaTyping /> : null}
-
-          {phase === 'retry' ? (
-            <Notice
-              text={AVA_CHAT_COPY.retry}
-              button={AVA_CHAT_COPY.retryButton}
-              onPress={ava.retry}
-            />
-          ) : null}
-          {phase === 'limit' && !saved ? (
-            review ? (
-              <Notice text={AVA_SUMMARY_COPY.limit} />
-            ) : (
-              <Notice
-                text={AVA_CHAT_COPY.limit}
-                button={AVA_CHAT_COPY.limitButton}
-                onPress={onForm}
-              />
-            )
-          ) : null}
-          {away ? <Notice text={AVA_SUMMARY_COPY.away} /> : null}
-
-          {saved ? (
-            closing?.kind === 'message' ? (
-              <>
-                <AvaBubble text={closing.message} />
-                <AvaSuccessTeam
-                  choices={choices}
-                  onInvite={onInvite}
-                  onBookCoach={onBookCoach}
-                  onSkip={onDone}
+          {/* The whole content of the scroll view, padding included: her messages are measured in it. */}
+          <View
+            ref={threadRef}
+            collapsable={false}
+            style={[styles.content, saved && { paddingBottom: insets.bottom + space.xl }]}
+          >
+            {chat?.messages.map((message, index) => (
+              // Messages are only ever added at the end.
+              <Fragment key={index}>
+                <AvaBubble
+                  boxRef={
+                    message.role === 'maya' && index === messageCount - 1 ? replyRef : undefined
+                  }
+                  mine={message.role === 'user'}
+                  text={message.text}
                 />
-              </>
+                {index === reviewAt - 1 ? summary : null}
+              </Fragment>
+            ))}
+            {outgoing ? <AvaBubble mine text={outgoing} /> : null}
+            {phase === 'sending' ? <AvaTyping /> : null}
+
+            {phase === 'retry' ? (
+              <Notice
+                text={AVA_CHAT_COPY.retry}
+                button={AVA_CHAT_COPY.retryButton}
+                onPress={ava.retry}
+              />
+            ) : null}
+            {phase === 'limit' && !saved ? (
+              review ? (
+                <Notice text={AVA_SUMMARY_COPY.limit} />
+              ) : (
+                <Notice
+                  text={AVA_CHAT_COPY.limit}
+                  button={AVA_CHAT_COPY.limitButton}
+                  onPress={onForm}
+                />
+              )
+            ) : null}
+            {away ? <Notice text={AVA_SUMMARY_COPY.away} /> : null}
+
+            {saved ? (
+              closing?.kind === 'message' ? (
+                <>
+                  <AvaBubble boxRef={closingRef} text={closing.message} />
+                  <AvaSuccessTeam
+                    choices={choices}
+                    onInvite={onInvite}
+                    onBookCoach={onBookCoach}
+                    onSkip={onDone}
+                  />
+                </>
+              ) : (
+                <AvaTyping />
+              )
             ) : (
-              <AvaTyping />
-            )
-          ) : (
-            <Text style={styles.footer}>{AVA_CHAT_COPY.footer}</Text>
-          )}
+              <Text style={styles.footer}>{AVA_CHAT_COPY.footer}</Text>
+            )}
+          </View>
         </ScrollView>
+        <MayaScrollJump
+          visible={more}
+          onPress={anchor.jump}
+          bottom={saved ? undefined : space.sm}
+        />
       </View>
 
       {saved ? null : (
@@ -251,9 +306,6 @@ export function AvaGoalChatView({
           <TextInput
             value={input}
             onChangeText={ava.setInput}
-            onFocus={() => {
-              followRef.current = true;
-            }}
             editable={phase !== 'limit' && !busy}
             multiline
             maxLength={MAYA_MESSAGE_MAX}
@@ -283,9 +335,18 @@ export function AvaGoalChatView({
   );
 }
 
-function AvaBubble({ mine = false, text }: { mine?: boolean; text: string }) {
+function AvaBubble({
+  mine = false,
+  text,
+  boxRef,
+}: {
+  mine?: boolean;
+  text: string;
+  boxRef?: Ref<ComponentRef<typeof View>>;
+}) {
   return (
     <View
+      ref={boxRef}
       style={[styles.bubble, mine ? styles.mine : styles.hers]}
       accessible
       accessibilityLabel={`${mine ? 'You' : 'Ava'}: ${text}`}

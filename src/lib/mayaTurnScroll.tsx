@@ -9,6 +9,8 @@ import {
   type ViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors, fonts, space } from '../theme';
+import { turnOffset } from './chatAnchor';
 
 const NEAR_BOTTOM = 40;
 
@@ -111,15 +113,15 @@ export function useMayaTurnScroll(
       return;
     }
     const top = origin + anchor;
-    const turnHeight = content - top;
-    if (turnHeight <= view) {
+    const turn = turnOffset(top, content, view);
+    if (turn.fits) {
       followEnd.current = true;
       scrollToY(content - view, false);
       return;
     }
     followEnd.current = false;
     stopped.current = true;
-    const target = inverted ? top + anchorHeight.current - view : top;
+    const target = inverted ? top + anchorHeight.current - view : turn.y;
     scrollToY(target, true);
   };
 
@@ -230,7 +232,16 @@ export function useMayaBubbleAnchor(): (node: ViewInstance | null) => void {
   };
 }
 
-export function MayaScrollJump({ visible, onPress }: { visible: boolean; onPress: () => void }) {
+export function MayaScrollJump({
+  visible,
+  onPress,
+  bottom,
+}: {
+  visible: boolean;
+  onPress: () => void;
+  /** When something below the thread already clears the home indicator. */
+  bottom?: number;
+}) {
   const insets = useSafeAreaInsets();
   if (!visible) {
     return null;
@@ -238,7 +249,8 @@ export function MayaScrollJump({ visible, onPress }: { visible: boolean; onPress
   return (
     <Pressable
       onPress={onPress}
-      style={[styles.jump, { bottom: Math.max(insets.bottom, 12) }]}
+      style={[styles.jump, { bottom: bottom ?? Math.max(insets.bottom, space.md) }]}
+      hitSlop={space.xs}
       accessibilityRole="button"
       accessibilityLabel="Scroll to latest"
     >
@@ -254,10 +266,10 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
+    shadowColor: colors.text,
     shadowOpacity: 0.16,
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 1 },
@@ -266,7 +278,7 @@ const styles = StyleSheet.create({
   jumpText: {
     fontSize: 18,
     lineHeight: 22,
-    color: '#007aff',
-    fontWeight: '600',
+    color: colors.blueText,
+    fontWeight: fonts.semibold,
   },
 });

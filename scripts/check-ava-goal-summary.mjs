@@ -15,7 +15,7 @@ const require = createRequire(import.meta.url);
 // Resolved, not a fixed path: in a git worktree node_modules is further up.
 const tsc = join(require.resolve('typescript/package.json'), '../bin/tsc');
 const out = mkdtempSync(join(tmpdir(), 'ava-goal-summary-'));
-const FILES = ['clock', 'goalShape', 'goalStatus', 'goalTables', 'goalTree', 'goalTreeApi', 'localDate', 'mayaGoalApi', 'mayaGoalChat', 'mayaGoalClosing', 'mayaGoalPlan', 'mayaGoalReview', 'newGoal', 'settingsApi', 'statusDates', 'useAvaGoalChat', 'useAvaGoalClosing', 'week'];
+const FILES = ['chatAnchor', 'clock', 'goalShape', 'goalStatus', 'goalTables', 'goalTree', 'goalTreeApi', 'localDate', 'mayaGoalApi', 'mayaGoalChat', 'mayaGoalClosing', 'mayaGoalPlan', 'mayaGoalReview', 'newGoal', 'settingsApi', 'statusDates', 'useAvaGoalChat', 'useAvaGoalClosing', 'week'];
 execFileSync(
   process.execPath,
   [
@@ -29,6 +29,7 @@ execFileSync(
     'src/constants/maya/goalChat.ts',
     ...['colors', 'index', 'spacing', 'type'].map((name) => `src/theme/${name}.ts`),
     ...['AvaGoalChatView', 'AvaGoalSummary', 'AvaSuccessTeam'].map((name) => `src/components/${name}.tsx`),
+    'src/lib/mayaTurnScroll.tsx',
     'src/utils/date.ts',
   ],
   { stdio: 'inherit', cwd: fileURLToPath(new URL('..', import.meta.url)) },
@@ -106,6 +107,8 @@ const STUBS = {
     useRef: (current) => ({ current }),
     useCallback: (callback) => callback,
     useEffect: () => {},
+    useLayoutEffect: () => {},
+    createContext: () => ({}),
   },
   './supabase': { supabase },
   'expo-crypto': { randomUUID: () => `id-${(ids += 1)}` },

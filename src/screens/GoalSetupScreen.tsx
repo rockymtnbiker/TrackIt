@@ -32,6 +32,7 @@ import type { WeekStart } from '../lib/settingsApi';
 import type { GoalsStackParamList } from '../navigation/GoalsStackNavigator';
 import type { Goal, RepeatPeriod } from '../types/goal';
 import { parseLocalDate, toLocalDateString, todayLocal } from '../lib/localDate';
+import { WHY_LABEL } from '../lib/newGoal';
 import { formatDate } from '../utils/date';
 
 type Props = NativeStackScreenProps<GoalsStackParamList, 'GoalSetup'>;
@@ -638,11 +639,12 @@ export default function GoalSetupScreen({ navigation }: Props) {
                     : 'Add a date'}
               </Text>
             </Pressable>
-            <Text style={styles.optionLabel}>Why it matters</Text>
+            <Text style={styles.optionLabel}>{WHY_LABEL}</Text>
             <TextInput
               value={draft.why}
               onChangeText={(why) => setDraft((current) => ({ ...current, why }))}
               placeholder="Optional"
+              accessibilityLabel={WHY_LABEL}
               multiline
               style={styles.whyInput}
             />

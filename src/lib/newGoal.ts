@@ -3,8 +3,12 @@ import type { GoalInput } from './goalTreeApi';
 import { todayLocal } from './localDate';
 import { captureStatusDates } from './statusDates';
 
-/** The Why field starts with this; the person finishes the sentence. */
-export const WHY_START = 'I want this so that I can ';
+/** In an empty name field, never saved. */
+export const NAME_EXAMPLE = 'Ex: Run 4 times a week';
+
+/** Above the Why field. The field starts empty, and only what is typed is saved. */
+export const WHY_LABEL =
+  'Why? What does achieving this goal mean to you? I want to achieve this goal so that I can…';
 
 /** A new top-level goal as the Create sheet (and onboarding's First goal) fills it in. */
 export type NewGoalDraft = GoalShape & {
@@ -17,7 +21,7 @@ export type NewGoalDraft = GoalShape & {
 export function newGoalDraft(): NewGoalDraft {
   return {
     title: '',
-    why: WHY_START,
+    why: '',
     kind: 'repeats',
     cadence: 'weekly',
     amount: '1',
@@ -43,8 +47,7 @@ export function newGoalFields(draft: NewGoalDraft): GoalInput {
     title: draft.title.trim(),
     parentId: null,
     category: null,
-    // The whole sentence is the why; the untouched starting text counts as no why.
-    why: draft.why.trim() && draft.why.trim() !== WHY_START.trim() ? draft.why.trim() : null,
+    why: draft.why.trim() || null,
     ...fields,
     targetEndDate: draft.targetDate,
     status: 'active',

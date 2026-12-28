@@ -2,9 +2,10 @@ import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useLayoutEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { GoalNameInput } from '../../components/goal/GoalNameInput';
 import { PrimaryButton, TextLinkButton } from '../../components/InviteParts';
 import { createGoal } from '../../lib/goalTreeApi';
-import { newGoalDraft, newGoalFields, WHY_START } from '../../lib/newGoal';
+import { newGoalDraft, newGoalFields, WHY_LABEL } from '../../lib/newGoal';
 import { markOnboarded } from '../../lib/profileApi';
 import { finishOnboarding, getGroupLanding, getPartnerLanding } from '../../navigation/onboardingHandoff';
 import type { OnboardingStackParamList } from '../../navigation/OnboardingStackNavigator';
@@ -28,7 +29,7 @@ export default function FirstGoalScreen({ navigation }: Props) {
   const joinedGroup = getGroupLanding();
   const invited = partner != null || joinedGroup != null;
   const [title, setTitle] = useState('');
-  const [why, setWhy] = useState(WHY_START);
+  const [why, setWhy] = useState('');
   const [whyFocused, setWhyFocused] = useState(false);
   const [busy, setBusy] = useState<'create' | 'skip' | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -41,8 +42,9 @@ export default function FirstGoalScreen({ navigation }: Props) {
   }, [navigation, invited]);
 
   const pickIdea = (idea: string) => {
-    // An idea finishes the sentence: it replaces whatever follows the starting words.
-    setWhy(why.startsWith(WHY_START) ? `${WHY_START}${idea}` : `${why.trimEnd()} ${idea}`);
+    // An idea finishes the label's sentence. It replaces another idea, never his own words.
+    const typed = why.trim();
+    setWhy(!typed || IDEAS.includes(typed) ? idea : `${typed} ${idea}`);
     setMessage(null);
   };
 
@@ -128,27 +130,25 @@ export default function FirstGoalScreen({ navigation }: Props) {
       </View>
 
       <Text style={[styles.label, styles.firstLabel]}>Your goal</Text>
-      <TextInput
+      <GoalNameInput
         value={title}
         onChangeText={(value) => {
           setTitle(value);
           setMessage(null);
         }}
-        placeholder="Run 4 times a week"
-        placeholderTextColor={colors.muted}
         returnKeyType="next"
         accessibilityLabel="Your goal"
         style={styles.goalField}
       />
 
-      <Text style={[styles.label, styles.whyLabel]}>Why does this matter? Finish this sentence</Text>
+      <Text style={[styles.label, styles.whyLabel]}>{WHY_LABEL}</Text>
       <TextInput
         value={why}
         onChangeText={setWhy}
         onFocus={() => setWhyFocused(true)}
         onBlur={() => setWhyFocused(false)}
         multiline
-        accessibilityLabel="Why does this matter? Finish this sentence"
+        accessibilityLabel={WHY_LABEL}
         style={[styles.whyField, whyFocused && styles.whyFocused]}
       />
 

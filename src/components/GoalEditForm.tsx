@@ -41,6 +41,7 @@ import {
 import { connectCandidates } from '../lib/groupGoalShape';
 import { deleteGoal, setGoalStatus, updateGoal, type GoalUpdates } from '../lib/goalTreeApi';
 import { groupErrorMessage, type GroupGoalInput } from '../lib/groupsApi';
+import { WHY_LABEL } from '../lib/newGoal';
 import { REFLECT_POINT } from '../lib/reflectPoint';
 import { GroupGoalTag } from './GroupGoalTag';
 import { TimesStepper } from './TimesStepper';
@@ -993,15 +994,15 @@ const GoalEditForm = forwardRef<GoalEditFormHandle, Props>(function GoalEditForm
           <View style={styles.whyBlock}>
             {whyOpen || draft.why.trim().length > 0 ? (
               <>
-                <Text style={styles.whySectionLabel}>{DETAIL_LABELS.why}</Text>
+                <Text style={styles.whySectionLabel}>{WHY_LABEL}</Text>
                 <CueField
                   value={draft.why}
-                  placeholder="What will this change for you?"
+                  placeholder=""
                   multiline
                   forceOpen={whyOpen}
                   textStyle={styles.whyQuote}
                   display={(text) => `“${text}”`}
-                  accessibilityLabel={DETAIL_LABELS.why}
+                  accessibilityLabel={WHY_LABEL}
                   onChangeText={(why) => patch({ why })}
                   onFocus={() => {
                     focused.current.add('why');
@@ -1502,7 +1503,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: '#6B6B70',
-    textTransform: 'uppercase',
   },
   whyAddHit: {
     minHeight: 44,

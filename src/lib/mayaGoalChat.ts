@@ -7,7 +7,7 @@ import {
   type MayaGoalFields,
   type MayaGoalPeriod,
 } from './mayaGoalApi';
-import { newGoalDraft, WHY_START, type NewGoalDraft } from './newGoal';
+import { newGoalDraft, type NewGoalDraft } from './newGoal';
 import type { MayaLevel } from './settingsApi';
 
 /**
@@ -118,7 +118,7 @@ export function fieldsFromDraft(
   const why = draft.why.trim();
   return {
     ...(draft.title.trim() ? { name: draft.title.trim() } : {}),
-    ...(why && why !== WHY_START.trim() ? { why } : {}),
+    ...(why ? { why } : {}),
     ...(changed || known?.type ? shapeFields(draft) : {}),
     ...(draft.targetDate || known ? { targetDate: draft.targetDate } : {}),
   };

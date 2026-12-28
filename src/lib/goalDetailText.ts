@@ -6,7 +6,6 @@ import { weekdayOrder } from './week';
 
 export const DETAIL_LABELS = {
   title: 'Title',
-  why: 'Why it matters',
   timeline: 'Timeline',
   track: 'Track an amount',
   repeat: 'Repeat',

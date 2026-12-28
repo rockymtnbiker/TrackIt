@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AvaCrisisView } from '../components/AvaCrisisView';
 import { AvaGoalChatView } from '../components/AvaGoalChatView';
 import { KeyboardSafe } from '../components/KeyboardSafe';
+import { GoalNameInput } from '../components/goal/GoalNameInput';
 import { RepeatFields } from '../components/goal/RepeatFields';
 import { TargetDateField } from '../components/goal/TargetDateField';
 import { AVA_CHAT_COPY, AVA_UNSAVED_COPY, SHOW_AVA_GOAL_CHAT } from '../constants/maya/goalChat';
@@ -32,7 +33,7 @@ import {
   MAYA_MESSAGE_MAX,
   opensOnAva,
 } from '../lib/mayaGoalChat';
-import { newGoalDraft, newGoalFields, type NewGoalDraft } from '../lib/newGoal';
+import { newGoalDraft, newGoalFields, WHY_LABEL, type NewGoalDraft } from '../lib/newGoal';
 import { closingChoices } from '../lib/mayaGoalClosing';
 import { startCoachBooking } from '../lib/startCoachBooking';
 import { recordWrapChange } from '../lib/reflect/wrapChanges';
@@ -443,21 +444,20 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
           ) : null}
 
           <Text style={styles.label}>What do you want to do?</Text>
-          <TextInput
+          <GoalNameInput
             value={draft.title}
             onChangeText={(title) => update({ title })}
-            placeholder="Run 4 times a week"
-            placeholderTextColor={colors.muted}
             style={styles.input}
             returnKeyType="next"
             // With a note above, the keyboard stays down so the note is read first.
             autoFocus={!note}
           />
 
-          <Text style={styles.label}>Why does this matter? Finish this sentence</Text>
+          <Text style={styles.label}>{WHY_LABEL}</Text>
           <TextInput
             value={draft.why}
             onChangeText={(why) => update({ why })}
+            accessibilityLabel={WHY_LABEL}
             style={[styles.input, styles.multiline]}
             multiline
           />

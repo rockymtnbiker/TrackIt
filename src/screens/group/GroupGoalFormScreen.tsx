@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomSheet, SheetPrimaryButton, SheetQuietButton } from '../../components/BottomSheet';
 import { DatePickerModal } from '../../components/DatePickerModal';
+import { GoalNameInput } from '../../components/goal/GoalNameInput';
 import { RepeatFields } from '../../components/goal/RepeatFields';
 import { PINNED_BOTTOM } from '../../components/InviteParts';
 import { KeyboardSafe } from '../../components/KeyboardSafe';
@@ -41,7 +42,7 @@ import {
   type GroupGoalTemplate,
 } from '../../lib/groupsApi';
 import { parseLocalDate, toLocalDateString, todayLocal } from '../../lib/localDate';
-import { WHY_START } from '../../lib/newGoal';
+import { WHY_LABEL } from '../../lib/newGoal';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
 import { colors, radius, space, tap, text } from '../../theme';
 
@@ -55,7 +56,7 @@ type AddDraft = GoalShape & { title: string; why: string; targetDate: string | n
 function emptyDraft(): AddDraft {
   return {
     title: '',
-    why: WHY_START,
+    why: '',
     kind: 'repeats',
     cadence: 'weekly',
     amount: '1',
@@ -249,7 +250,7 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
         await createGroupGoal(groupId, {
           title: draft.title.trim(),
           // One time has no why (slice 14f).
-          why: draft.kind !== 'once' && why && why !== WHY_START.trim() ? why : null,
+          why: draft.kind !== 'once' && why ? why : null,
           unit: fields.unit,
           targetAmount: fields.targetAmount,
           repeatPeriod: fields.repeatPeriod,
@@ -433,11 +434,9 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
         ) : (
           <>
             <Text style={styles.label}>What do you want to do?</Text>
-            <TextInput
+            <GoalNameInput
               value={draft.title}
               onChangeText={(value) => update({ title: value })}
-              placeholder="Run 4 times a week"
-              placeholderTextColor={colors.muted}
               style={styles.input}
               returnKeyType="next"
               autoFocus
@@ -446,13 +445,13 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
 
             {once ? null : (
               <>
-                <Text style={styles.label}>Why does this matter? Finish this sentence</Text>
+                <Text style={styles.label}>{WHY_LABEL}</Text>
                 <TextInput
                   value={draft.why}
                   onChangeText={(why) => update({ why })}
                   style={[styles.input, styles.multiline]}
                   multiline
-                  accessibilityLabel="Why it matters"
+                  accessibilityLabel={WHY_LABEL}
                 />
               </>
             )}

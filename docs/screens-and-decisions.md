@@ -46,7 +46,7 @@ Added later (Dec 2, see status doc): 1g, 1h, 5c to 5g, 18b, 18c, 19d to 19j, 21k
 - Screen name line: "This is how others identify you. You can change it later."
 - How it works copy: "Create a goal and break it down into actionable steps." and "Team up with a partner, a group, or a coach."
 - Empty Home: "Add your first goal" / "Tap the + below to get started."
-- Create goal: the why sits directly under the name as a finish-the-sentence field ("I want this so that I can…") with Ideas from Maya chips; the type is Repeats, One time or Adds up; optional target date on the wheel; "Add more details" link kept.
+- Create goal: the why sits directly under the name, labeled "Why? What does achieving this goal mean to you? I want to achieve this goal so that I can…" (Dec 28; the box starts empty and only what he types is saved), with Ideas from Maya chips; the type is Repeats, One time or Adds up; optional target date on the wheel; "Add more details" link kept.
 - Maya from the first goal: intro line "I'm Maya, your automated assistant. I'll help you set up this goal so it's clear and doable. A strong reason behind it makes it much easier to stick with." The why is encouraged, not required; Skip for now stays.
 
 ## Decisions from Nov 25 (journey 2: Create goal)

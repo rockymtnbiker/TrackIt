@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { DatePickerModal } from '../../components/DatePickerModal';
+import { GoalNameInput } from '../../components/goal/GoalNameInput';
 import { RepeatFields } from '../../components/goal/RepeatFields';
 import { GoalGroupLink } from '../../components/GoalGroupLink';
 import { KeyboardSafe } from '../../components/KeyboardSafe';
@@ -26,6 +27,7 @@ import {
 } from '../../lib/goalShape';
 import { updateGoal, type GoalUpdates } from '../../lib/goalTreeApi';
 import { unitChanged } from '../../lib/groupGoalShape';
+import { WHY_LABEL } from '../../lib/newGoal';
 import { trackGoalSave } from '../../lib/pendingGoalSaves';
 import { parseLocalDate, toLocalDateString, todayLocal } from '../../lib/localDate';
 import {
@@ -289,7 +291,7 @@ export function GoalDetailsTab({
         </View>
 
         <Text style={styles.label}>Name</Text>
-        <TextInput
+        <GoalNameInput
           value={draft.title}
           onChangeText={(title) => update({ title })}
           editable={!titleLocked}
@@ -298,16 +300,14 @@ export function GoalDetailsTab({
         />
         {connected ? <Text style={styles.note}>Disconnect to rename.</Text> : null}
 
-        <Text style={styles.label}>Why</Text>
+        <Text style={styles.label}>{WHY_LABEL}</Text>
         <TextInput
           value={draft.why}
           onChangeText={(why) => update({ why })}
           editable={!nameLocked}
-          placeholder="I want this so that I can…"
-          placeholderTextColor={colors.muted}
           style={[styles.input, styles.multiline, nameLocked && styles.inputLocked]}
           multiline
-          accessibilityLabel="Why"
+          accessibilityLabel={WHY_LABEL}
         />
         {nameLocked ? <Text style={styles.note}>Set by the group goal.</Text> : null}
 

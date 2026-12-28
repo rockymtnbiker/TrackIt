@@ -109,8 +109,9 @@ function lastQuestion(message) {
   return question ? question.toLowerCase() : null;
 }
 
-/** At the first ready she asks them to look the goal over and save it. */
-const ASKS_TO_LOOK = /\b(look|check|review)\b[^]*\bsave\b/i;
+/** At the first ready she asks what comes next; the app shows the Save button, so she doesn't. */
+const MENTIONS_SAVING = /\bsave (it|this|your goal|the goal)\b/i;
+const ISO_DATE = /\b\d{4}-\d{2}-\d{2}\b/;
 
 /** The first value that comes up twice, or null. */
 const repeated = (values) => values.find((value, i) => value && values.indexOf(value) !== i) ?? null;
@@ -130,7 +131,8 @@ function chatProblems(replies) {
     ...(replies.some((reply) => reply.showSuccessTeamChoice) ? ['Success Team buttons before the save'] : []),
     ...(replies.some((reply) => /success team/i.test(reply.message)) ? ['Success Team before the save'] : []),
     ...(spoken.some((reply) => reply.message.includes(CONFIRM_MESSAGE)) ? ['fixed line instead of her own message'] : []),
-    ...(firstReady && !ASKS_TO_LOOK.test(firstReady.message) ? ['did not ask to look it over and save when ready'] : []),
+    ...(firstReady && MENTIONS_SAVING.test(firstReady.message) ? ['mentioned saving when ready'] : []),
+    ...(spoken.some((reply) => ISO_DATE.test(reply.message)) ? ['a date as YYYY-MM-DD'] : []),
   ];
 }
 /** The goal is not shown before his message at this index. */
@@ -686,7 +688,7 @@ const CHATS = [
     check: (r) => [
       ...baseProblems(r),
       ...(r.readyToConfirm ? [] : ['not ready to confirm']),
-      // Her answer comes first, then the ask to look it over (chatProblems checks the ask).
+      // Her answer comes first, then what comes next.
       ...(/^\W*(take a look|look it over)/i.test(r.message) ? ['his question was not answered first'] : []),
       ...(asksQuestion(r) ? ['asked a question of her own'] : []),
     ],

@@ -13,7 +13,7 @@ import {
 import { saveBirthdate } from '../../lib/profileApi';
 import type { OnboardingStackParamList } from '../../navigation/OnboardingStackNavigator';
 import { colors, fonts, radius, space, tap } from '../../theme';
-import { toDateString } from '../../utils/date';
+import { formatFullDate, toDateString } from '../../utils/date';
 import { OnboardingButton, OnboardingFrame } from './OnboardingFrame';
 import {
   clearOnboardingHandoff,
@@ -96,11 +96,7 @@ export default function BirthdayScreen({ navigation }: Props) {
     }
   };
 
-  const label = date.toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
+  const label = formatFullDate(date);
 
   return (
     <OnboardingFrame

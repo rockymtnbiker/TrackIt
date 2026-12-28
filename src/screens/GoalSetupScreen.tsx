@@ -32,7 +32,7 @@ import type { WeekStart } from '../lib/settingsApi';
 import type { GoalsStackParamList } from '../navigation/GoalsStackNavigator';
 import type { Goal, RepeatPeriod } from '../types/goal';
 import { parseLocalDate, toLocalDateString, todayLocal } from '../lib/localDate';
-import { formatDateMDY } from '../utils/date';
+import { formatDate } from '../utils/date';
 
 type Props = NativeStackScreenProps<GoalsStackParamList, 'GoalSetup'>;
 
@@ -632,7 +632,7 @@ export default function GoalSetupScreen({ navigation }: Props) {
                 ]}
               >
                 {draft.deadline
-                  ? formatDateMDY(draft.deadline)
+                  ? formatDate(draft.deadline)
                   : highlightDeadline
                     ? 'Pick a date'
                     : 'Add a date'}

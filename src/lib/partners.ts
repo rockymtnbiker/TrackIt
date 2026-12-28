@@ -6,7 +6,7 @@ import { parseLocalDate } from './localDate';
 import { getGoalReflection } from './reflect/goalReflect';
 import type { WeekStart } from './settingsApi';
 import { startOfWeek } from './week';
-import { addDays } from '../utils/date';
+import { addDays, formatFullDate } from '../utils/date';
 
 /**
  * Words for the People and Partner screens (boards 5, 19). Pure, so the check script can print
@@ -79,7 +79,7 @@ export function inviteSentLabel(createdAt: string | null, today: Date): string {
   const day = `${MONTHS_SHORT[date.getMonth()]} ${date.getDate()}`;
   return date.getFullYear() === today.getFullYear()
     ? `Invite sent ${day}`
-    : `Invite sent ${day}, ${date.getFullYear()}`;
+    : `Invite sent ${formatFullDate(date)}`;
 }
 
 /**
@@ -92,7 +92,7 @@ export function blockedSubLine(isPartner: boolean, blockedAt: string | null, tod
   if (date) {
     day = ` ${MONTHS_SHORT[date.getMonth()]} ${date.getDate()}`;
     if (date.getFullYear() !== today.getFullYear()) {
-      day += `, ${date.getFullYear()}`;
+      day = ` ${formatFullDate(date)}`;
     }
   }
   return isPartner ? `Partner · blocked${day}` : `Blocked${day}`;

@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { DatePickerModal } from './DatePickerModal';
 import { parseLocalDate, toLocalDateString } from '../lib/localDate';
-import { formatDateMDY } from '../utils/date';
+import { formatDate } from '../utils/date';
 
 export function FormFieldRow({
   label,
@@ -148,7 +148,7 @@ export function FormDateRow({
               !value && styles.formSelectPlaceholder,
             ]}
           >
-            {value ? formatDateMDY(value) : 'mm/dd/yyyy'}
+            {value ? formatDate(value) : 'Pick a date'}
           </Text>
           <Ionicons name="calendar-outline" size={16} color="#666" />
         </Pressable>

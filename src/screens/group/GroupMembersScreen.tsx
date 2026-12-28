@@ -35,6 +35,7 @@ import {
 import { initials } from '../../lib/groupWeekApi';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
 import { colors, fonts, radius, space, tap, text } from '../../theme';
+import { formatFullDate } from '../../utils/date';
 import { Initial, parts } from './groupParts';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'GroupMembers'>;
@@ -63,7 +64,7 @@ function memberSince(iso: string): string | null {
   if (!iso || Number.isNaN(date.getTime())) {
     return null;
   }
-  return `Member since ${date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`;
+  return `Member since ${formatFullDate(date)}`;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

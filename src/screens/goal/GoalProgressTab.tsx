@@ -7,6 +7,7 @@ import { weekdayOrder } from '../../lib/week';
 import { colors, fonts, radius, space, text } from '../../theme';
 import type { Goal, GoalEntry } from '../../types/goal';
 import { WEEKDAY_INITIALS } from '../../lib/goalDetailText';
+import { formatDate } from '../../utils/date';
 import {
   amountCard,
   calendarRows,
@@ -135,7 +136,7 @@ export function GoalProgressTab({
                     // 40 tall as drawn; the slop brings the tap area to 44.
                     hitSlop={{ top: 2, bottom: 2 }}
                     accessibilityRole="button"
-                    accessibilityLabel={`${cell.date}${cell.logged ? ', logged' : ''}`}
+                    accessibilityLabel={`${formatDate(cell.date)}${cell.logged ? ', logged' : ''}`}
                     style={styles.dayCell}
                   >
                     <View style={[styles.dayCircle, cell.logged && styles.dayCircleLogged]}>

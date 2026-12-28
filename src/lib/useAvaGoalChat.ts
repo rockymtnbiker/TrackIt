@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AVA_KEEP_GOING } from '../constants/maya/goalChat';
 import type { Goal } from '../types/goal';
-import { createGoalTree } from './goalTreeApi';
+import { createGoalTree, updateGoalTree, type LinkedGoal } from './goalTreeApi';
 import { todayLocal } from './localDate';
-import type { MayaGoalChat } from './mayaGoalApi';
+import type { MayaGoalChat, MayaGoalFields } from './mayaGoalApi';
 import { goalChanged, messagesLeft, openMayaGoalChat, sendMayaTurn } from './mayaGoalChat';
+import { linkPlan, sameGoal, withNewIds } from './mayaGoalLink';
 import { mayaGoalPlan } from './mayaGoalPlan';
 import {
   fieldsFromReview,
@@ -26,7 +26,27 @@ export type AvaChatState = {
   reviewAt: number;
   /** She stopped answering, but the summary can still be saved. */
   away: boolean;
+  /** 'saved' only while the summary is as it was saved. */
   saving: 'no' | 'saving' | 'failed' | 'saved';
+  /** The goal, from the first save on. */
+  savedGoal: Goal | null;
+  /** He tapped Done: nothing changes any more. */
+  finished: boolean;
+};
+
+/** What the first save made, and how it was last saved. */
+type SavedGoal = {
+  /** Dates are read as on the day of the first save, so midnight is not a change. */
+  day: string;
+  tree: LinkedGoal;
+  /** The goal as it is now, each step with its row. */
+  current: LinkedGoal;
+  /** Every row this chat may have made; only these are ever deleted. */
+  created: Set<string>;
+  /** A save of changes failed, so the rows may be neither as before nor as now. */
+  unsure: boolean;
+  fields: MayaGoalFields;
+  review: GoalReview;
 };
 
 const CLOSED: AvaChatState = {
@@ -38,13 +58,17 @@ const CLOSED: AvaChatState = {
   reviewAt: 0,
   away: false,
   saving: 'no',
+  savedGoal: null,
+  finished: false,
 };
 
 /** A message that got no reply, back in the input before anything typed since. */
 function unsentText(outgoing: string | null, input: string): string {
-  // The Keep going button's words are not something he typed.
-  const mine = outgoing === AVA_KEEP_GOING.message ? null : outgoing;
-  return [mine, input.trim()].filter(Boolean).join('\n');
+  return [outgoing, input.trim()].filter(Boolean).join('\n');
+}
+
+function idsOf(tree: LinkedGoal): string[] {
+  return [tree.id, ...tree.steps.flatMap(idsOf)];
 }
 
 /** The chat with his edits to the summary as its saved fields. */
@@ -61,8 +85,10 @@ export function useAvaGoalChat(options: {
   coachBookable: boolean;
   /** Ava can't answer and there is nothing to save yet: open the form. text got no reply. */
   onUnavailable: (chat: MayaGoalChat, text: string) => void;
-  /** chat: the whole chat, with the fields that were saved. */
-  onSaved: (goal: Goal, chat: MayaGoalChat) => void;
+  /** After every save, also of changes. */
+  onSaved: (goal: Goal) => void;
+  /** Done, after a save. chat: the whole chat, with the fields that were saved. */
+  onFinished: (goal: Goal, chat: MayaGoalChat) => void;
 }) {
   const [state, setState] = useState<AvaChatState>(CLOSED);
   const stateRef = useRef(state);
@@ -70,13 +96,31 @@ export function useAvaGoalChat(options: {
   optionsRef.current = options;
   /** Replies to an earlier turn are ignored. */
   const turnRef = useRef(0);
-  /** Set at once, before React draws the button as off, so a double tap saves one goal. */
+  /**
+   * While it saves and after Done. Set at once, before React draws the button as off, so a double
+   * tap saves one goal.
+   */
   const lockedRef = useRef(false);
+  const savedRef = useRef<SavedGoal | null>(null);
 
   const update = useCallback((changes: Partial<AvaChatState>) => {
     stateRef.current = { ...stateRef.current, ...changes };
     setState(stateRef.current);
   }, []);
+
+  /** After the goal changed: which step is which row now, and whether there is something to save. */
+  const track = useCallback(() => {
+    const saved = savedRef.current;
+    const fields = withEdits(stateRef.current)?.fields;
+    if (!saved || !fields) {
+      return;
+    }
+    saved.current = linkPlan(saved.current, mayaGoalPlan(fields, saved.day), saved.tree);
+    if (saved.unsure) {
+      return; // Still 'failed' until a save gets through.
+    }
+    update({ saving: sameGoal(saved.current, saved.tree) ? 'saved' : 'no' });
+  }, [update]);
 
   useEffect(
     () => () => {
@@ -110,7 +154,7 @@ export function useAvaGoalChat(options: {
       switch (result.kind) {
         case 'reply': {
           const { messages } = result.chat;
-          // Once there is a summary it stays until the save, also when she asks one more thing
+          // Once there is a summary it stays, also when she asks one more thing
           // about a change: otherwise a changed amount or date would take it away.
           const readyToConfirm = result.chat.readyToConfirm || stateRef.current.review !== null;
           const fields = withoutRemovedFirstStep(chat.fields, result.chat.fields);
@@ -135,8 +179,9 @@ export function useAvaGoalChat(options: {
             update({
               review: next,
               reviewAt: messages.length,
-              saving: 'no',
+              ...(savedRef.current ? null : { saving: 'no' }),
             });
+            track();
           }
           break;
         }
@@ -147,7 +192,7 @@ export function useAvaGoalChat(options: {
           update({ phase: 'retry' });
           break;
         case 'crisis':
-          update({ ...CLOSED, phase: 'crisis' });
+          update({ ...CLOSED, phase: 'crisis', savedGoal: stateRef.current.savedGoal });
           break;
         case 'unavailable':
           // Kept in the input, in case he opens the chat again.
@@ -164,7 +209,7 @@ export function useAvaGoalChat(options: {
           break;
       }
     },
-    [update],
+    [track, update],
   );
 
   const setInput = useCallback((input: string) => update({ input }), [update]);
@@ -176,13 +221,6 @@ export function useAvaGoalChat(options: {
       void run(text, false);
     }
   }, [run, update]);
-
-  /** The button next to Save goal. What he has typed stays in the input. */
-  const keepGoing = useCallback(() => {
-    if (stateRef.current.review && stateRef.current.phase === 'idle') {
-      void run(AVA_KEEP_GOING.message, false);
-    }
-  }, [run]);
 
   const retry = useCallback(() => {
     if (stateRef.current.phase === 'retry') {
@@ -216,30 +254,87 @@ export function useAvaGoalChat(options: {
       const { review, phase } = stateRef.current;
       if (review && phase !== 'sending' && !lockedRef.current) {
         update({ review: change(review) });
+        track();
       }
     },
-    [update],
+    [track, update],
   );
 
-  const save = useCallback(async () => {
+  /** Saves the goal the first time and its changes after that. False: nothing was saved. */
+  const save = useCallback(async (): Promise<boolean> => {
     const chat = withEdits(stateRef.current);
     const { review, phase } = stateRef.current;
     if (!chat?.fields.name || !review || phase === 'sending' || lockedRef.current) {
-      return;
+      return false;
+    }
+    const saved = savedRef.current;
+    if (saved && stateRef.current.saving === 'saved') {
+      return true;
     }
     lockedRef.current = true;
     update({ saving: 'saving' });
+    const day = saved?.day ?? todayLocal();
+    const tree = saved?.current ?? withNewIds(mayaGoalPlan(chat.fields, day));
+    const created = new Set([...(saved?.created ?? []), ...idsOf(tree)]);
     let goal: Goal;
     try {
-      goal = await createGoalTree(mayaGoalPlan(chat.fields, todayLocal()));
+      goal = saved
+        ? await updateGoalTree(tree, { saved: saved.unsure ? null : saved.tree, created })
+        : await createGoalTree(tree);
     } catch {
+      if (saved) {
+        savedRef.current = { ...saved, created, unsure: true };
+      }
       lockedRef.current = false;
       update({ saving: 'failed' });
+      return false;
+    }
+    const { fields } = chat;
+    savedRef.current = { day, tree, current: tree, created, unsure: false, fields, review };
+    lockedRef.current = false;
+    update({ chat, saving: 'saved', savedGoal: goal });
+    optionsRef.current.onSaved(goal);
+    return true;
+  }, [update]);
+
+  /**
+   * Done, after a save: ends the chat with the goal as it was saved. Changes since then are dropped,
+   * and so is a message still waiting for its reply.
+   */
+  const finish = useCallback(() => {
+    const saved = savedRef.current;
+    const { chat, savedGoal } = stateRef.current;
+    if (!saved || !chat || !savedGoal || lockedRef.current) {
       return;
     }
-    // Stays locked: this goal is saved. A message that never got through is dropped.
-    update({ chat, outgoing: null, phase: 'idle', away: false, saving: 'saved' });
-    optionsRef.current.onSaved(goal, chat);
+    lockedRef.current = true;
+    turnRef.current += 1;
+    if (saved.unsure) {
+      // Changes that only partly got through go back to how the goal was saved.
+      const { tree, created } = saved;
+      void updateGoalTree(tree, { saved: null, created }).catch(() => undefined);
+    }
+    const { fields, review } = saved;
+    const ended = { ...chat, fields };
+    update({
+      chat: ended,
+      review,
+      outgoing: null,
+      phase: 'idle',
+      away: false,
+      saving: 'saved',
+      finished: true,
+    });
+    optionsRef.current.onFinished(savedGoal, ended);
+  }, [update]);
+
+  /** Drops a message still waiting for its reply back into the input, so a save can go ahead. */
+  const stopWaiting = useCallback(() => {
+    const { outgoing, input, phase } = stateRef.current;
+    if (phase === 'sending') {
+      turnRef.current += 1;
+      update({ outgoing: null, input: unsentText(outgoing, input), phase: 'idle' });
+    }
   }, [update]);
 
   /** Leaves for the form. A message still waiting for its reply goes back into the input. */
@@ -255,5 +350,5 @@ export function useAvaGoalChat(options: {
     return { chat, unsent };
   }, [update]);
 
-  return { ...state, open, setInput, send, keepGoing, retry, edit, save, pause };
+  return { ...state, open, setInput, send, retry, edit, save, stopWaiting, finish, pause };
 }

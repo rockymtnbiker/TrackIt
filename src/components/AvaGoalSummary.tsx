@@ -10,7 +10,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { AVA_KEEP_GOING, AVA_SAVE_LABEL, AVA_SUMMARY_COPY } from '../constants/maya/goalChat';
+import { AVA_SAVE_CHANGES_LABEL, AVA_SAVE_LABEL, AVA_SUMMARY_COPY } from '../constants/maya/goalChat';
 import { formatTargetDate } from '../lib/goalShape';
 import type { MayaGoalFields } from '../lib/mayaGoalApi';
 import {
@@ -38,12 +38,9 @@ type Props = {
   saving: AvaChatState['saving'];
   /** She is answering: her reply brings the goal, so nothing changes under it. */
   waiting: boolean;
+  /** After Done: only to read. */
+  finished: boolean;
   onEdit: (change: (review: GoalReview) => GoalReview) => void;
-  onKeepGoing: () => void;
-  /** Off while a message of his waits for Try again. */
-  canKeepGoing: boolean;
-  /** No more messages, so no Keep going. */
-  atLimit: boolean;
   /** A line he starts or stops editing, to keep it above the keyboard. */
   onEditLine: (line: Line | null, editing: boolean) => void;
 };
@@ -54,25 +51,17 @@ export function AvaGoalSummary({
   fields,
   saving,
   waiting,
+  finished,
   onEdit,
-  onKeepGoing,
-  canKeepGoing,
-  atLimit,
   onEditLine,
 }: Props) {
-  const saved = saving === 'saved';
-  const locked = waiting || saving === 'saving' || saved;
+  const locked = waiting || saving === 'saving' || finished;
   const amount = goalAmountText(fields);
-  const line = { locked, saved, onEditLine };
+  const line = { locked, finished, onEditLine };
 
   return (
     <View style={styles.summary}>
-      {saved ? (
-        <View style={styles.saved} accessible accessibilityLiveRegion="polite">
-          <Ionicons name="checkmark-circle" size={20} color={colors.green} />
-          <Text style={styles.savedText}>{AVA_SUMMARY_COPY.saved}</Text>
-        </View>
-      ) : null}
+      {finished ? <Text style={[styles.saved, styles.savedText]}>{AVA_SUMMARY_COPY.saved}</Text> : null}
 
       <Text style={styles.label}>{AVA_SUMMARY_COPY.goal}</Text>
       <EditableLine
@@ -160,39 +149,39 @@ export function AvaGoalSummary({
           ))}
         </>
       ) : null}
-
-      {saved || atLimit ? null : (
-        <Pressable
-          onPress={onKeepGoing}
-          disabled={locked || !canKeepGoing}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: locked || !canKeepGoing }}
-          style={({ pressed }) => [
-            styles.keepGoing,
-            (locked || !canKeepGoing) && styles.keepGoingOff,
-            pressed && styles.pressed,
-          ]}
-        >
-          <Text style={styles.keepGoingText}>{AVA_KEEP_GOING.label}</Text>
-        </Pressable>
-      )}
     </View>
   );
 }
 
-/** Save goal for the latest summary, pinned under the chat. A failed save shows a line above it. */
+/**
+ * Pinned under the chat: Save goal, then "Saved ✓", then Save changes once something is different.
+ * A failed save shows a line above it.
+ */
 export function AvaSaveGoal({
   review,
   saving,
   waiting,
+  again,
   onSave,
-}: Pick<Props, 'review' | 'saving' | 'waiting'> & { onSave: () => void }) {
+}: Pick<Props, 'review' | 'saving' | 'waiting'> & {
+  /** The goal was saved before, so this saves changes to it. */
+  again: boolean;
+  onSave: () => void;
+}) {
+  if (saving === 'saved') {
+    return (
+      // As tall as the button, so nothing moves.
+      <View style={styles.savedPill} accessible accessibilityLiveRegion="polite">
+        <Text style={styles.savedText}>{AVA_SUMMARY_COPY.saved}</Text>
+      </View>
+    );
+  }
   const canSave = !waiting && saving !== 'saving' && review.title.trim().length > 0;
   return (
     <>
       {saving === 'failed' ? (
         <Text style={styles.error} accessibilityLiveRegion="polite">
-          {AVA_SUMMARY_COPY.failed}
+          {again ? AVA_SUMMARY_COPY.changesFailed : AVA_SUMMARY_COPY.failed}
         </Text>
       ) : null}
       <Pressable
@@ -210,7 +199,11 @@ export function AvaSaveGoal({
           <ActivityIndicator color={colors.card} />
         ) : (
           <Text style={styles.saveText}>
-            {saving === 'failed' ? AVA_SUMMARY_COPY.retry : AVA_SAVE_LABEL}
+            {saving === 'failed'
+              ? AVA_SUMMARY_COPY.retry
+              : again
+                ? AVA_SAVE_CHANGES_LABEL
+                : AVA_SAVE_LABEL}
           </Text>
         )}
       </Pressable>
@@ -225,7 +218,7 @@ function EditableLine({
   placeholder,
   maxLength,
   locked,
-  saved,
+  finished,
   onChange,
   onRemove,
   onEditLine,
@@ -237,7 +230,7 @@ function EditableLine({
   placeholder?: string;
   maxLength: number;
   locked: boolean;
-  saved: boolean;
+  finished: boolean;
   onChange: (value: string) => void;
   onRemove?: () => void;
   onEditLine: (line: Line | null, editing: boolean) => void;
@@ -287,16 +280,16 @@ function EditableLine({
             setTyped(value);
           }}
           disabled={locked}
-          accessibilityRole={saved ? 'text' : 'button'}
+          accessibilityRole={finished ? 'text' : 'button'}
           accessibilityLabel={shown || placeholder}
           accessibilityHint={locked ? undefined : 'Edits this line'}
           style={({ pressed }) => [styles.read, pressed && styles.pressed]}
         >
           <Text style={[styles.words, !value && styles.missing]}>{shown || placeholder}</Text>
-          {saved ? null : <Ionicons name="pencil" size={14} color={colors.muted} />}
+          {finished ? null : <Ionicons name="pencil" size={14} color={colors.muted} />}
         </Pressable>
       )}
-      {onRemove && !saved ? (
+      {onRemove && !finished ? (
         <Pressable
           onPress={() => {
             onEditLine(lineRef.current, false);
@@ -323,9 +316,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
   },
   saved: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
     marginTop: space.md,
   },
   savedText: {
@@ -406,22 +396,10 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.divider,
   },
-  keepGoing: {
-    minHeight: tap,
-    marginTop: space.lg,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.blueBorder,
-    backgroundColor: colors.card,
+  savedPill: {
+    minHeight: 52,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  keepGoingOff: {
-    opacity: 0.5,
-  },
-  keepGoingText: {
-    ...text.button,
-    color: colors.blueText,
   },
   save: {
     minHeight: 52,

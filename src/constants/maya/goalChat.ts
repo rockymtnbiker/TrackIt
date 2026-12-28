@@ -42,10 +42,19 @@ export const AVA_CRISIS_COPY = {
 /** The button that saves the goal. Always a button, never something he types. */
 export const AVA_SAVE_LABEL = 'Save goal';
 
-/** Under the summary: sent as his own message, so she goes on with the plan. */
-export const AVA_KEEP_GOING = { label: 'Keep going', message: 'Looks right, keep going' } as const;
+/** The same button once the goal is saved and something in it changed. */
+export const AVA_SAVE_CHANGES_LABEL = 'Save changes';
 
-/** Above the input near the end of the chat. Saving is named only when there is a goal to save. */
+/** Done with changes that aren't saved. */
+export const AVA_UNSAVED_COPY = {
+  title: 'Save your changes?',
+  message: 'You changed your goal since you last saved it.',
+  save: 'Save',
+  discard: 'Discard',
+  cancel: 'Cancel',
+} as const;
+
+/** Above the input near the end of the chat. Saving is named only when there is something to save. */
 export function avaMessagesLeft(left: number, canSave: boolean): string {
   const count = `${left} ${left === 1 ? 'message' : 'messages'} left in this chat.`;
   return canSave ? `${count} Save your goal when you're ready.` : count;
@@ -59,12 +68,15 @@ export const AVA_SUMMARY_COPY = {
   amount: 'How much',
   targetDate: 'Target date',
   steps: 'Steps',
-  saved: 'Saved',
+  saved: 'Saved ✓',
   failed: "Your goal didn't save. Check your connection and try again.",
+  changesFailed: "Your changes didn't save. Check your connection and try again.",
   retry: 'Try again',
   /** Ava stopped answering with a summary in the chat. */
   away: "Ava can't chat right now. You can still save your goal.",
+  awaySaved: "Ava can't chat right now. Your goal is saved.",
   limit: "That's as far as this chat goes. You can still save your goal.",
+  limitSaved: "That's as far as this chat goes. Your goal is saved. Tap Done when you're ready.",
 } as const;
 
 /** When her closing message can't be had. The same words as CLOSING_FALLBACK in maya-goal. */

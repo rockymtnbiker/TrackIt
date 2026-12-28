@@ -5,7 +5,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { BADGES } from '../constants/badges';
 import { listEarnedBadges, type EarnedBadge } from '../lib/badges';
 import { localCalendarDay } from '../lib/localDate';
-import { formatDateMDY } from '../utils/date';
+import { formatDate } from '../utils/date';
 
 /** Earned and unearned badges. Loads on focus. Does not award badges. */
 export function BadgeGrid() {
@@ -46,7 +46,7 @@ export function BadgeGrid() {
             {BADGES.map((badge) => {
               const earned = earnedByKey.get(badge.key);
               const earnedDay = earned ? localCalendarDay(earned.earnedAt) : '';
-              const earnedLabel = earnedDay ? formatDateMDY(earnedDay) : '';
+              const earnedLabel = earnedDay ? formatDate(earnedDay) : '';
               return (
                 <View
                   key={badge.key}

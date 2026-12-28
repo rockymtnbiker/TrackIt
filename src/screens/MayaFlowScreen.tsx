@@ -93,7 +93,7 @@ import {
 import type { MayaLevel } from '../lib/settingsApi';
 import type { CommunityStackParamList } from '../navigation/CommunityStackNavigator';
 import { finishOnboarding } from '../navigation/onboardingHandoff';
-import { formatDateMDY } from '../utils/date';
+import { formatDate } from '../utils/date';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'Maya'>;
 
@@ -1003,7 +1003,7 @@ function describeShape(
     return {
       before: [{ text: SHAPE_COPY.namePrompt }],
       after: [],
-      user: `${draft.title.trim()} · ${formatDateMDY(draft.targetDate)}`,
+      user: `${draft.title.trim()} · ${formatDate(draft.targetDate)}`,
       card: null,
     };
   }
@@ -1050,7 +1050,7 @@ function describeShape(
       card: null,
     };
   }
-  const lines = [draft.title.trim(), formatDateMDY(draft.targetDate)];
+  const lines = [draft.title.trim(), formatDate(draft.targetDate)];
   const why = whyText(answers);
   if (why) {
     lines.push(`${SHAPE_COPY.why}: ${why}`);

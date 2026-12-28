@@ -15,7 +15,7 @@ const require = createRequire(import.meta.url);
 // Resolved, not a fixed path: in a git worktree node_modules is further up.
 const tsc = join(require.resolve('typescript/package.json'), '../bin/tsc');
 const out = mkdtempSync(join(tmpdir(), 'ava-goal-summary-'));
-const FILES = ['chatAnchor', 'clock', 'goalShape', 'goalStatus', 'goalTables', 'goalTree', 'goalTreeApi', 'localDate', 'mayaGoalApi', 'mayaGoalChat', 'mayaGoalClosing', 'mayaGoalPlan', 'mayaGoalReview', 'newGoal', 'settingsApi', 'statusDates', 'useAvaGoalChat', 'useAvaGoalClosing', 'week'];
+const FILES = ['chatAnchor', 'clock', 'goalShape', 'goalStatus', 'goalTables', 'goalTree', 'goalTreeApi', 'localDate', 'mayaGoalApi', 'mayaGoalChat', 'mayaGoalClosing', 'mayaGoalLink', 'mayaGoalPlan', 'mayaGoalReview', 'newGoal', 'settingsApi', 'statusDates', 'useAvaGoalChat', 'useAvaGoalClosing', 'week'];
 execFileSync(
   process.execPath,
   [
@@ -38,28 +38,42 @@ execFileSync(
 /** The fake database: what is saved, every call, and which calls fail. */
 let db;
 const resetDb = (goals = []) => {
-  db = { goals, goal_targets: [], calls: [], fail: {}, invoke: null };
+  db = { goals, goal_targets: [], goal_entries: [], calls: [], fail: {}, invoke: null };
 };
 resetDb();
 const FAILED = { data: null, error: new Error('offline') };
 
 function table(name) {
-  const query = { op: 'select', filters: {} };
+  const query = { op: 'select', filters: [] };
+  const matches = (row) => query.filters.every((test) => test(row));
   const run = () => {
     db.calls.push(`${name}.${query.op}`);
     const mode = db.fail[`${name}.${query.op}`];
     if (mode === 'before') return FAILED;
     let data = null;
     if (query.op === 'select') {
-      data = db[name].filter((row) => row.parent_id === null).sort((a, b) => b.sort_order - a.sort_order);
+      data = db[name].filter(matches).sort((a, b) => b.sort_order - a.sort_order).map((row) => ({ ...row }));
+      if (query.one) data = data[0] ?? null;
     } else if (query.op === 'delete') {
-      const gone = new Set([query.filters.id]);
+      const gone = new Set(db.goals.filter(matches).map(({ id }) => id));
       // As the database does: steps and targets go with their goal.
       for (const row of db.goals) if (gone.has(row.parent_id)) gone.add(row.id);
       db.goals = db.goals.filter((row) => !gone.has(row.id));
       db.goal_targets = db.goal_targets.filter((row) => !gone.has(row.goal_id));
+      db.goal_entries = db.goal_entries.filter((row) => !gone.has(row.goal_id));
+    } else if (query.op === 'update') {
+      for (const row of db[name].filter(matches)) Object.assign(row, query.rows);
+    } else if (query.op === 'upsert') {
+      for (const row of [query.rows].flat()) {
+        db[name] = db[name].filter((old) => old.goal_id !== row.goal_id || old.effective_from !== row.effective_from);
+        db[name].push(row);
+      }
     } else {
       data = [query.rows].flat();
+      for (const row of data) {
+        assert.ok(!db.goals.some(({ id }) => id === row.id), 'the same id twice');
+        assert.ok(row.parent_id === null || [...db.goals, ...data].some(({ id }) => id === row.parent_id), 'no such parent');
+      }
       db[name].push(...data);
     }
     // 'after': saved, but the reply is lost.
@@ -69,10 +83,17 @@ function table(name) {
     insert: (rows) => Object.assign(query, { op: 'insert', rows }) && chain,
     upsert: (rows) => Object.assign(query, { op: 'upsert', rows }) && chain,
     delete: () => Object.assign(query, { op: 'delete' }) && chain,
-    eq: (column, value) => { query.filters[column] = value; return chain; },
+    update: (rows) => Object.assign(query, { op: 'update', rows }) && chain,
+    maybeSingle: () => Object.assign(query, { one: true }) && chain,
+    in: (column, values) => { query.filters.push((row) => values.includes(row[column])); return chain; },
+    lt: (column, value) => { query.filters.push((row) => row[column] < value); return chain; },
+    gt: (column, value) => { query.filters.push((row) => row[column] > value); return chain; },
+    lte: (column, value) => { query.filters.push((row) => row[column] <= value); return chain; },
+    is: (column, value) => { query.filters.push((row) => (row[column] ?? null) === value); return chain; },
+    eq: (column, value) => { query.filters.push((row) => row[column] === value); return chain; },
     then: (resolve, reject) => Promise.resolve().then(run).then(resolve, reject),
   };
-  for (const name of ['select', 'is', 'order', 'limit']) chain[name] = () => chain;
+  for (const name of ['select', 'order', 'limit']) chain[name] = () => chain;
   return chain;
 }
 
@@ -161,17 +182,19 @@ function openChat(replies) {
     firstGoal: true,
     coachBookable: true,
     onUnavailable: () => forms.push('form'),
-    onSaved: (goal, chat) => { saves.push(goal); void closing.start(goal, chat); },
+    onSaved: (goal) => saves.push(goal),
+    onFinished: (goal, chat) => void closing.start(goal, chat),
   });
   const own = slot;
   ava.open({});
   const say = async (text) => { ava.setInput(text); ava.send(); await settle(); };
   const save = async () => { await ava.save(); await settle(); };
+  const done = async () => { ava.finish(); await settle(); };
   const thread = () => {
     const result = closingSlot.value.closing;
     return draw(AvaGoalChatView({ ava: { ...ava, ...own.value }, closing: result, choices: closingChoices(result?.showChoice ?? false, 'first') }));
   };
-  return { ava, say, save, sent, saves, forms, thread, state: () => own.value };
+  return { ava, say, save, done, sent, saves, forms, thread, state: () => own.value };
 }
 
 /** Everything shown, top to bottom. Buttons are "[label]", or "(label)" when off. */
@@ -219,7 +242,7 @@ const CHECKS = {
     await say('Run');
     await say('Is it hard?');
     let shown = thread();
-    assert.ok(at(shown, 'Keep going') < at(shown, 'Not hard.'));
+    assert.ok(at(shown, 'Sign up') < at(shown, 'Not hard.'));
     assert.ok(at(shown, 'Not hard.') < at(shown, 'Save goal'));
     await say('Change it');
     shown = thread();
@@ -255,12 +278,13 @@ const CHECKS = {
   },
   'a step date shows on its step, can be changed and removed, and is saved': async () => {
     const dated = { ...FIELDS, milestones: [part('Workout', [], 1, 'times', 'day', '2099-02-01'), part('Get ready', ['Buy shoes'], null, null, null, '2099-03-01'), part('Sign up', [], null, null, null, '2099-04-01'), part('Old', [], null, null, null, '2020-01-01')] };
-    const { ava, say, save, state, thread } = openChat([said({ fields: dated }), CLOSING]);
+    const { ava, say, save, done, state, thread } = openChat([said({ fields: dated }), CLOSING]);
     await say('Run');
     assert.deepEqual(state().review.steps.map(({ targetDate }) => targetDate), [null, '2099-03-01', '2099-04-01', null]);
     ava.edit((review) => dateStep(dateStep(review, '1', '2099-03-15'), '2', null));
     await save();
-    at(thread(), 'Target date: Mar 15, 2099');
+    await done();
+    at(thread(), 'Target date: Mar 15, 99');
     assert.deepEqual(db.goals.map((row) => [row.title, row.target_end_date]), [['Run a 5K', '2099-06-01'], ['Workout', null], ['Get ready', '2099-03-15'], ['Buy shoes', null], ['Sign up', null], ['Old', null]]);
   },
   'edits go out with his next message, and survive an answer': async () => {
@@ -286,50 +310,229 @@ const CHECKS = {
     assert.ok(!JSON.stringify(db.goals).includes('PRIVATE NOTE'));
   },
   'one Save and one goalSaved request per goal, on a double tap too': async () => {
-    const { ava, say, save, sent, saves } = openChat([said(), CLOSING]);
+    const { ava, say, save, done, sent, saves } = openChat([said(), CLOSING]);
     await say('Run');
     await Promise.all([ava.save(), ava.save()]);
     await save();
+    assert.deepEqual(sent.map(({ goalSaved }) => goalSaved), [false]);
+    ava.finish();
+    await done();
     assert.equal(titles().filter((title) => title === 'Run a 5K').length, 1);
     assert.equal(saves.length, 1);
     assert.deepEqual(sent.map(({ goalSaved }) => goalSaved), [false, true]);
     assert.equal(sent[1].fields.name, 'Run a 5K');
   },
-  'saved: read-only with a Saved mark, then her closing and the buttons below it': async () => {
-    const { ava, say, save, thread, state, sent } = openChat([said(), CLOSING]);
+  'after a save the chat goes on; Done brings her closing and the buttons, and locks it': async () => {
+    const { ava, say, save, done, thread, state, sent } = openChat([said(), said({ message: 'Sure.' }), CLOSING]);
     await say('Run');
+    hidden(thread(), 'Done');
     await save();
+    let shown = thread();
+    assert.deepEqual(shown.slice(-3, -1), ['Saved ✓', '<input>']);
+    for (const gone of ['Save goal', 'Save changes', 'Cancel', 'Skip', 'Nice work.']) hidden(shown, gone);
+    at(shown, '[Done]');
+    at(shown, '<pencil>');
+    await say('Hello?');
+    at(thread(), 'Sure.');
+    at(thread(), 'Saved ✓');
+    await done();
     ava.edit((review) => ({ ...review, title: 'Other' }));
     await say('Hello?');
     assert.equal(state().review.title, 'Run a 5K');
-    assert.equal(sent.length, 2);
-    const shown = thread();
+    assert.equal(sent.length, 3);
+    shown = thread();
     for (const gone of ['Save goal', '<pencil>', '<input>', 'Remove', 'Cancel']) hidden(shown, gone);
-    const order = ['[Done]', 'Take a look.', 'Saved', 'Run a 5K', 'Nice work.', '[Invite a partner Invite someone to cheer you on. You choose what they see.]', '[Book a coach call A 20-minute call with an Achievement Coach.]', '[Skip for now You can do this later from the goal.]'].map((text) => at(shown, text));
+    const order = ['[Done]', 'Take a look.', 'Saved ✓', 'Run a 5K', 'Nice work.', '[Invite a partner Invite someone to cheer you on. You choose what they see.]', '[Book a coach call A 20-minute call with an Achievement Coach.]', '[Skip for now You can do this later from the goal.]'].map((text) => at(shown, text));
     assert.deepEqual(order, [...order].sort((a, b) => a - b));
   },
   'he can leave with Done while her closing message is on its way': async () => {
-    const { ava, say, thread } = openChat([said(), CLOSING]);
+    const { ava, say, save, thread } = openChat([said(), CLOSING]);
     await say('Run');
+    await save();
     let answer;
     db.invoke = () => new Promise((resolve) => { answer = resolve; });
-    await ava.save();
+    ava.finish();
     at(thread(), '[Done]');
-    at(thread(), 'Saved');
     answer(CLOSING);
     await settle();
     at(thread(), 'Nice work.');
+  },
+  'Save changes updates the same rows, and only what changed': async () => {
+    const [workout, ready, signUp] = FIELDS.milestones;
+    const { ava, say, save, saves, thread } = openChat([said(), said({ message: 'Changed.', fields: { ...FIELDS, milestones: [workout, part('Warm up'), { ...ready, steps: ['Buy running shoes', 'Pick a plan', 'Join a group'], targetDate: '2099-03-01' }, signUp] } })]);
+    await say('Run');
+    await save();
+    const ids = Object.fromEntries(db.goals.map((row) => [row.title, row.id]));
+    // Progress and a change made elsewhere since the save.
+    Object.assign(db.goals.find((row) => row.title === 'Buy shoes'), { status: 'done', progress_pct: 100, actual_end_date: TODAY });
+    db.goals.find((row) => row.title === 'Sign up').description = 'Mine';
+    db.goals.find((row) => row.title === 'Run a 5K').why = 'Changed elsewhere';
+    db.goal_entries.push({ id: 'e', goal_id: ids.Workout, user_id: 'rich', entry_date: TODAY });
+    await say('Change it');
+    at(thread(), '[Save changes]');
+    ava.edit((review) => ({ ...review, title: 'Run a 10K' }));
+    db.calls = [];
+    await save();
+    at(thread(), 'Saved ✓');
+    assert.ok(!db.calls.includes('goals.delete'));
+    const row = (title) => db.goals.find((item) => item.title === title);
+    assert.deepEqual([row('Run a 10K').id, row('Workout').id, row('Get ready').id, row('Buy running shoes').id, row('Pick a plan').id, row('Sign up').id], [ids['Run a 5K'], ids.Workout, ids['Get ready'], ids['Buy shoes'], ids['Pick a plan'], ids['Sign up']]);
+    assert.equal(db.goals.length, 8);
+    assert.deepEqual([row('Run a 10K').why, row('Sign up').description, row('Get ready').target_end_date], ['Changed elsewhere', 'Mine', '2099-03-01']);
+    assert.deepEqual([row('Buy running shoes').status, row('Buy running shoes').progress_pct, row('Buy running shoes').actual_end_date], ['done', 100, TODAY]);
+    assert.deepEqual(db.goals.filter((item) => item.parent_id === ids['Run a 5K']).sort((a, b) => a.sort_order - b.sort_order).map(({ title }) => title), ['Workout', 'Warm up', 'Get ready', 'Sign up']);
+    assert.equal(db.goal_entries[0].goal_id, ids.Workout);
+    assert.deepEqual(saves.map(({ id }) => id), [ids['Run a 5K'], ids['Run a 5K']]);
+  },
+  'editing back to what was saved leaves nothing to save; a step put back keeps its row': async () => {
+    const without = { ...FIELDS, milestones: FIELDS.milestones.slice(0, 2) };
+    const { ava, say, save, state } = openChat([said(), said({ fields: without }), said()]);
+    await say('Run');
+    await save();
+    ava.edit((review) => ({ ...review, title: 'Other' }));
+    assert.equal(state().saving, 'no');
+    ava.edit((review) => ({ ...review, title: 'Run a 5K' }));
+    assert.equal(state().saving, 'saved');
+    await say('Drop the sign up');
+    assert.equal(state().saving, 'no');
+    await say('Put it back');
+    assert.equal(state().saving, 'saved');
+  },
+  'a removed step goes; one he added himself, and what is above it, stays': async () => {
+    const { ava, say, save } = openChat([said()]);
+    await say('Run');
+    await save();
+    const ready = db.goals.find((row) => row.title === 'Get ready');
+    db.goals.push({ id: 'mine', user_id: 'rich', parent_id: ready.id, title: 'My own step', status: 'pending', sort_order: 9 });
+    ava.edit((review) => removeStep(removeStep(review, '1'), '2'));
+    await save();
+    assert.deepEqual(titles(), ['Run a 5K', 'Workout', 'Get ready', 'My own step']);
+  },
+  'removing one step and rewording the next keeps the right rows': async () => {
+    const { ava, say, save } = openChat([said()]);
+    await say('Run');
+    await save();
+    const id = db.goals.find((row) => row.title === 'Pick a plan').id;
+    ava.edit((review) => removeStep(review, '1.0'));
+    ava.edit((review) => renameStep(review, '1.1', 'Find a coach'));
+    await save();
+    assert.equal(db.goals.find((row) => row.title === 'Find a coach').id, id);
+    assert.ok(!titles().includes('Buy shoes'));
+  },
+  'a repeating step that gets steps keeps what was logged, and so when they go again': async () => {
+    const [workout, ...rest] = FIELDS.milestones;
+    const split = { ...FIELDS, milestones: [{ ...workout, steps: ['Find a gym'] }, ...rest] };
+    const { say, save, state } = openChat([said(), said({ fields: split }), said()]);
+    await say('Run');
+    await save();
+    const id = db.goals.find((row) => row.title === 'Workout').id;
+    db.goal_entries.push({ id: 'e', goal_id: id, user_id: 'rich', entry_date: TODAY });
+    const check = (count) => {
+      const [parent, daily] = db.goals.filter((row) => row.title === 'Workout');
+      assert.deepEqual([parent.id, parent.repeat_period, daily.parent_id, daily.repeat_period], [id, null, id, 'week']);
+      assert.equal(db.goal_entries[0].goal_id, daily.id);
+      assert.ok(db.goal_targets.every((row) => row.goal_id === daily.id));
+      assert.equal(db.goals.filter((row) => row.parent_id === id).length, count);
+    };
+    await say('Add a step');
+    await save();
+    check(2);
+    await say('Take it out');
+    await save();
+    assert.equal(state().saving, 'saved');
+    check(1);
+  },
+  'a failed Save changes can be tried again, wherever it stopped, without duplicates': async () => {
+    const changed = { ...FIELDS, name: 'Run far', firstStep: null, milestones: [part('Swim', [], 2, 'times', 'week'), part('Get ready', ['Buy shoes', 'Join a group', 'Warm up'], null, null, null, '2099-03-01')] };
+    for (const call of ['goals.select', 'goals.insert', 'goal_targets.upsert', 'goals.update', 'goals.delete']) {
+      for (const mode of ['before', 'after']) {
+        resetDb();
+        const { say, save, state, thread } = openChat([said(), said({ fields: changed }), said({ message: 'Ok.', fields: changed })]);
+        await say('Run');
+        await save();
+        const root = db.goals[0].id;
+        await say('Change it');
+        db.fail[call] = mode;
+        await save();
+        assert.equal(state().saving, 'failed', call);
+        at(thread(), "Your changes didn't save.");
+        at(thread(), '[Try again]');
+        db.fail = {};
+        await say('Hm');
+        assert.equal(state().saving, 'failed', call);
+        await save();
+        assert.equal(state().saving, 'saved', call);
+        assert.equal(db.goals[0].id, root);
+        assert.deepEqual(titles().sort(), ['Buy shoes', 'Get ready', 'Join a group', 'Run far', 'Swim', 'Warm up'], `${call} ${mode}`);
+        const swim = db.goals.find((row) => row.title === 'Swim');
+        assert.ok(db.goal_targets.some((row) => row.goal_id === swim.id && row.target_amount === 2), `${call} ${mode}`);
+      }
+    }
+  },
+  'Discard after changes that only partly saved puts the saved goal back': async () => {
+    const { ava, say, save, done } = openChat([said(), CLOSING]);
+    await say('Run');
+    await save();
+    const saved = titles();
+    ava.edit((review) => removeStep({ ...review, title: 'Other' }, '2'));
+    db.fail['goals.delete'] = 'after';
+    await save();
+    assert.deepEqual([titles()[0], db.goals.length], ['Other', 5]);
+    db.fail = {};
+    await done();
+    assert.deepEqual(titles().sort(), saved.sort());
+  },
+  'Done with unsaved changes: Discard keeps the goal as it was saved': async () => {
+    const { ava, say, save, done, sent, state } = openChat([said(), CLOSING]);
+    await say('Run');
+    await save();
+    ava.edit((review) => removeStep({ ...review, title: 'Other' }, '2'));
+    assert.equal(state().saving, 'no');
+    await done();
+    assert.deepEqual([state().review.title, state().saving, titles()[0], db.goals.length], ['Run a 5K', 'saved', 'Run a 5K', 6]);
+    assert.deepEqual([sent[1].goalSaved, sent[1].fields.name, sent[1].fields.milestones.length], [true, 'Run a 5K', 3]);
+  },
+  'Done while she answers: the message is dropped, and her late reply changes nothing': async () => {
+    const { ava, say, save, sent, state } = openChat([said()]);
+    await say('Run');
+    await save();
+    const answers = [];
+    db.invoke = (_name, { body }) => { sent.push(body); return new Promise((resolve) => answers.push(resolve)); };
+    void say('Change it');
+    await settle();
+    ava.stopWaiting();
+    assert.equal(state().input, 'Change it');
+    ava.finish();
+    answers[0](said({ fields: { ...FIELDS, name: 'Late' } }));
+    answers[1](CLOSING);
+    await settle();
+    assert.equal(state().review.title, 'Run a 5K');
+    assert.equal(sent.at(-1).goalSaved, true);
+  },
+  'a crisis after a save: the goal is still known, and nothing else is kept': async () => {
+    const { say, save, state } = openChat([said(), said({ message: 'SECRET', crisis: true })]);
+    await say('Run');
+    await save();
+    await say('...');
+    assert.deepEqual([state().phase, state().chat, state().savedGoal.title], ['crisis', null, 'Run a 5K']);
+  },
+  'her messages never show YYYY-MM-DD': async () => {
+    const { say, thread } = openChat([said({ message: 'By 2027-06-30, then?' })]);
+    await say('Run');
+    at(thread(), 'By Jun 30, 27, then?');
   },
   'no buttons when showSuccessTeamChoice is false; the backup when the request fails twice': async () => {
     let chat = openChat([said(), said({ message: 'Bye.' })]);
     await chat.say('Run');
     await chat.save();
+    await chat.done();
     at(chat.thread(), 'Bye.');
     hidden(chat.thread(), 'Invite');
     resetDb();
     chat = openChat([said(), OFFLINE, OFFLINE]);
     await chat.say('Run');
     await chat.save();
+    await chat.done();
     at(chat.thread(), AVA_CLOSING_FALLBACK);
     at(chat.thread(), 'Skip for now');
   },
@@ -359,7 +562,7 @@ const CHECKS = {
     at(chat.thread(), '[Save goal]');
     await chat.save();
     assert.equal(chat.saves.length, 1);
-    hidden(chat.thread(), 'You can still save your goal.');
+    at(chat.thread(), 'Your goal is saved.');
     chat = openChat([DOWN]);
     await chat.say('Run');
     assert.deepEqual(chat.forms, ['form']);
@@ -373,36 +576,12 @@ const CHECKS = {
     await save();
     assert.equal(saves.length, 1);
   },
-  'Keep going: sent as his message, nothing saved, what he typed stays': async () => {
-    const { ava, say, sent, saves, thread, state } = openChat([said(), said({ message: 'Next part.' }), DOWN]);
-    hidden(thread(), 'Keep going');
-    await say('Run');
-    let shown = thread();
-    // Save goal is pinned above the input, and nowhere else.
-    assert.deepEqual(shown.slice(-3, -1), ['[Save goal]', '<input>']);
-    assert.equal(shown.filter((item) => item.includes('Save goal')).length, 1);
-    assert.ok(at(shown, 'Sign up') < at(shown, '[Keep going]'));
-    ava.setInput('Also');
-    ava.keepGoing();
-    ava.keepGoing();
-    at(thread(), '(Keep going)');
-    await settle();
-    assert.equal(sent.length, 2);
-    assert.deepEqual(sent[1].messages.at(-1), { role: 'user', text: 'Looks right, keep going' });
-    assert.equal(state().input, 'Also');
-    shown = thread();
-    assert.equal(shown.filter((item) => item.includes('Keep going')).length, 1);
-    ava.keepGoing();
-    await settle();
-    assert.equal(state().input, 'Also');
-    assert.deepEqual([db.goals.length, saves.length], [0, 0]);
-  },
   'the app and the function have the same limit': () => {
     const core = readFileSync(new URL('../supabase/functions/maya-goal/core.ts', import.meta.url), 'utf8');
     assert.equal(Number(core.match(/MAX_USER_MESSAGES = (\d+)/)[1]), MAYA_MESSAGES_PER_CHAT);
   },
   'the last messages are counted down; at the limit Save goal is pinned, and saves': async () => {
-    const { say, save, sent, saves, thread } = openChat([...Array.from({ length: 30 }, () => said()), CLOSING]);
+    const { ava, say, save, done, sent, saves, thread } = openChat([...Array.from({ length: 30 }, () => said()), CLOSING]);
     for (let i = 1; i <= 26; i += 1) await say(`Message ${i}`);
     hidden(thread(), 'left in this chat');
     await say('Message 27');
@@ -413,7 +592,7 @@ const CHECKS = {
     at(thread(), '<input>');
     await say('Message 30');
     let shown = thread();
-    for (const gone of ['<input>', 'Keep going', 'left in this chat', '[Send]']) hidden(shown, gone);
+    for (const gone of ['<input>', 'left in this chat', '[Send]']) hidden(shown, gone);
     assert.equal(shown.filter((item) => item.includes('Save goal')).length, 1);
     // Under the thread, not in it.
     assert.equal(at(shown, '[Save goal]'), shown.length - 1);
@@ -426,6 +605,13 @@ const CHECKS = {
     db.fail = {};
     await save();
     assert.equal(saves.length, 1);
+    at(thread(), "Tap Done when you're ready.");
+    ava.edit((review) => ({ ...review, title: 'Run a 10K' }));
+    at(thread(), '[Save changes]');
+    await save();
+    assert.deepEqual([saves.length, titles()[0], db.goals.length], [2, 'Run a 10K', 6]);
+    at(thread(), '[Done]');
+    await done();
     assert.equal(sent.at(-1).goalSaved, true);
     shown = thread();
     hidden(shown, 'Save goal');

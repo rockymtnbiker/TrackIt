@@ -98,13 +98,19 @@ export function todayDateString(): string {
   return todayLocal();
 }
 
+/** A date with its year, as the app shows it everywhere: "Jun 30, 27". Stored as YYYY-MM-DD. */
+export function formatFullDate(date: Date): string {
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' });
+}
+
+/** YYYY-MM-DD as "Jun 30, 27". */
 export function formatDate(dateString: string): string {
-  const date = parseLocalDate(dateString.slice(0, 10));
-  return date.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
+  return formatFullDate(parseLocalDate(dateString.slice(0, 10)));
+}
+
+/** Text from Ava, with any YYYY-MM-DD she wrote as "Jun 30, 27". */
+export function withReadableDates(text: string): string {
+  return text.replace(/\b\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b/g, formatDate);
 }
 
 /** Short month+day label (e.g. "Jul 26") for compact date ranges. */
@@ -133,15 +139,6 @@ export function formatOptionalDateRange(
     return formatShortDate(end);
   }
   return undefined;
-}
-
-/** Display format for form date fields: mm/dd/yyyy. */
-export function formatDateMDY(dateString: string): string {
-  if (!dateString || !/^\d{4}-\d{2}-\d{2}$/.test(dateString)) {
-    return '';
-  }
-  const [year, month, day] = dateString.split('-');
-  return `${month}/${day}/${year}`;
 }
 
 export function dateFromIso(dateString: string): Date {

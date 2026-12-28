@@ -90,7 +90,7 @@ import type { GoalEntry, Goal } from '../types/goal';
 import { parseLocalDate, toLocalDateString, todayLocal } from '../lib/localDate';
 import {
   addDays,
-  formatDateMDY,
+  formatDate,
   formatShortDate,
   getWeekday,
   toDateString,
@@ -1631,7 +1631,7 @@ export default function DashboardScreen({ navigation }: Props) {
                     >
                       <Text style={[styles.goalTitle, styles.doneTitle]}>{goal.title}</Text>
                       <Text style={styles.completedDate}>
-                        {goal.actualEndDate ? formatDateMDY(goal.actualEndDate) : '—'}
+                        {goal.actualEndDate ? formatDate(goal.actualEndDate) : '—'}
                       </Text>
                     </Pressable>
                   ))

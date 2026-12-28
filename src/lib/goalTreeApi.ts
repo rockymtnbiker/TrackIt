@@ -84,7 +84,26 @@ export type GoalInput = {
 };
 
 /** A goal or step with the steps under it, in order. */
-export type GoalTreeInput = Omit<GoalInput, 'parentId'> & { steps?: GoalTreeInput[] };
+export type GoalTreeInput = Omit<GoalInput, 'parentId'> & {
+  /** The id to save it under; left out, it gets a new one. */
+  id?: string;
+  steps?: GoalTreeInput[];
+};
+
+/** A goal or step to save, with the id of its row. A new one has an id that isn't saved yet. */
+export type LinkedGoal = Omit<GoalTreeInput, 'id' | 'steps'> & { id: string; steps: LinkedGoal[] };
+
+export function isRepeatingInput({ repeatPeriod }: GoalTreeInput): boolean {
+  return repeatPeriod != null;
+}
+
+/** A goal or step that repeats and has steps: its repeat is its first step, with the same name. */
+export function repeatingPart(node: LinkedGoal): LinkedGoal | null {
+  const first = node.steps[0];
+  return first && !isRepeatingInput(node) && isRepeatingInput(first) && first.title === node.title
+    ? first
+    : null;
+}
 
 export type GoalUpdates = Partial<
   Omit<GoalInput, 'parentId' | 'title'>
@@ -641,8 +660,8 @@ export async function createGoalTree(tree: GoalTreeInput): Promise<Goal> {
 
   const rows: (ReturnType<typeof insertRow> & { id: string })[] = [];
   const add = (node: GoalTreeInput, parentId: string | null, sortOrder: number) => {
-    const { steps = [], ...input } = node;
-    const row = { id: Crypto.randomUUID(), ...insertRow(input, userId, parentId, sortOrder) };
+    const { steps = [], id = Crypto.randomUUID(), ...input } = node;
+    const row = { id, ...insertRow(input, userId, parentId, sortOrder) };
     if (steps.length > 0 && row.planned_days !== null) {
       throw new Error("Repeating steps can't have children.");
     }
@@ -685,6 +704,210 @@ export async function createGoalTree(tree: GoalTreeInput): Promise<Goal> {
     }
     throw error;
   }
+}
+
+/** What Save changes keeps up to date in a saved row. Its status is handled apart. */
+const TREE_COLUMNS = [
+  'parent_id',
+  'title',
+  'why',
+  'sort_order',
+  'target_end_date',
+  'unit',
+  'target_amount',
+  'repeat_period',
+  'planned_days',
+  'times_per_day',
+] as const;
+const REPEAT_COLUMNS = ['repeat_period', 'planned_days', 'times_per_day', 'target_amount', 'unit'];
+
+type TreeRow = { node: LinkedGoal; row: ReturnType<typeof insertRow> & { id: string } };
+
+/** Every row of the tree, by depth: the goal first, then its steps, then theirs. */
+function treeLevels(tree: LinkedGoal, userId: string): TreeRow[][] {
+  const levels: TreeRow[][] = [];
+  const add = (node: LinkedGoal, parentId: string | null, index: number, depth: number) => {
+    const row = { id: node.id, ...insertRow(node, userId, parentId, index) };
+    if (node.steps.length > 0 && row.planned_days !== null) {
+      throw new Error("Repeating steps can't have children.");
+    }
+    (levels[depth] ??= []).push({ node, row });
+    node.steps.forEach((step, stepIndex) => add(step, node.id, stepIndex, depth + 1));
+  };
+  add(tree, null, 0, 0);
+  return levels;
+}
+
+/**
+ * Saves changes to a goal made with createGoalTree: rows it already has are updated in place, new
+ * steps are added, and steps no longer in the tree are deleted. Only rows in created are ever
+ * deleted, and a step he added something of his own under stays. Status, start date and progress
+ * stay as they are, except that Active moves with the plan while a step is as it was saved.
+ *
+ * Not one transaction, so when a call fails some changes may be saved. Trying again with the same
+ * ids and saved: null (write everything) finishes the job without duplicates.
+ */
+export async function updateGoalTree(
+  tree: LinkedGoal,
+  options: { saved: LinkedGoal | null; created: ReadonlySet<string> },
+): Promise<Goal> {
+  if (!tree.title.trim()) {
+    throw new Error('Add a name before saving.');
+  }
+  const { saved, created } = options;
+  const userId = await requireUserId();
+  const levels = treeLevels(tree, userId);
+  const before = new Map(
+    (saved ? treeLevels(saved, userId).flat() : []).map(({ row }) => [row.id, row]),
+  );
+
+  const readRows = async (column: 'id' | 'parent_id'): Promise<GoalRow[]> => {
+    const { data, error } = await supabase
+      .from(GOALS_TABLE)
+      .select('*')
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .in(column, [...created]);
+    if (error) {
+      throw error;
+    }
+    return (data as GoalRow[] | null) ?? [];
+  };
+  const [ownRows, childRows] = await Promise.all([readRows('id'), readRows('parent_id')]);
+  const existing = new Map(ownRows.map((row) => [row.id, row]));
+  if (!existing.has(tree.id)) {
+    throw new Error('Goal not found.');
+  }
+  /** Rows with a step he added elsewhere somewhere under them. */
+  const keep = new Set<string>();
+  for (const child of childRows) {
+    let id = created.has(child.id) ? null : child.parent_id;
+    while (id !== null && !keep.has(id)) {
+      keep.add(id);
+      id = existing.get(id)?.parent_id ?? null;
+    }
+  }
+
+  const updateRow = async ({ row }: TreeRow) => {
+    const old = existing.get(row.id)!;
+    const was = before.get(row.id);
+    const isGoal = row.id === tree.id;
+    const changes: Record<string, unknown> = {};
+    for (const column of TREE_COLUMNS) {
+      if (
+        !(isGoal && column === 'sort_order') &&
+        !(keep.has(row.id) && row.planned_days !== null && REPEAT_COLUMNS.includes(column)) &&
+        (!was || JSON.stringify(was[column]) !== JSON.stringify(row[column]))
+      ) {
+        changes[column] = row[column];
+      }
+    }
+    if (!isGoal && was?.status !== row.status) {
+      const status = statusFromDb(old.status);
+      const wanted = statusFromDb(row.status);
+      if (status === 'pending' && wanted === 'active') {
+        changes.status = row.status;
+        changes.actual_start_date = old.actual_start_date ?? todayLocal();
+      } else if (status === 'active' && wanted === 'pending' && old.progress_pct == null) {
+        changes.status = row.status;
+        changes.actual_start_date = null;
+      }
+    }
+    if (Object.keys(changes).length === 0) {
+      return;
+    }
+    // Targets first: trying again after a failure then still sees the old row, and finishes both.
+    const next = mapRowToNode({ ...old, ...changes } as GoalRow);
+    await recordTargetChange(mapRowToNode(old), next, userId);
+    if (!was && isRepeating(next)) {
+      await upsertGoalTarget(next, goalStartDate(next) || todayLocal());
+    }
+    const { error } = await supabase
+      .from(GOALS_TABLE)
+      .update(changes)
+      .eq('id', row.id)
+      .eq('user_id', userId);
+    if (error) {
+      throw error;
+    }
+  };
+
+  /** What he logged on a goal or step that repeated goes to the step that repeats now. */
+  const moveLogs = async (from: string, to: string) => {
+    for (const table of [ENTRIES_TABLE, GOAL_TARGETS_TABLE]) {
+      const { error } = await supabase
+        .from(table)
+        .update({ goal_id: to })
+        .eq('goal_id', from)
+        .eq('user_id', userId);
+      if (error) {
+        throw error;
+      }
+    }
+  };
+
+  // Parents before their steps, so a step never goes under one that isn't there or still repeats.
+  const later: TreeRow[] = [];
+  let parents: TreeRow[] = [];
+  for (const level of levels) {
+    const updates: TreeRow[] = [];
+    for (const item of level.filter(({ row }) => existing.has(row.id))) {
+      const hadSteps = childRows.some((child) => child.parent_id === item.row.id);
+      // One that starts repeating has to lose its steps first.
+      (item.row.planned_days !== null && hadSteps ? later : updates).push(item);
+    }
+    const inserts = level.filter(({ row }) => !existing.has(row.id)).map(({ row }) => row);
+    let added: Goal[] = [];
+    if (inserts.length > 0) {
+      const { data, error } = await supabase.from(GOALS_TABLE).insert(inserts).select('*');
+      if (error) {
+        throw error;
+      }
+      added = ((data as GoalRow[] | null) ?? []).map(mapRowToNode);
+      if (added.length !== inserts.length) {
+        throw new Error("Couldn't save the goal. Try again.");
+      }
+    }
+    for (const { node } of parents) {
+      const part = repeatingPart(node);
+      const was = before.get(node.id);
+      if (part && existing.has(node.id) && (!was || was.planned_days !== null)) {
+        await moveLogs(node.id, part.id);
+      }
+    }
+    const targets = added
+      .filter(isRepeating)
+      .map((goal) => targetRow(goal, userId, goalStartDate(goal) || todayLocal()));
+    if (targets.length > 0) {
+      const { error } = await supabase
+        .from(GOAL_TARGETS_TABLE)
+        .upsert(targets, { onConflict: 'goal_id,effective_from' });
+      if (error) {
+        throw error;
+      }
+    }
+    await Promise.all(updates.map(updateRow));
+    parents = level;
+  }
+
+  const wanted = new Set(levels.flat().map(({ row }) => row.id));
+  const removed = ownRows.map(({ id }) => id).filter((id) => !wanted.has(id) && !keep.has(id));
+  if (removed.length > 0) {
+    const { error } = await supabase
+      .from(GOALS_TABLE)
+      .delete()
+      .eq('user_id', userId)
+      .in('id', removed);
+    if (error) {
+      throw error;
+    }
+  }
+  await Promise.all(later.map(updateRow));
+
+  const goal = await fetchNodeRow(tree.id, userId);
+  refreshReminders();
+  // Everything is saved by now, so a goal that can't be read back is not a failed save.
+  return mapRowToNode(goal ?? ({ ...existing.get(tree.id)!, title: tree.title } as GoalRow));
 }
 
 /** Move a repeating goal's repeat and logs into a new first step. Returns that step's id. */

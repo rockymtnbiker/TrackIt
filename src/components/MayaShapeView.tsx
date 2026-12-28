@@ -20,7 +20,7 @@ import { WEEKDAY_INITIALS, WEEKDAY_NAMES } from '../lib/goalDetailText';
 import { parseLocalDate, todayLocal, toLocalDateString } from '../lib/localDate';
 import type { WeekStart } from '../lib/settingsApi';
 import { weekdayOrder } from '../lib/week';
-import { formatDateMDY } from '../utils/date';
+import { formatDate } from '../utils/date';
 
 export function MayaCoachCard({
   draft,
@@ -179,10 +179,10 @@ export function MayaPlanCard({
           onPress={() => setOpen(true)}
           style={({ pressed }) => [styles.dateRow, pressed && styles.pressed]}
           accessibilityRole="button"
-          accessibilityLabel={`${SHAPE_COPY.targetDate}, ${formatDateMDY(draft.targetDate)}`}
+          accessibilityLabel={`${SHAPE_COPY.targetDate}, ${formatDate(draft.targetDate)}`}
         >
           <Text style={styles.dateLabel}>{SHAPE_COPY.targetDate}</Text>
-          <Text style={styles.dateValue}>{formatDateMDY(draft.targetDate)}</Text>
+          <Text style={styles.dateValue}>{formatDate(draft.targetDate)}</Text>
         </Pressable>
         {why ? <Text style={styles.summaryBody}>{`${SHAPE_COPY.why}: ${why}`}</Text> : null}
         {steps.map((step, index) => (
@@ -399,7 +399,7 @@ export function MayaSummaryCard({
     <View style={styles.stack}>
       <View style={styles.summary}>
         <Text style={styles.summaryTitle}>{draft.title.trim()}</Text>
-        <Text style={styles.summaryDate}>{formatDateMDY(draft.targetDate)}</Text>
+        <Text style={styles.summaryDate}>{formatDate(draft.targetDate)}</Text>
         {why ? <Text style={styles.summaryBody}>{`${SHAPE_COPY.why}: ${why}`}</Text> : null}
         {steps.map((step, index) => (
           <Text key={`${index}-${step}`} style={styles.summaryBody}>

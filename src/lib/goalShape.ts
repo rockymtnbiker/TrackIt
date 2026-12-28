@@ -1,5 +1,5 @@
 import { isDaily, isRepeating, storedTimesPerDay } from './goalTree';
-import { parseLocalDate } from './localDate';
+import { formatDate } from '../utils/date';
 import type { Goal, RepeatPeriod } from '../types/goal';
 
 /**
@@ -63,11 +63,7 @@ export function parseAmount(value: string): number | null {
 }
 
 export function formatTargetDate(value: string): string {
-  return parseLocalDate(value.slice(0, 10)).toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
+  return formatDate(value);
 }
 
 export function formatAmount(value: number): string {

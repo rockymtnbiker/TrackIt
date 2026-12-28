@@ -1,5 +1,5 @@
 import type { Goal, GoalStatus, RepeatPeriod } from '../types/goal';
-import { formatDateMDY } from '../utils/date';
+import { formatDate } from '../utils/date';
 import { isDaily, timesPerDay } from './goalTree';
 import type { WeekStart } from './settingsApi';
 import { weekdayOrder } from './week';
@@ -64,7 +64,7 @@ export function formatStatus(status: GoalStatus): string {
 
 export function formatDetailDate(value: string | null | undefined): string {
   const day = value?.slice(0, 10) ?? '';
-  return day ? formatDateMDY(day) : EMPTY;
+  return day ? formatDate(day) : EMPTY;
 }
 
 export function formatAmount(value: number | null | undefined): string {

@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 // Resolved, not a fixed path: in a git worktree node_modules is further up.
 const tsc = join(require.resolve('typescript/package.json'), '../bin/tsc');
 const out = mkdtempSync(join(tmpdir(), 'ava-goal-chat-'));
-const FILES = ['clock', 'goalShape', 'goalTree', 'localDate', 'mayaGoalApi', 'mayaGoalChat', 'mayaGoalPlan', 'mayaGoalReview', 'newGoal', 'settingsApi', 'statusDates', 'useAvaGoalChat', 'week'];
+const FILES = ['clock', 'goalShape', 'goalTree', 'localDate', 'mayaGoalApi', 'mayaGoalChat', 'mayaGoalLink', 'mayaGoalPlan', 'mayaGoalReview', 'newGoal', 'settingsApi', 'statusDates', 'useAvaGoalChat', 'week'];
 execFileSync(
   process.execPath,
   [

@@ -6,6 +6,7 @@ import { parseLocalDate, toLocalDateString } from '../../lib/localDate';
 import type { PastGroupEntry } from '../../lib/groupsApi';
 import type { WeekStart } from '../../lib/settingsApi';
 import type { Goal, GoalEntry } from '../../types/goal';
+import { formatDate, formatShortDate } from '../../utils/date';
 import { periodsOnTarget } from '../goal/goalSummary';
 
 /** The day a past goal ended: actual_end_date, else the local day of closed_at. */
@@ -39,11 +40,7 @@ export function monthYear(day: string | null): string {
 /** "Oct 31", with the year when it is not this year. */
 function shortDate(day: string, today: string): string {
   const sameYear = day.slice(0, 4) === today.slice(0, 4);
-  return parseLocalDate(day).toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    ...(sameYear ? {} : { year: 'numeric' }),
-  });
+  return sameYear ? formatShortDate(day) : formatDate(day);
 }
 
 function span(goal: Goal, end: string): string {

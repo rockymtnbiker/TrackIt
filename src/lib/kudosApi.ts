@@ -1,5 +1,6 @@
 import { parseLocalDate } from './localDate';
 import { supabase } from './supabase';
+import { formatFullDate } from '../utils/date';
 
 /**
  * Slice 13a: kudos, the sending side. A partner's recent win (a goal they achieved, or a weekly
@@ -332,11 +333,9 @@ export function kudosTimeLabel(iso: string, now: Date = new Date()): string {
     return when.toLocaleDateString('en-US', { weekday: 'long' });
   }
   const sameYear = when.getFullYear() === now.getFullYear();
-  return when.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    ...(sameYear ? {} : { year: 'numeric' }),
-  });
+  return sameYear
+    ? when.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    : formatFullDate(when);
 }
 
 /** Distinct reactions, newest first. */

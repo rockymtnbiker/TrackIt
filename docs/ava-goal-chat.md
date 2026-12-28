@@ -29,7 +29,7 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 - No connection or a timeout (60 seconds): one Try again per message. A second failure, or any other problem, opens the form with a short note.
 - The form can't hold steps. The note says to add them after creating the goal.
 - **30 messages per chat** (`MAYA_MESSAGES_PER_CHAT` in the app, `MAX_USER_MESSAGES` in the function). With 3 or fewer left, a line above the input counts them down.
-- After her reply to the 30th the input goes away. With a summary, Save goal stays pinned and Keep going goes away. Without one, a button leads to the form, filled in. The function still refuses a 31st.
+- After her reply to the 30th the input goes away. With a summary, the save button stays pinned, and Save goal, Save changes and Done still work. Without one, a button leads to the form, filled in. The function still refuses a 31st.
 - Crisis: the chat is dropped and only fixed text shows. "Call or text 988" asks which. Back to my goals goes to Home. **The wording is a placeholder for the lawyer.**
 - + opens on Ava only when he has no goals at all, not even ended ones or a group's. If the goals don't load in 4 seconds, the form opens.
 
@@ -43,21 +43,30 @@ Logic: src/lib/chatAnchor.ts, which shares its anchor rule and the ↓ button wi
 - A summary line being edited stays above the keyboard, until he scrolls away from it; while it is open, nothing else scrolls.
 
 ## How the goal summary behaves
-- It appears when the goal is first ready, and there is one until the save (slice 15a2-7). When a reply changes anything in the goal, a new one replaces it under that message; when she only answers a question, it stays where it is.
-- **Save goal is pinned above the input** from the first summary until the save (Rich's exception to never pinning a button), and always saves the latest summary.
+- It appears when the goal is first ready, and there is one from then on (slice 15a2-7). When a reply changes anything in the goal, a new one replaces it under that message; when she only answers a question, it stays where it is.
+- **Save goal is pinned above the input** from the first summary until Done (Rich's exception to never pinning a button), and always saves the latest summary. After a save it reads "Saved ✓", and "Save changes" once something in the goal is different.
 - **Step dates:** a step can have its own target date, on the step, changed with the date wheel or removed. Never a sub-step or a step that repeats. Saved as the step's `target_end_date`; one that has passed is left out.
 - Money reads "$20,000"; other totals "500 miles in total".
 - A pencil marks each line he can edit: name, why, steps and sub-steps. A line left empty goes back as it was; the remove control is what drops a step. The target date uses the date wheel. The amount is only text: he changes it by telling Ava.
 - His edits are the chat's saved fields, sent with his next message. The summary is locked while she answers and while it saves.
-- **Keep going** is under the summary. It saves nothing: it sends "Looks right, keep going" as his message, which counts like any other.
 - When a step he has her remove or reword was also her first step, her reply can still carry the old one as `firstStep`. The app drops it, so it doesn't come back as a step of its own.
 - Save works once per tap. On failure the chat and summary stay and the button reads "Try again".
 - Ava unavailable, or the message limit, with a summary showing: a short note, and Save still works.
-- After the save it is read-only with "Saved", and the input goes away.
+- After Done it is read-only with "Saved ✓", and the input goes away.
 
-## After the save
+## Saving without closing the chat (Dec 28)
+Logic: src/lib/mayaGoalLink.ts (which step is which row) and `updateGoalTree` in src/lib/goalTreeApi.ts.
+- Save goal saves, and the chat and summary stay open. Changes by him or Ava after that are saved to the same goal with Save changes.
+- Rows are updated in place, and only the fields that changed since the last save. Status, start dates, progress and logs stay; Active moves to another step only while the step is as this chat saved it.
+- Her fields have no ids, so after every change each step is matched to its row: by name, then by place (a step in other words where the old one was is the same step).
+- A step gone from the summary is deleted only if this chat created it. If he added a step of his own under it elsewhere, it stays.
+- A repeating goal or step that gets steps passes its logs to its repeating part, and keeps that part if the other steps go again.
+- Save changes is several requests, not one transaction (that would need SQL). After a failure, Try again writes everything with the same ids, so nothing is saved twice.
+- **Done** is at the top from the first save on, and replaces Cancel and Skip. With unsaved changes it asks: Save, Discard or Cancel. Until Done the sheet can't be swiped down; Android's back does the same as Done.
+
+## After Done
 - One closing request per goal: the whole chat, the saved fields and coachBookable. 30 seconds, one retry on any failure or empty message, then the fixed backup with the buttons (the server's own backup does the same).
-- Done is at the top from the save on. Every way out, swipe down included, goes to Home with the goal-added toast, or to Wrap up without it when he started there.
+- Done stays at the top while her closing message loads, and then leaves. Every way out, swipe down included, goes to Home with the goal-added toast, or to Wrap up without it when he started there.
 - **Invite a partner shares nothing**, this goal included: the invite carries no goal, and he shares goals himself once the partner has joined. So "You choose what they see" is true. After sending, or Back, he lands on Home with the toast (it waits until he is back from Messages).
 - **Book a coach call** opens the usual flow with this goal chosen. It shows only for a known adult age, with booking on and no call already booked; it is also hidden when his calls can't be read. Requests send coachBookable false in the same cases, so Ava doesn't offer what the app can't open.
 - When booking ends, by Done, Back or the full-week screen, he goes back to Home or Wrap up. Using the bottom bar during booking cancels that.
@@ -72,4 +81,5 @@ Logic: src/lib/chatAnchor.ts, which shares its anchor rule and the ↓ button wi
 - `firstStep` is the first step, unless it is already one of the milestones or sub-steps. How often, spaces and punctuation don't count: "Work out daily" and "Workout, once a day" are the same step, saved once with her step's repeat.
 - One one-time step is Active (the first step, or the first milestone and its first sub-step); the rest are Not started. Repeating steps are always Active.
 - A target date that has passed is left out.
-- All rows go in one insert, then the repeating targets. If anything fails, the goal is removed again; if that fails too, the next save in the same app session removes it first.
+- Dates are stored as YYYY-MM-DD and always shown like "Jun 30, 27" (`formatDate` in src/utils/date.ts), also when Ava writes one in a message.
+- The first save: all rows go in one insert, then the repeating targets. If anything fails, the goal is removed again; if that fails too, the next save in the same app session removes it first.

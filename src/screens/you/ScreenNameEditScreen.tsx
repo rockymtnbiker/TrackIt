@@ -17,6 +17,7 @@ import { refreshMyIconLetters, screenNameProblem, screenNameUnlockDate } from '.
 import { getMyIdentity, isScreenNameAvailable, saveScreenName } from '../../lib/profileApi';
 import type { YouStackParamList } from '../../navigation/YouStackNavigator';
 import { colors, fonts, radius, space, tap } from '../../theme';
+import { formatFullDate } from '../../utils/date';
 
 type Props = NativeStackScreenProps<YouStackParamList, 'ScreenName'>;
 
@@ -34,11 +35,9 @@ const CHECK_DELAY_MS = 400;
 
 function unlockLabel(date: Date): string {
   const sameYear = date.getFullYear() === new Date().getFullYear();
-  return date.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    ...(sameYear ? {} : { year: 'numeric' }),
-  });
+  return sameYear
+    ? date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+    : formatFullDate(date);
 }
 
 /**

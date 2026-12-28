@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { formatTargetDate } from '../../lib/goalShape';
 import { parseLocalDate, toLocalDateString, todayLocal } from '../../lib/localDate';
 import { colors, radius, space, tap, text } from '../../theme';
@@ -10,24 +10,28 @@ import { DatePickerModal } from '../DatePickerModal';
 export function TargetDateField({
   value,
   onChange,
+  label = 'Target date (optional)',
+  style,
 }: {
   value: string | null;
   onChange: (value: string | null) => void;
+  label?: string;
+  style?: StyleProp<ViewStyle>;
 }) {
   const [picking, setPicking] = useState(false);
   return (
     <>
-      <View style={styles.dateRow}>
+      <View style={[styles.dateRow, style]}>
         <Pressable
           onPress={() => setPicking(true)}
           accessibilityRole="button"
           accessibilityLabel={
-            value ? `Target date (optional), ${formatTargetDate(value)}` : 'Target date (optional)'
+            value ? `${label}, ${formatTargetDate(value)}` : label
           }
           style={({ pressed }) => [styles.dateButton, pressed && styles.pressed]}
         >
           <Ionicons name="calendar-outline" size={18} color={colors.muted} />
-          <Text style={styles.dateLabel}>Target date (optional)</Text>
+          <Text style={styles.dateLabel}>{label}</Text>
           {value ? <Text style={styles.dateValue}>{formatTargetDate(value)}</Text> : null}
         </Pressable>
         {value ? (

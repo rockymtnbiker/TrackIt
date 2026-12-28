@@ -18,6 +18,8 @@ export type MayaMilestone = {
   amount: number | null;
   unit: string | null;
   period: MayaGoalPeriod | null;
+  /** Never on a part that repeats. */
+  targetDate: string | null;
 };
 
 export type MayaGoalFields = {
@@ -132,7 +134,18 @@ export async function askMayaGoal(
       timeout: options.timeoutMs ?? TIMEOUT_MS,
     });
     if (!error && isReply(data)) {
-      return { ...data, showSuccessTeamChoice: data.showSuccessTeamChoice === true };
+      return {
+        ...data,
+        fields: {
+          ...data.fields,
+          // A function deployed before slice 15a2-7 sends no step dates.
+          milestones: data.fields.milestones.map((milestone) => ({
+            ...milestone,
+            targetDate: milestone.targetDate ?? null,
+          })),
+        },
+        showSuccessTeamChoice: data.showSuccessTeamChoice === true,
+      };
     }
     // supabase-js's error for no connection and for the timeout above.
     if ((error as Error | null)?.name === 'FunctionsFetchError') {

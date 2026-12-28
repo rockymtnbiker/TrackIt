@@ -20,7 +20,7 @@ import {
  *   message of the app's own. The reply is her closing message, always with showSuccessTeamChoice true (unless crisis).
  *   It doesn't count toward the 30. On every other turn showSuccessTeamChoice is false.
  * Success: 200 { message, fields: { name, why, type, amount, unit, period, targetDate, firstStep,
- *   notes, milestones: [{ name, steps, amount, unit, period }] }, readyToConfirm, showSuccessTeamChoice, crisis }. When crisis is true the app shows its fixed crisis screen (18c).
+ *   notes, milestones: [{ name, steps, amount, unit, period, targetDate }] }, readyToConfirm, showSuccessTeamChoice, crisis }. When crisis is true the app shows its fixed crisis screen (18c).
  * Maya unavailable (spending limit, timeout, not set up, chat limit): 200 { unavailable: true, reason }.
  * Refusal: { error: code }: signed_out (401), bad_request (400).
  *

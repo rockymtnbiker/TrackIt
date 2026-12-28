@@ -54,6 +54,8 @@ export type Milestone = {
   amount: number | null;
   unit: string | null;
   period: GoalPeriod | null;
+  /** When he wants to finish it. Never on a part that repeats. */
+  targetDate: string | null;
 };
 
 export type GoalFields = {
@@ -127,6 +129,15 @@ const TYPES: GoalType[] = ['repeats', 'one_time', 'adds_up'];
 const PERIODS: GoalPeriod[] = ['day', 'week', 'month'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** A real date: the app saves it as one, and "2027-02-30" would make the save fail. */
+function cleanDate(value: unknown): string | null {
+  if (typeof value !== 'string' || !DATE_RE.test(value)) {
+    return null;
+  }
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value) ? value : null;
+}
+
 function cleanAmount(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
 }
@@ -167,12 +178,17 @@ function cleanMilestones(value: unknown): Milestone[] {
       .map((step) => cleanText(step, MILESTONE_TEXT_MAX))
       .filter((step): step is string => step !== null)
       .slice(0, SUB_STEPS_MAX);
+    const amount = cleanAmount(raw.amount);
+    const unit = cleanText(raw.unit);
+    const period = cleanPeriod(raw.period);
+    const repeats = amount !== null && unit !== null && period !== null;
     milestones.push({
       name,
       steps,
-      amount: cleanAmount(raw.amount),
-      unit: cleanText(raw.unit),
-      period: cleanPeriod(raw.period),
+      amount,
+      unit,
+      period,
+      targetDate: repeats ? null : cleanDate(raw.targetDate),
     });
   }
   return milestones.slice(0, MILESTONES_MAX);
@@ -184,8 +200,6 @@ export function cleanFields(raw: unknown): GoalFields {
   const type = TYPES.includes(input.type as GoalType) ? (input.type as GoalType) : null;
   const amount = cleanAmount(input.amount);
   const period = cleanPeriod(input.period);
-  const targetDate =
-    typeof input.targetDate === 'string' && DATE_RE.test(input.targetDate) ? input.targetDate : null;
   return {
     name: cleanName(input.name),
     why: cleanText(input.why),
@@ -193,7 +207,7 @@ export function cleanFields(raw: unknown): GoalFields {
     amount: type === 'one_time' ? null : amount,
     unit: type === 'one_time' ? null : cleanText(input.unit),
     period: type === 'repeats' ? period : null,
-    targetDate,
+    targetDate: cleanDate(input.targetDate),
     // A first step only for one-time goals: goals with steps can't connect to group goals.
     firstStep: type === 'one_time' ? cleanText(input.firstStep) : null,
     notes: cleanText(input.notes, NOTES_MAX) ?? '',
@@ -328,13 +342,18 @@ const REPLY_SCHEMA = {
           items: {
             type: 'object',
             additionalProperties: false,
-            required: ['name', 'steps', 'amount', 'unit', 'period'],
+            required: ['name', 'steps', 'amount', 'unit', 'period', 'targetDate'],
             properties: {
               name: { type: 'string' },
               steps: { type: 'array', items: { type: 'string' } },
               amount: { type: ['number', 'null'] },
               unit: NULLABLE_STRING,
               period: { type: ['string', 'null'], enum: ['day', 'week', 'month', null] },
+              targetDate: {
+                ...NULLABLE_STRING,
+                description:
+                  'YYYY-MM-DD: when the user wants to finish this milestone, only if they gave or agreed to it; otherwise null. Always null for one that repeats.',
+              },
             },
           },
         },

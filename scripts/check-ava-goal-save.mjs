@@ -91,7 +91,7 @@ const { askMayaGoal, EMPTY_MAYA_GOAL_FIELDS, newMayaGoalChat } = require(join(ou
 
 const TODAY = '2026-12-23';
 const plan = (fields) => mayaGoalPlan({ ...EMPTY_MAYA_GOAL_FIELDS, ...fields }, TODAY);
-const part = (name, steps = [], amount = null, unit = null, period = null) => ({ name, steps, amount, unit, period });
+const part = (name, steps = [], amount = null, unit = null, period = null, targetDate = null) => ({ name, steps, amount, unit, period, targetDate });
 /** "Title*" is Active, "Title" is Not started, "(5/week)" repeats; steps follow in brackets. */
 const outline = (node) => {
   const repeat = node.repeatPeriod ? `(${node.targetAmount ?? node.timesPerDay}/${node.repeatPeriod})` : '';
@@ -172,6 +172,48 @@ const CHECKS = {
   'a target date that has passed is left out, and an empty why stays empty': () => {
     has(plan({ name: 'Goal', targetDate: '2026-12-22', why: ' ' }), { targetEndDate: null, why: null });
     assert.equal(plan({ name: 'Goal', targetDate: TODAY }).targetEndDate, TODAY);
+  },
+  'step dates are saved on the step; not when passed, and never on a part that repeats': async () => {
+    resetDb();
+    const dated = (name, date, ...rest) => ({ ...part(name, ...rest), targetDate: date });
+    await createGoalTree(plan({ name: 'Goal', milestones: [
+      dated('Apply', '2027-03-01', ['Update resume']), dated('Late', '2026-12-22'),
+      dated('Cardio', '2027-03-01', [], 2, 'times', 'week'), dated('Lift', '2027-03-01', ['Find a gym'], 2, 'times', 'week'),
+    ] }));
+    assert.deepEqual(db.goals.filter((row) => row.target_end_date).map((row) => [row.title, row.target_end_date]), [['Apply', '2027-03-01']]);
+  },
+  "the function tells the model today's date, asks for step dates, and keeps only real ones": async () => {
+    const { askMaya, cleanFields, parseRequest } = await import(new URL('../supabase/functions/maya-goal/core.ts', import.meta.url).href);
+    const dates = cleanFields({ targetDate: '2027-02-30', milestones: [
+      { name: 'A', targetDate: '2027-02-28' }, { name: 'B', targetDate: '2027-02-30' }, { name: 'C', targetDate: 'soon' }, { name: 'D' },
+      { name: 'E', targetDate: '2027-02-28', amount: 2, unit: 'times', period: 'week' },
+    ] });
+    assert.equal(dates.targetDate, null);
+    assert.deepEqual(dates.milestones.map(({ targetDate }) => targetDate), ['2027-02-28', null, null, null, null]);
+    const { request } = parseRequest({ messages: [{ role: 'user', text: 'Hi' }], fields: { milestones: [{ name: 'A', targetDate: '2027-02-28' }] }, today: '2026-12-27' }, '2000-01-01');
+    const realFetch = globalThis.fetch;
+    let body;
+    globalThis.fetch = async (_url, options) => {
+      body = JSON.parse(options.body);
+      return Response.json({ choices: [{ message: { content: JSON.stringify({ message: 'Hi', fields: request.fields, readyToConfirm: false, showSuccessTeamChoice: false, crisis: false }) } }] });
+    };
+    try {
+      const reply = await askMaya({ apiKey: 'x', model: 'x', request, under18: false });
+      assert.equal(reply.fields.milestones[0].targetDate, '2027-02-28');
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    assert.match(body.messages[1].content, /Today is 2026-12-27\./);
+    assert.match(body.messages[1].content, /"targetDate":"2027-02-28"/);
+    const { items } = body.response_format.json_schema.schema.properties.fields.properties.milestones;
+    assert.deepEqual([...items.required].sort(), Object.keys(items.properties).sort());
+    assert.ok(items.required.includes('targetDate'));
+  },
+  'a reply from the older function, without step dates, still works': async () => {
+    const { targetDate, ...old } = part('A');
+    db.invoke = async () => ({ data: { message: 'Hi', fields: { ...EMPTY_MAYA_GOAL_FIELDS, milestones: [old] }, readyToConfirm: false, crisis: false }, error: null });
+    const reply = await askMayaGoal(newMayaGoalChat(), { firstGoal: false, coachBookable: false });
+    assert.equal(reply.fields.milestones[0].targetDate, null);
   },
   'the whole goal is saved in one insert, in order, after the other goals': async () => {
     resetDb([{ id: 'old', parent_id: null, sort_order: 4 }]);

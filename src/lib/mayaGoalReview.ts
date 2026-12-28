@@ -1,6 +1,6 @@
 import { COUNT_MAX, isCountUnit } from './goalShape';
 import type { MayaGoalFields, MayaGoalPeriod, MayaMilestone } from './mayaGoalApi';
-import { sameStep } from './mayaGoalPlan';
+import { isRepeatingMilestone, sameStep, upcomingDate } from './mayaGoalPlan';
 
 /**
  * The goal summary in Ava's chat, without the screen (docs/ava-goal-chat.md): her fields as lines he
@@ -13,6 +13,8 @@ export type ReviewStep = {
   id: string;
   text: string;
   repeat: Repeat;
+  /** Never on a step that repeats. */
+  targetDate: string | null;
   steps: { id: string; text: string }[];
 };
 
@@ -34,6 +36,7 @@ export function reviewFromFields(fields: MayaGoalFields, today: string): GoalRev
     id: `${index}`,
     text: milestone.name,
     repeat: { amount: milestone.amount, unit: milestone.unit, period: milestone.period },
+    targetDate: isRepeatingMilestone(milestone) ? null : upcomingDate(milestone.targetDate, today),
     steps: milestone.steps.map((text, stepIndex) => ({ id: `${index}.${stepIndex}`, text })),
   }));
   const first = fields.firstStep?.trim();
@@ -44,10 +47,10 @@ export function reviewFromFields(fields: MayaGoalFields, today: string): GoalRev
     title: fields.name ?? '',
     why: fields.why ?? '',
     // The save leaves out a date that has passed.
-    targetDate: fields.targetDate && fields.targetDate >= today ? fields.targetDate : null,
+    targetDate: upcomingDate(fields.targetDate, today),
     steps:
       first && !same
-        ? [{ id: OWN_FIRST, text: first, repeat: NO_REPEAT, steps: [] }, ...steps]
+        ? [{ id: OWN_FIRST, text: first, repeat: NO_REPEAT, targetDate: null, steps: [] }, ...steps]
         : steps,
     firstId: first ? (same?.id ?? OWN_FIRST) : null,
   };
@@ -87,6 +90,14 @@ export function renameStep(review: GoalReview, id: string, text: string): GoalRe
   };
 }
 
+/** Change or clear a step's target date. */
+export function dateStep(review: GoalReview, id: string, targetDate: string | null): GoalReview {
+  return {
+    ...review,
+    steps: review.steps.map((step) => (step.id === id ? { ...step, targetDate } : step)),
+  };
+}
+
 /** Remove a step with its sub-steps, or one sub-step. */
 export function removeStep(review: GoalReview, id: string): GoalReview {
   return {
@@ -114,14 +125,29 @@ export function fieldsFromReview(review: GoalReview, before: MayaGoalFields): Ma
         name: step.text.trim(),
         steps: step.steps.map((sub) => sub.text.trim()),
         ...step.repeat,
+        targetDate: step.targetDate,
       })),
   };
 }
 
 const CADENCE = { day: 'daily', week: 'weekly', month: 'monthly' } as const;
 
+/** "$", or how the unit names dollars; the rest is anything after it ("$ a year"). */
+const MONEY = /^([$€£]|(?:us )?dollars?\b|usd\b)\s*(.*)$/i;
+
+/** "$20,000", "$12.50", "1,000 pages". */
 function amountText(amount: number, unit: string): string {
-  return /^[$€£]$/.test(unit.trim()) ? `${unit.trim()}${amount}` : `${amount} ${unit.trim()}`;
+  const money = MONEY.exec(unit.trim());
+  if (!money) {
+    return `${amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${unit.trim()}`;
+  }
+  const [, sign = '$', rest = ''] = money;
+  const digits = Number.isInteger(amount) ? 0 : 2;
+  const value = amount.toLocaleString('en-US', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+  return `${/[$€£]/.test(sign) ? sign : '$'}${value}${rest ? ` ${rest}` : ''}`;
 }
 
 function howOften(amount: number | null, unit: string | null, period: MayaGoalPeriod): string {
@@ -140,10 +166,14 @@ export function stepRepeatText({ amount, unit, period }: Repeat): string | null 
   return amount == null || unit == null || period == null ? null : howOften(amount, unit, period);
 }
 
-/** The goal's own amount: "3 times a week", "$500 in total"; null when it has none. */
+/** The goal's own amount: "3 times a week", "$20,000", "500 miles in total"; null when it has none. */
 export function goalAmountText({ type, amount, unit, period }: MayaGoalFields): string | null {
   if (type === 'repeats') {
     return howOften(amount, unit, period ?? 'week');
   }
-  return type === 'adds_up' && amount != null ? `${amountText(amount, unit ?? 'times')} in total` : null;
+  if (type !== 'adds_up' || amount == null) {
+    return null;
+  }
+  const total = amountText(amount, unit ?? 'times');
+  return MONEY.test(unit?.trim() ?? '') ? total : `${total} in total`;
 }

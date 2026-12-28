@@ -123,12 +123,12 @@ const { AvaGoalChatView } = require(join(out, 'components/AvaGoalChatView.js'));
 const { AVA_CLOSING_FALLBACK } = require(join(out, 'constants/maya/goalChat.js'));
 const { EMPTY_MAYA_GOAL_FIELDS } = require(join(out, 'lib/mayaGoalApi.js'));
 const { closingChoices } = require(join(out, 'lib/mayaGoalClosing.js'));
-const { fieldsFromReview, goalAmountText, removeStep, renameStep, reviewFromFields, stepRepeatText, withoutRemovedFirstStep } = require(join(out, 'lib/mayaGoalReview.js'));
+const { dateStep, fieldsFromReview, goalAmountText, removeStep, renameStep, reviewFromFields, stepRepeatText, withoutRemovedFirstStep } = require(join(out, 'lib/mayaGoalReview.js'));
 const { useAvaGoalChat } = require(join(out, 'lib/useAvaGoalChat.js'));
 const { useAvaGoalClosing } = require(join(out, 'lib/useAvaGoalClosing.js'));
 
 const TODAY = '2026-12-23';
-const part = (name, steps = [], amount = null, unit = null, period = null) => ({ name, steps, amount, unit, period });
+const part = (name, steps = [], amount = null, unit = null, period = null, targetDate = null) => ({ name, steps, amount, unit, period, targetDate });
 const FIELDS = {
   ...EMPTY_MAYA_GOAL_FIELDS,
   name: 'Run a 5K',
@@ -219,13 +219,49 @@ const CHECKS = {
     await say('Run');
     await say('Is it hard?');
     let shown = thread();
-    assert.ok(at(shown, 'Save goal') < at(shown, 'Not hard.'));
+    assert.ok(at(shown, 'Keep going') < at(shown, 'Not hard.'));
+    assert.ok(at(shown, 'Not hard.') < at(shown, 'Save goal'));
     await say('Change it');
     shown = thread();
     assert.equal(shown.filter((item) => item.includes('Save goal')).length, 1);
     assert.ok(at(shown, 'Changed.') < at(shown, 'Run far'));
     hidden(shown, 'Run a 5K');
     assert.equal(state().review.title, 'Run far');
+  },
+  'a change to a step, sub-step, amount or date always gives a new card, ready or not': async () => {
+    const [workout, ready, signUp] = FIELDS.milestones;
+    const changes = [
+      { milestones: [...FIELDS.milestones, part('Race day', ['Pack a bag'])] },
+      { milestones: [workout, { ...ready, steps: [...ready.steps, 'Join a group'] }, signUp] },
+      { milestones: [{ ...workout, amount: 2 }, ready, signUp] },
+      { milestones: [workout, { ...ready, targetDate: '2099-03-01' }, signUp] },
+      { targetDate: '2099-07-01' },
+      { targetDate: null },
+      { type: 'adds_up', amount: 20000, unit: '$', firstStep: null },
+    ];
+    for (const change of changes) {
+      for (const readyToConfirm of [true, false]) {
+        const { say, thread, state, sent } = openChat([said(), said({ message: 'Changed.', readyToConfirm, fields: { ...FIELDS, ...change } }), said({ message: 'Hi.' })]);
+        await say('Run');
+        await say('Change it');
+        const label = JSON.stringify(change);
+        assert.equal(state().reviewAt, 5, label);
+        assert.ok(at(thread(), 'Changed.') < at(thread(), 'Workout'), label);
+        at(thread(), '[Save goal]');
+        await say('More');
+        assert.equal(sent[2].readyToConfirm, true);
+      }
+    }
+  },
+  'a step date shows on its step, can be changed and removed, and is saved': async () => {
+    const dated = { ...FIELDS, milestones: [part('Workout', [], 1, 'times', 'day', '2099-02-01'), part('Get ready', ['Buy shoes'], null, null, null, '2099-03-01'), part('Sign up', [], null, null, null, '2099-04-01'), part('Old', [], null, null, null, '2020-01-01')] };
+    const { ava, say, save, state, thread } = openChat([said({ fields: dated }), CLOSING]);
+    await say('Run');
+    assert.deepEqual(state().review.steps.map(({ targetDate }) => targetDate), [null, '2099-03-01', '2099-04-01', null]);
+    ava.edit((review) => dateStep(dateStep(review, '1', '2099-03-15'), '2', null));
+    await save();
+    at(thread(), 'Target date: Mar 15, 2099');
+    assert.deepEqual(db.goals.map((row) => [row.title, row.target_end_date]), [['Run a 5K', '2099-06-01'], ['Workout', null], ['Get ready', '2099-03-15'], ['Buy shoes', null], ['Sign up', null], ['Old', null]]);
   },
   'edits go out with his next message, and survive an answer': async () => {
     const { ava, say, sent, state } = openChat([said(), said({ readyToConfirm: true })]);
@@ -342,7 +378,10 @@ const CHECKS = {
     hidden(thread(), 'Keep going');
     await say('Run');
     let shown = thread();
-    assert.equal(at(shown, '[Save goal]'), at(shown, '[Keep going]') + 1);
+    // Save goal is pinned above the input, and nowhere else.
+    assert.deepEqual(shown.slice(-3, -1), ['[Save goal]', '<input>']);
+    assert.equal(shown.filter((item) => item.includes('Save goal')).length, 1);
+    assert.ok(at(shown, 'Sign up') < at(shown, '[Keep going]'));
     ava.setInput('Also');
     ava.keepGoing();
     ava.keepGoing();
@@ -458,6 +497,10 @@ const CHECKS = {
     assert.equal(goalAmountText({ type: 'repeats', amount: 100, unit: '$', period: 'month' }), '$100 a month');
     assert.equal(goalAmountText({ type: 'repeats', amount: 40, unit: 'times', period: 'day' }), '12 times a day');
     assert.equal(goalAmountText({ type: 'adds_up', amount: 500, unit: 'miles', period: null }), '500 miles in total');
+    assert.equal(goalAmountText({ type: 'adds_up', amount: 1000, unit: 'miles', period: null }), '1,000 miles in total');
+    for (const [amount, unit, shown] of [[20000, '$', '$20,000'], [20000, 'dollars', '$20,000'], [20000, '$ a year', '$20,000 a year'], [20000, 'dollars per year', '$20,000 per year'], [12.5, '$', '$12.50'], [900, '€', '€900']]) {
+      assert.equal(goalAmountText({ type: 'adds_up', amount, unit, period: null }), shown);
+    }
     assert.equal(goalAmountText(FIELDS), null);
   },
 };

@@ -20,7 +20,7 @@ export type AvaChatState = {
   outgoing: string | null;
   input: string;
   phase: 'idle' | 'sending' | 'retry' | 'limit' | 'crisis';
-  /** The goal summary in the thread, with his edits. Only while the goal is ready to save. */
+  /** The goal summary in the thread, with his edits. From when the goal is first ready to save. */
   review: GoalReview | null;
   /** How many messages come before the summary. */
   reviewAt: number;
@@ -109,9 +109,12 @@ export function useAvaGoalChat(options: {
       }
       switch (result.kind) {
         case 'reply': {
-          const { messages, readyToConfirm } = result.chat;
+          const { messages } = result.chat;
+          // Once there is a summary it stays until the save, also when she asks one more thing
+          // about a change: otherwise a changed amount or date would take it away.
+          const readyToConfirm = result.chat.readyToConfirm || stateRef.current.review !== null;
           const fields = withoutRemovedFirstStep(chat.fields, result.chat.fields);
-          const answered = { ...result.chat, fields };
+          const answered = { ...result.chat, fields, readyToConfirm };
           update({
             chat: answered,
             outgoing: null,

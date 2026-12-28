@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -14,6 +14,7 @@ import { AVA_KEEP_GOING, AVA_SAVE_LABEL, AVA_SUMMARY_COPY } from '../constants/m
 import { formatTargetDate } from '../lib/goalShape';
 import type { MayaGoalFields } from '../lib/mayaGoalApi';
 import {
+  dateStep,
   goalAmountText,
   removeStep,
   renameStep,
@@ -38,12 +39,11 @@ type Props = {
   /** She is answering: her reply brings the goal, so nothing changes under it. */
   waiting: boolean;
   onEdit: (change: (review: GoalReview) => GoalReview) => void;
-  onSave: () => void;
   onKeepGoing: () => void;
   /** Off while a message of his waits for Try again. */
   canKeepGoing: boolean;
-  /** At the message limit Save goal is pinned under the chat instead (AvaSaveGoal). */
-  pinned: boolean;
+  /** No more messages, so no Keep going. */
+  atLimit: boolean;
   /** A line he starts or stops editing, to keep it above the keyboard. */
   onEditLine: (line: Line | null, editing: boolean) => void;
 };
@@ -55,10 +55,9 @@ export function AvaGoalSummary({
   saving,
   waiting,
   onEdit,
-  onSave,
   onKeepGoing,
   canKeepGoing,
-  pinned,
+  atLimit,
   onEditLine,
 }: Props) {
   const saved = saving === 'saved';
@@ -132,6 +131,20 @@ export function AvaGoalSummary({
                 onChange={(value) => onEdit((current) => renameStep(current, step.id, value))}
                 onRemove={() => onEdit((current) => removeStep(current, step.id))}
               />
+              {step.targetDate ? (
+                locked ? (
+                  <Text style={[styles.plain, styles.stepDate]}>
+                    {`${AVA_SUMMARY_COPY.targetDate}: ${formatTargetDate(step.targetDate)}`}
+                  </Text>
+                ) : (
+                  <TargetDateField
+                    label={AVA_SUMMARY_COPY.targetDate}
+                    value={step.targetDate}
+                    onChange={(date) => onEdit((current) => dateStep(current, step.id, date))}
+                    style={styles.stepDate}
+                  />
+                )
+              ) : null}
               {step.steps.map((sub) => (
                 <EditableLine
                   key={sub.id}
@@ -148,35 +161,32 @@ export function AvaGoalSummary({
         </>
       ) : null}
 
-      {saved || pinned ? null : (
-        <AvaSaveGoal review={review} saving={saving} waiting={waiting} onSave={onSave}>
-          <Pressable
-            onPress={onKeepGoing}
-            disabled={locked || !canKeepGoing}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: locked || !canKeepGoing }}
-            style={({ pressed }) => [
-              styles.keepGoing,
-              (locked || !canKeepGoing) && styles.keepGoingOff,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.keepGoingText}>{AVA_KEEP_GOING.label}</Text>
-          </Pressable>
-        </AvaSaveGoal>
+      {saved || atLimit ? null : (
+        <Pressable
+          onPress={onKeepGoing}
+          disabled={locked || !canKeepGoing}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: locked || !canKeepGoing }}
+          style={({ pressed }) => [
+            styles.keepGoing,
+            (locked || !canKeepGoing) && styles.keepGoingOff,
+            pressed && styles.pressed,
+          ]}
+        >
+          <Text style={styles.keepGoingText}>{AVA_KEEP_GOING.label}</Text>
+        </Pressable>
       )}
     </View>
   );
 }
 
-/** Save goal, with the line above it when a save failed. children: a button to its left. */
+/** Save goal for the latest summary, pinned under the chat. A failed save shows a line above it. */
 export function AvaSaveGoal({
   review,
   saving,
   waiting,
   onSave,
-  children,
-}: Pick<Props, 'review' | 'saving' | 'waiting' | 'onSave'> & { children?: ReactNode }) {
+}: Pick<Props, 'review' | 'saving' | 'waiting'> & { onSave: () => void }) {
   const canSave = !waiting && saving !== 'saving' && review.title.trim().length > 0;
   return (
     <>
@@ -185,28 +195,25 @@ export function AvaSaveGoal({
           {AVA_SUMMARY_COPY.failed}
         </Text>
       ) : null}
-      <View style={styles.actions}>
-        {children}
-        <Pressable
-          onPress={onSave}
-          disabled={!canSave}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !canSave, busy: saving === 'saving' }}
-          style={({ pressed }) => [
-            styles.save,
-            !canSave && styles.saveOff,
-            pressed && styles.pressed,
-          ]}
-        >
-          {saving === 'saving' ? (
-            <ActivityIndicator color={colors.card} />
-          ) : (
-            <Text style={styles.saveText}>
-              {saving === 'failed' ? AVA_SUMMARY_COPY.retry : AVA_SAVE_LABEL}
-            </Text>
-          )}
-        </Pressable>
-      </View>
+      <Pressable
+        onPress={onSave}
+        disabled={!canSave}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !canSave, busy: saving === 'saving' }}
+        style={({ pressed }) => [
+          styles.save,
+          !canSave && styles.saveOff,
+          pressed && styles.pressed,
+        ]}
+      >
+        {saving === 'saving' ? (
+          <ActivityIndicator color={colors.card} />
+        ) : (
+          <Text style={styles.saveText}>
+            {saving === 'failed' ? AVA_SUMMARY_COPY.retry : AVA_SAVE_LABEL}
+          </Text>
+        )}
+      </Pressable>
     </>
   );
 }
@@ -391,16 +398,17 @@ const styles = StyleSheet.create({
   error: {
     ...text.rowSub,
     color: colors.amberText,
-    marginTop: space.md,
+    marginBottom: space.sm,
   },
-  actions: {
-    flexDirection: 'row',
-    gap: space.sm,
-    marginTop: space.lg,
+  stepDate: {
+    marginTop: 0,
+    borderRadius: 0,
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
   },
   keepGoing: {
-    flex: 2,
-    minHeight: 52,
+    minHeight: tap,
+    marginTop: space.lg,
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.blueBorder,
@@ -416,7 +424,6 @@ const styles = StyleSheet.create({
     color: colors.blueText,
   },
   save: {
-    flex: 3,
     minHeight: 52,
     borderRadius: radius.pill,
     backgroundColor: colors.blue,

@@ -75,7 +75,7 @@ export function AvaGoalChatView({
   const busy = saving === 'saving';
   const messageCount = chat?.messages.length ?? 0;
   const left = chat ? messagesLeft(chat) : null;
-  /** No more messages: no input, and Save goal is pinned in its place. */
+  /** No more messages: no input. */
   const atLimit = phase === 'limit' && !saved;
 
   /** Scrolls just enough to show the line being edited. */
@@ -161,13 +161,12 @@ export function AvaGoalChatView({
         anchor.hold();
         ava.edit(change);
       }}
-      onSave={save}
       onKeepGoing={() => {
         Keyboard.dismiss();
         ava.keepGoing();
       }}
       canKeepGoing={phase === 'idle'}
-      pinned={atLimit}
+      atLimit={atLimit}
       onEditLine={(line, editing) => {
         anchor.hold();
         if (editing) {
@@ -316,14 +315,22 @@ export function AvaGoalChatView({
         />
       </View>
 
-      {atLimit && review ? (
+      {/* From the first summary until the save, so it never has to be scrolled to. */}
+      {review && !saved ? (
         <View
           style={[
             styles.pinned,
-            { paddingBottom: keyboardOpen ? space.md : Math.max(insets.bottom, space.xl) },
+            atLimit && {
+              paddingBottom: keyboardOpen ? space.md : Math.max(insets.bottom, space.xl),
+            },
           ]}
         >
-          <AvaSaveGoal review={review} saving={saving} waiting={false} onSave={save} />
+          <AvaSaveGoal
+            review={review}
+            saving={saving}
+            waiting={phase === 'sending'}
+            onSave={save}
+          />
         </View>
       ) : null}
       {!saved && !atLimit && left !== null && left <= MESSAGES_LEFT_NOTE ? (
@@ -553,6 +560,7 @@ const styles = StyleSheet.create({
   },
   pinned: {
     paddingHorizontal: 20,
+    paddingTop: space.sm,
     borderTopWidth: 1,
     borderTopColor: colors.line,
     backgroundColor: colors.card,

@@ -42,6 +42,11 @@ export function sameStep(left: string, right: string): boolean {
   return stepKey(left) === stepKey(right);
 }
 
+/** The Create form doesn't take a date that has passed either. */
+export function upcomingDate(date: string | null, today: string): string | null {
+  return date && date >= today ? date : null;
+}
+
 function started(active: boolean, today: string): Pick<GoalInput, 'status' | 'actualStartDate'> {
   return active ? { status: 'active', actualStartDate: today } : { status: 'pending' };
 }
@@ -70,6 +75,7 @@ function milestoneStep(
   const activeIndex = Math.max(chosen, 0);
   return {
     title,
+    targetEndDate: repeats ? null : upcomingDate(milestone.targetDate, today),
     ...started(active, today),
     steps: [
       ...(repeats ? [repeatingStep(title, milestone, today)] : []),
@@ -81,7 +87,7 @@ function milestoneStep(
   };
 }
 
-function isRepeatingMilestone({ amount, unit, period }: MayaMilestone): boolean {
+export function isRepeatingMilestone({ amount, unit, period }: Repeat): boolean {
   return amount != null && unit != null && period != null;
 }
 
@@ -118,8 +124,7 @@ export function mayaGoalPlan(fields: MayaGoalFields, today: string): GoalTreeInp
     title,
     why: fields.why?.trim() || null,
     ...storedShape(kind, fields),
-    // The Create form doesn't take a date that has passed either.
-    targetEndDate: fields.targetDate && fields.targetDate >= today ? fields.targetDate : null,
+    targetEndDate: upcomingDate(fields.targetDate, today),
     ...started(true, today),
     steps,
   };

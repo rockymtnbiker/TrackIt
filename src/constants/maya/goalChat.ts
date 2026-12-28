@@ -42,7 +42,7 @@ export const AVA_CRISIS_COPY = {
 /** The button that saves the goal. Always a button, never something he types. */
 export const AVA_SAVE_LABEL = 'Save goal';
 
-/** Next to Save goal: sent as his own message, so she goes on with the plan. */
+/** Under the summary: sent as his own message, so she goes on with the plan. */
 export const AVA_KEEP_GOING = { label: 'Keep going', message: 'Looks right, keep going' } as const;
 
 /** Above the input near the end of the chat. Saving is named only when there is a goal to save. */

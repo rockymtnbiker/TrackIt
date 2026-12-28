@@ -21,7 +21,7 @@ export const SUB_STEPS_MAX = 6;
 export const MILESTONE_TEXT_MAX = 100;
 /** Only a fallback: the first time the goal is ready to confirm and the model wrote no message. */
 export const CONFIRM_MESSAGE =
-  'That’s a solid start, and you can build it out as you go. Take a look, adjust it, and save it when it feels right.';
+  'That’s a solid start, and you can build it out as you go. Anything you’d change?';
 const FIRST_STEP_NOTE =
   "Do not set readyToConfirm yet. The user has not agreed to a first step. Suggest one concrete first step as a question. If they just asked to save or stop, don't ask for a first step; leave it as is.";
 /** The goalSaved turn: added to the instructions, and sent as the last message. */
@@ -35,7 +35,7 @@ export const CLOSING_FALLBACK =
 const EMPTY_NOTE = 'Your last reply had an empty message. Write the message this time.';
 /** When the model writes nothing twice: the goal is already showing, or is not ready yet. */
 export const EMPTY_READY_MESSAGE =
-  "Sounds good. Save it whenever you're ready, or tell me what you'd change.";
+  "Sounds good. Is there anything you'd change or add?";
 export const EMPTY_MESSAGE = 'Tell me a little more about that.';
 const OPENAI_TIMEOUT_MS = 25_000;
 const RETRY_STATUSES = [429, 500, 502, 503, 504];
@@ -352,7 +352,7 @@ const REPLY_SCHEMA = {
               targetDate: {
                 ...NULLABLE_STRING,
                 description:
-                  'YYYY-MM-DD: when the user wants to finish this milestone, only if they gave or agreed to it; otherwise null. Always null for one that repeats.',
+                  'YYYY-MM-DD: when the user wants to finish this milestone, if they gave or agreed to it, or you are proposing it; otherwise null. Always null for one that repeats.',
               },
             },
           },

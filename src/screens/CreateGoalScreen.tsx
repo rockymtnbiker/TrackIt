@@ -449,8 +449,6 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
             onChangeText={(title) => update({ title })}
             style={styles.input}
             returnKeyType="next"
-            // With a note above, the keyboard stays down so the note is read first.
-            autoFocus={!note}
           />
 
           <Text style={styles.label}>{WHY_LABEL}</Text>

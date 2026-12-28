@@ -439,7 +439,6 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
               onChangeText={(value) => update({ title: value })}
               style={styles.input}
               returnKeyType="next"
-              autoFocus
               accessibilityLabel="Goal name"
             />
 

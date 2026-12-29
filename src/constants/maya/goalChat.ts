@@ -81,7 +81,7 @@ export const AVA_SUMMARY_COPY = {
 
 /** When her closing message can't be had. The same words as CLOSING_FALLBACK in maya-goal. */
 export const AVA_CLOSING_FALLBACK =
-  'Congratulations, your goal is in place and ready for you to act on. Want to share it with someone who can help keep you going?';
+  'Congratulations, your goal is in place and ready for you to act on. Want to share it with someone who’ll cheer you on?';
 
 export const AVA_CLOSING_COPY = {
   done: 'Done',

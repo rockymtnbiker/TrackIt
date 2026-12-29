@@ -31,7 +31,7 @@ const CLOSING_RETRY_NOTE =
   'Give your closing message now. The message must not be empty, and showSuccessTeamChoice must be true.';
 /** Her closing message when the model can't give one. */
 export const CLOSING_FALLBACK =
-  'Congratulations, your goal is in place and ready for you to act on. Want to share it with someone who can help keep you going?';
+  'Congratulations, your goal is in place and ready for you to act on. Want to share it with someone who’ll cheer you on?';
 const EMPTY_NOTE = 'Your last reply had an empty message. Write the message this time.';
 /** When the model writes nothing twice: the goal is already showing, or is not ready yet. */
 export const EMPTY_READY_MESSAGE =

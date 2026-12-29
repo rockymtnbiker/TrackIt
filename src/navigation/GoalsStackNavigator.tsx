@@ -13,6 +13,8 @@ import InvitePartnerScreen from '../screens/InvitePartnerScreen';
 import LearnArticleScreen from '../screens/LearnArticleScreen';
 import LearnScreen from '../screens/LearnScreen';
 import { HowItWorksReplayScreen } from '../screens/onboarding/HowItWorksScreen';
+import type { InviteChoice } from '../lib/avaInvite';
+import type { CommunityStackParamList } from './CommunityStackNavigator';
 import type { LearnTab } from '../constants/learn';
 import ProfileScreen from '../screens/ProfileScreen';
 
@@ -41,9 +43,9 @@ export type FinishParams = {
 
 /**
  * Invite a partner (slice 12d). returnTo 'back': after sending, go back (the goal share sheet).
- * addedGoalId: the goal just saved with Ava; its toast shows when this screen closes.
+ * overAva: opened on top of Ava's goal chat, which is a sheet, so this covers it.
  */
-export type InvitePartnerParams = { returnTo?: 'back'; addedGoalId?: string } | undefined;
+export type InvitePartnerParams = { returnTo?: 'back'; overAva?: boolean } | undefined;
 
 export type ChatParams = {
   connectionId: string;
@@ -83,7 +85,13 @@ export type TodayStackParamList = {
   GoalSetup: undefined;
   /** Version 2 Create sheet, opened by the bottom bar's +. */
   /** fromWrapUp: the reflected week; Create goal then returns to Wrap up instead of Home. */
-  CreateGoal: { fromWrapUp?: string } | undefined;
+  /** completed: set on the way back to Ava's chat from Invite a partner or coach booking. */
+  CreateGoal: { fromWrapUp?: string; completed?: InviteChoice } | undefined;
+  /** Coach booking on top of Ava's goal chat; everywhere else it opens in People. */
+  CoachBooking: CommunityStackParamList['CoachBooking'];
+  CoachWeekFull: CommunityStackParamList['CoachWeekFull'];
+  CoachPickTime: CommunityStackParamList['CoachPickTime'];
+  CoachBooked: CommunityStackParamList['CoachBooked'];
   Maya: undefined;
   Goal: GoalRouteParams;
   GoalAchieved: FinishParams['GoalAchieved'];

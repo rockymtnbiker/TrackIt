@@ -1,19 +1,19 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useReturnAfterBooking } from '../../lib/useReturnAfterBooking';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
+import { returnToAvaChat } from '../../navigation/avaChatReturn';
 import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import { colors, fonts, space, text } from '../../theme';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'CoachWeekFull'>;
 
 /**
- * Screen 23c: this week's Level up call times are full (coach_week_full). Done returns to People.
+ * Screen 23c: this week's Level up call times are full (coach_week_full). Done returns to People, or to
+ * Ava's goal chat.
  * No "Remind me Monday" yet.
  */
-export default function CoachWeekFullScreen({ navigation, route }: Props) {
-  useReturnAfterBooking(navigation, route.params?.returnTo);
+export default function CoachWeekFullScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const tabBarHeight = useFloatingTabBarHeight();
   // Done is the last item in the scroll; the padding clears the floating bar.
@@ -32,7 +32,11 @@ export default function CoachWeekFullScreen({ navigation, route }: Props) {
       </Text>
       <Text style={styles.line}>New call times open every Monday.</Text>
       <Pressable
-        onPress={() => navigation.popToTop()}
+        onPress={() => {
+          if (!returnToAvaChat(navigation)) {
+            navigation.popToTop();
+          }
+        }}
         accessibilityRole="button"
         style={({ pressed }) => [styles.done, pressed && styles.pressed]}
       >

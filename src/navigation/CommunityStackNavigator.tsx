@@ -37,7 +37,6 @@ import { HowItWorksReplayScreen } from '../screens/onboarding/HowItWorksScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import type { LearnTab } from '../constants/learn';
 import type { CoachCallKind } from '../lib/coachBookingApi';
-import type { BookingReturn } from '../lib/useReturnAfterBooking';
 import type { GroupInviteInfo } from '../lib/invitesApi';
 import type {
   ChatParams,
@@ -68,10 +67,10 @@ export type CommunityStackParamList = {
    * personal goal starts chosen.
    */
   CoachBooking:
-    | { kind?: CoachCallKind; preselectGoalIds?: string[]; returnTo?: BookingReturn }
+    | { kind?: CoachCallKind; preselectGoalIds?: string[] }
     | undefined;
-  /** Screen 23c: this week's call times are full. Done returns to People, or to returnTo. */
-  CoachWeekFull: { returnTo?: BookingReturn } | undefined;
+  /** Screen 23c: this week's call times are full. Done returns to People. */
+  CoachWeekFull: undefined;
   /** Screen 23: the Cal.com page for the pending booking (bookingId is sent as trackit_ref). */
   CoachPickTime: { bookingId: string; kind?: CoachCallKind };
   /** Screen 24, after Cal.com confirms. Done returns to People; no back. */

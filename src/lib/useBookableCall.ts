@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
+import { bookableCall, type BookableCall } from './avaInvite';
 import { getMyCoachHistory, type CoachHistory } from './coachBookingApi';
-import { bookableCall, type BookableCall } from './mayaGoalClosing';
 import { useCoachAvailable } from './useCoachAvailable';
 
 /**

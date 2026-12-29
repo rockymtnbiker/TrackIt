@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Goal } from '../types/goal';
 import { createGoalTree, updateGoalTree, type LinkedGoal } from './goalTreeApi';
 import { todayLocal } from './localDate';
-import type { MayaGoalChat, MayaGoalFields } from './mayaGoalApi';
+import type { MayaGoalChat } from './mayaGoalApi';
 import { goalChanged, messagesLeft, openMayaGoalChat, sendMayaTurn } from './mayaGoalChat';
 import { linkPlan, sameGoal, withNewIds } from './mayaGoalLink';
 import { mayaGoalPlan } from './mayaGoalPlan';
@@ -30,8 +30,6 @@ export type AvaChatState = {
   saving: 'no' | 'saving' | 'failed' | 'saved';
   /** The goal, from the first save on. */
   savedGoal: Goal | null;
-  /** He tapped Done: nothing changes any more. */
-  finished: boolean;
 };
 
 /** What the first save made, and how it was last saved. */
@@ -45,8 +43,6 @@ type SavedGoal = {
   created: Set<string>;
   /** A save of changes failed, so the rows may be neither as before nor as now. */
   unsure: boolean;
-  fields: MayaGoalFields;
-  review: GoalReview;
 };
 
 const CLOSED: AvaChatState = {
@@ -59,7 +55,6 @@ const CLOSED: AvaChatState = {
   away: false,
   saving: 'no',
   savedGoal: null,
-  finished: false,
 };
 
 /** A message that got no reply, back in the input before anything typed since. */
@@ -87,8 +82,6 @@ export function useAvaGoalChat(options: {
   onUnavailable: (chat: MayaGoalChat, text: string) => void;
   /** After every save, also of changes. */
   onSaved: (goal: Goal) => void;
-  /** Done, after a save. chat: the whole chat, with the fields that were saved. */
-  onFinished: (goal: Goal, chat: MayaGoalChat) => void;
 }) {
   const [state, setState] = useState<AvaChatState>(CLOSED);
   const stateRef = useRef(state);
@@ -97,7 +90,7 @@ export function useAvaGoalChat(options: {
   /** Replies to an earlier turn are ignored. */
   const turnRef = useRef(0);
   /**
-   * While it saves and after Done. Set at once, before React draws the button as off, so a double
+   * While it saves and once he is leaving. Set at once, before React draws the button as off, so a double
    * tap saves one goal.
    */
   const lockedRef = useRef(false);
@@ -289,8 +282,7 @@ export function useAvaGoalChat(options: {
       update({ saving: 'failed' });
       return false;
     }
-    const { fields } = chat;
-    savedRef.current = { day, tree, current: tree, created, unsure: false, fields, review };
+    savedRef.current = { day, tree, current: tree, created, unsure: false };
     lockedRef.current = false;
     update({ chat, saving: 'saved', savedGoal: goal });
     optionsRef.current.onSaved(goal);
@@ -298,13 +290,12 @@ export function useAvaGoalChat(options: {
   }, [update]);
 
   /**
-   * Done, after a save: ends the chat with the goal as it was saved. Changes since then are dropped,
-   * and so is a message still waiting for its reply.
+   * He is leaving after a save: the goal stays as it was saved. Changes since then are dropped, and
+   * so is a message still waiting for its reply.
    */
   const finish = useCallback(() => {
     const saved = savedRef.current;
-    const { chat, savedGoal } = stateRef.current;
-    if (!saved || !chat || !savedGoal || lockedRef.current) {
+    if (!saved || lockedRef.current) {
       return;
     }
     lockedRef.current = true;
@@ -314,19 +305,7 @@ export function useAvaGoalChat(options: {
       const { tree, created } = saved;
       void updateGoalTree(tree, { saved: null, created }).catch(() => undefined);
     }
-    const { fields, review } = saved;
-    const ended = { ...chat, fields };
-    update({
-      chat: ended,
-      review,
-      outgoing: null,
-      phase: 'idle',
-      away: false,
-      saving: 'saved',
-      finished: true,
-    });
-    optionsRef.current.onFinished(savedGoal, ended);
-  }, [update]);
+  }, []);
 
   /** Drops a message still waiting for its reply back into the input, so a save can go ahead. */
   const stopWaiting = useCallback(() => {

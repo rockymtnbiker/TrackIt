@@ -12,6 +12,7 @@ export const AVA_CHAT_COPY = {
   row: 'Set up with Ava',
   rowSub: "Answer a few questions and she'll help you build it.",
   skip: 'Skip',
+  cancel: 'Cancel',
   placeholder: 'Type your answer',
   footer: "Ava works with your goals only. Chats aren't saved.",
   retry: "That didn't go through. Check your connection and try again.",
@@ -45,8 +46,10 @@ export const AVA_SAVE_LABEL = 'Save goal';
 /** The same button once the goal is saved and something in it changed. */
 export const AVA_SAVE_CHANGES_LABEL = 'Save changes';
 
-/** Done with changes that aren't saved. */
+/** Close with changes that aren't saved. */
 export const AVA_UNSAVED_COPY = {
+  /** At the top right while there are changes that aren't saved. */
+  close: 'Close',
   title: 'Save your changes?',
   message: 'You changed your goal since you last saved it.',
   save: 'Save',
@@ -79,16 +82,13 @@ export const AVA_SUMMARY_COPY = {
   limitSaved: "That's as far as this chat goes. Your goal is saved. Tap Done when you're ready.",
 } as const;
 
-/** When her closing message can't be had. The same words as CLOSING_FALLBACK in maya-goal. */
-export const AVA_CLOSING_FALLBACK =
-  'Congratulations, your goal is in place and ready for you to act on. Want to share it with someone who’ll cheer you on?';
+/** The big button once the goal is saved and nothing has changed since. */
+export const AVA_DONE_LABEL = 'Done';
 
-export const AVA_CLOSING_COPY = {
-  done: 'Done',
+/** The invitation card above Done. */
+export const AVA_INVITE_COPY = {
+  ask: "Want to share it with someone who'll cheer you on?",
+  /** The invite shares nothing, this goal included. He shares goals himself afterwards. */
   invite: 'Invite a partner',
-  /** True: the invite shares nothing, this goal included. He shares goals himself afterwards. */
-  inviteLine: 'Invite someone to cheer you on. You choose what they see.',
   coach: 'Book a coach call',
-  skip: 'Skip for now',
-  skipLine: 'You can do this later from the goal.',
 } as const;

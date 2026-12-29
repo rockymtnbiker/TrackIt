@@ -48,6 +48,10 @@ import GoalScreen from '../screens/goal/GoalScreenV2';
 import GoalAchievedScreen from '../screens/goal/GoalAchievedScreen';
 import GoalClosedScreen from '../screens/goal/GoalClosedScreen';
 import GoalSetupScreen from '../screens/GoalSetupScreen';
+import CoachBookedScreen from '../screens/coach/CoachBookedScreen';
+import CoachGoalPickScreen from '../screens/coach/CoachGoalPickScreen';
+import CoachPickTimeScreen from '../screens/coach/CoachPickTimeScreen';
+import CoachWeekFullScreen from '../screens/coach/CoachWeekFullScreen';
 import InvitePartnerScreen from '../screens/InvitePartnerScreen';
 import CreateGoalScreen from '../screens/CreateGoalScreen';
 import { GoalAddedToast } from '../components/GoalAddedToast';
@@ -336,6 +340,8 @@ function createSlidingTabNavigator<
 
 const Tab = createSlidingTabNavigator<RootTabParamList>();
 const TodayStack = createNativeStackNavigator<TodayStackParamList>();
+/** Opened from Ava's goal chat: covers its sheet, so the chat stays as it is underneath. */
+const overAva = { headerShown: false, presentation: 'fullScreenModal' } as const;
 const DashboardStack = createNativeStackNavigator<DashboardStackParamList>();
 
 /** Keeps the same stack header chrome bottom tabs previously provided. */
@@ -377,7 +383,15 @@ function TodayStackNavigator() {
       <TodayStack.Screen
         name="InvitePartner"
         component={InvitePartnerScreen}
-        options={{ headerShown: false }}
+        options={({ route }) => (route.params?.overAva ? overAva : { headerShown: false })}
+      />
+      <TodayStack.Screen name="CoachBooking" component={CoachGoalPickScreen} options={overAva} />
+      <TodayStack.Screen name="CoachWeekFull" component={CoachWeekFullScreen} options={overAva} />
+      <TodayStack.Screen name="CoachPickTime" component={CoachPickTimeScreen} options={overAva} />
+      <TodayStack.Screen
+        name="CoachBooked"
+        component={CoachBookedScreen}
+        options={{ ...overAva, gestureEnabled: false }}
       />
       <TodayStack.Screen
         name="Chat"
@@ -445,7 +459,15 @@ function ProgressStackNavigator() {
       <TodayStack.Screen
         name="InvitePartner"
         component={InvitePartnerScreen}
-        options={{ headerShown: false }}
+        options={({ route }) => (route.params?.overAva ? overAva : { headerShown: false })}
+      />
+      <TodayStack.Screen name="CoachBooking" component={CoachGoalPickScreen} options={overAva} />
+      <TodayStack.Screen name="CoachWeekFull" component={CoachWeekFullScreen} options={overAva} />
+      <TodayStack.Screen name="CoachPickTime" component={CoachPickTimeScreen} options={overAva} />
+      <TodayStack.Screen
+        name="CoachBooked"
+        component={CoachBookedScreen}
+        options={{ ...overAva, gestureEnabled: false }}
       />
       <TodayStack.Screen
         name="Chat"

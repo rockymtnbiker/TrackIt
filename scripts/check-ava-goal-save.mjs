@@ -269,9 +269,7 @@ const CHECKS = {
     assert.deepEqual(await askMayaGoal(chat, { firstGoal: true, coachBookable: true }), reply);
     assert.match(sent.today, /^\d{4}-\d{2}-\d{2}$/);
     delete sent.today;
-    assert.deepEqual(sent, { name: 'maya-goal', ...chat, firstGoal: true, coachBookable: true, goalSaved: false });
-    await askMayaGoal(chat, { firstGoal: true, coachBookable: true, goalSaved: true });
-    assert.equal(sent.goalSaved, true);
+    assert.deepEqual(sent, { name: 'maya-goal', ...chat, firstGoal: true, coachBookable: true });
   },
   'anything that goes wrong is unavailable, never an error': async () => {
     const answers = [

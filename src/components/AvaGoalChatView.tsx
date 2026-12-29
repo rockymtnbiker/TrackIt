@@ -11,51 +11,48 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AVA_CHAT_COPY, AVA_CLOSING_COPY, AVA_SUMMARY_COPY, avaMessagesLeft } from '../constants/maya/goalChat';
+import { AVA_CHAT_COPY, AVA_SUMMARY_COPY, AVA_UNSAVED_COPY, avaMessagesLeft } from '../constants/maya/goalChat';
+import type { InviteChoice } from '../lib/avaInvite';
 import { createChatAnchor } from '../lib/chatAnchor';
 import { MAYA_MESSAGE_MAX, MESSAGES_LEFT_NOTE, messagesLeft } from '../lib/mayaGoalChat';
-import type { ClosingChoice, MayaClosing } from '../lib/mayaGoalClosing';
 import { MayaScrollJump } from '../lib/mayaTurnScroll';
 import type { useAvaGoalChat } from '../lib/useAvaGoalChat';
 import { colors, fonts, space, tap } from '../theme';
 import { withReadableDates } from '../utils/date';
 import { AvaGoalSummary, AvaSaveGoal } from './AvaGoalSummary';
-import { AvaSuccessTeam } from './AvaSuccessTeam';
+import { AvaInviteCard } from './AvaInviteCard';
 
 type Props = {
   ava: ReturnType<typeof useAvaGoalChat>;
-  /** After Done. null while her closing message is on its way. */
-  closing: MayaClosing | null;
-  /** The Success Team buttons; empty: Done at the top is the way out. */
-  choices: ClosingChoice[];
+  /** The invitation card's buttons after a save; empty: no card. */
+  choices: { key: InviteChoice; label: string }[];
   /** The keyboard covers the sheet's bottom, so the home indicator needs no room. */
   keyboardOpen: boolean;
   onCancel: () => void;
   /** Skip, and the button at the chat's limit: the normal form, with what he has so far. */
   onForm: () => void;
-  /** Done at the top, from the first save on. */
+  /** The big button once everything is saved. */
   onDone: () => void;
-  /** Skip for now, under her closing message. */
-  onLeave: () => void;
+  /** At the top right while there are changes that aren't saved. */
+  onClose: () => void;
   onInvite: () => void;
   onBookCoach: () => Promise<void>;
 };
 
 /**
  * Ava's goal-creation chat (slices 15a2-2 and 15a2-5), in board 17's style, inside the Create sheet.
- * Everything happens in the thread: the goal summary, and after Done her closing message and the buttons.
- * Save goal is pinned above the input, and saving leaves the chat open.
+ * The goal summary is in the thread. Pinned above the input: Save goal, which becomes Done, and after a
+ * save the invitation card. Saving leaves the chat open.
  * Messages are plain text: nothing in them is ever a link.
  */
 export function AvaGoalChatView({
   ava,
-  closing,
   choices,
   keyboardOpen,
   onCancel,
   onForm,
   onDone,
-  onLeave,
+  onClose,
   onInvite,
   onBookCoach,
 }: Props) {
@@ -64,7 +61,6 @@ export function AvaGoalChatView({
   const frameRef = useRef<ComponentRef<typeof View>>(null);
   const threadRef = useRef<ComponentRef<typeof View>>(null);
   const replyRef = useRef<ComponentRef<typeof View>>(null);
-  const closingRef = useRef<ComponentRef<typeof View>>(null);
   const [more, setMore] = useState(false);
   const [anchor] = useState(() =>
     createChatAnchor({
@@ -76,7 +72,7 @@ export function AvaGoalChatView({
   const lineRef = useRef<ComponentRef<typeof View> | null>(null);
   /** Off once he scrolls away from that line, until he types in it again. */
   const revealRef = useRef(true);
-  const { chat, outgoing, input, phase, review, reviewAt, away, saving, savedGoal, finished } = ava;
+  const { chat, outgoing, input, phase, review, reviewAt, away, saving, savedGoal } = ava;
   /** Saved, and nothing changed since. */
   const saved = saving === 'saved';
   const everSaved = savedGoal !== null;
@@ -84,7 +80,7 @@ export function AvaGoalChatView({
   const messageCount = chat?.messages.length ?? 0;
   const left = chat ? messagesLeft(chat) : null;
   /** No more messages: no input. */
-  const atLimit = phase === 'limit' && !finished;
+  const atLimit = phase === 'limit';
 
   /** Scrolls just enough to show the line being edited. */
   const revealLine = () => {
@@ -125,18 +121,12 @@ export function AvaGoalChatView({
       return;
     }
     lineRef.current = null;
-    if (finished) {
-      if (closing?.kind === 'message') {
-        anchorTo(closingRef.current);
-      } else {
-        anchor.hold();
-      }
-    } else if (seen && messageCount > seen.messageCount && !outgoing && replyRef.current) {
+    if (seen && messageCount > seen.messageCount && !outgoing && replyRef.current) {
       anchorTo(replyRef.current);
     } else {
       anchor.follow();
     }
-  }, [messageCount, outgoing, phase, away, finished, closing]);
+  }, [messageCount, outgoing, phase, away]);
 
   // The scroll view is still shrinking when its layout event arrives, so settle again once the
   // keyboard is up.
@@ -164,7 +154,6 @@ export function AvaGoalChatView({
       fields={chat.fields}
       saving={saving}
       waiting={phase === 'sending'}
-      finished={finished}
       onEdit={(change) => {
         revealRef.current = true;
         anchor.hold();
@@ -190,15 +179,12 @@ export function AvaGoalChatView({
         {everSaved ? (
           <View style={styles.headerButton} />
         ) : (
-          <Pressable
-            onPress={onCancel}
+          <HeaderLink
+            label={AVA_CHAT_COPY.skip}
+            hint="Skip to the form"
             disabled={busy}
-            accessibilityRole="button"
-            hitSlop={space.sm}
-            style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}
-          >
-            <Text style={styles.headerLink}>Cancel</Text>
-          </Pressable>
+            onPress={onForm}
+          />
         )}
         <View style={styles.name}>
           <Ionicons name="sparkles" size={20} color={colors.purpleText} />
@@ -206,21 +192,17 @@ export function AvaGoalChatView({
             Ava
           </Text>
         </View>
-        {/* From the first save on, Done: also while her closing message is on its way. */}
-        <Pressable
-          onPress={everSaved ? onDone : onForm}
-          disabled={busy}
-          accessibilityRole="button"
-          accessibilityLabel={everSaved ? AVA_CLOSING_COPY.done : 'Skip to the form'}
-          hitSlop={space.sm}
-          style={({ pressed }) => [
-            styles.headerButton,
-            styles.headerRight,
-            pressed && styles.pressed,
-          ]}
-        >
-          <Text style={styles.headerLink}>{everSaved ? AVA_CLOSING_COPY.done : AVA_CHAT_COPY.skip}</Text>
-        </Pressable>
+        {/* Everything saved: Done, below, is the way out. */}
+        {saved ? (
+          <View style={styles.headerButton} />
+        ) : (
+          <HeaderLink
+            label={everSaved ? AVA_UNSAVED_COPY.close : AVA_CHAT_COPY.cancel}
+            disabled={busy}
+            onPress={everSaved ? onClose : onCancel}
+            right
+          />
+        )}
       </View>
 
       <View ref={frameRef} style={styles.scroll} collapsable={false}>
@@ -254,7 +236,7 @@ export function AvaGoalChatView({
           <View
             ref={threadRef}
             collapsable={false}
-            style={[styles.content, (finished || (atLimit && !review)) && { paddingBottom: insets.bottom + space.xl }]}
+            style={[styles.content, atLimit && !review && { paddingBottom: insets.bottom + space.xl }]}
           >
             {chat?.messages.map((message, index) => (
               // Messages are only ever added at the end.
@@ -294,34 +276,18 @@ export function AvaGoalChatView({
               <Notice text={saved ? AVA_SUMMARY_COPY.awaySaved : AVA_SUMMARY_COPY.away} />
             ) : null}
 
-            {finished ? (
-              closing?.kind === 'message' ? (
-                <>
-                  <AvaBubble boxRef={closingRef} text={closing.message} />
-                  <AvaSuccessTeam
-                    choices={choices}
-                    onInvite={onInvite}
-                    onBookCoach={onBookCoach}
-                    onSkip={onLeave}
-                  />
-                </>
-              ) : (
-                <AvaTyping />
-              )
-            ) : (
-              <Text style={styles.footer}>{AVA_CHAT_COPY.footer}</Text>
-            )}
+            <Text style={styles.footer}>{AVA_CHAT_COPY.footer}</Text>
           </View>
         </ScrollView>
         <MayaScrollJump
           visible={more}
           onPress={anchor.jump}
-          bottom={finished || (atLimit && !review) ? undefined : space.sm}
+          bottom={atLimit && !review ? undefined : space.sm}
         />
       </View>
 
-      {/* From the first summary until Done, so it never has to be scrolled to. */}
-      {review && !finished ? (
+      {/* From the first summary on, so it never has to be scrolled to. */}
+      {review ? (
         <View
           style={[
             styles.pinned,
@@ -330,21 +296,25 @@ export function AvaGoalChatView({
             },
           ]}
         >
+          {everSaved && !keyboardOpen && choices.length > 0 ? (
+            <AvaInviteCard choices={choices} onInvite={onInvite} onBookCoach={onBookCoach} />
+          ) : null}
           <AvaSaveGoal
             review={review}
             saving={saving}
             waiting={phase === 'sending'}
             again={everSaved}
             onSave={save}
+            onDone={onDone}
           />
         </View>
       ) : null}
-      {!finished && !atLimit && left !== null && left <= MESSAGES_LEFT_NOTE ? (
+      {!atLimit && left !== null && left <= MESSAGES_LEFT_NOTE ? (
         <Text style={styles.left} accessibilityLiveRegion="polite">
           {avaMessagesLeft(left, review !== null && !saved)}
         </Text>
       ) : null}
-      {finished || atLimit ? null : (
+      {atLimit ? null : (
         <View
           style={[
             styles.composer,
@@ -380,6 +350,38 @@ export function AvaGoalChatView({
         </View>
       )}
     </View>
+  );
+}
+
+function HeaderLink({
+  label,
+  hint,
+  disabled,
+  onPress,
+  right = false,
+}: {
+  label: string;
+  /** Read out instead of the label. */
+  hint?: string;
+  disabled: boolean;
+  onPress: () => void;
+  right?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={hint ?? label}
+      hitSlop={space.sm}
+      style={({ pressed }) => [
+        styles.headerButton,
+        right && styles.headerRight,
+        pressed && styles.pressed,
+      ]}
+    >
+      <Text style={styles.headerLink}>{label}</Text>
+    </Pressable>
   );
 }
 

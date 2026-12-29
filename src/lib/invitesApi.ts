@@ -223,23 +223,25 @@ export function partnerInviteText(name: string, code: string): string {
  * Opens Messages with the text (and the number when there is one). The number is used only for
  * this URL; it is never stored. Falls back to the share sheet where Messages can't open.
  */
-export async function openInviteMessage(text: string, phone?: string): Promise<void> {
+export async function openInviteMessage(text: string, phone?: string): Promise<boolean> {
   const number = (phone ?? '').replace(/[^\d+]/g, '');
   const separator = Platform.OS === 'ios' ? '&' : '?';
   const url = `sms:${number}${separator}body=${encodeURIComponent(text)}`;
   try {
     await Linking.openURL(url);
+    return true;
   } catch {
-    await shareInviteText(text);
+    return shareInviteText(text);
   }
 }
 
-/** "Share an invite link instead": the system share sheet. */
-export async function shareInviteText(text: string): Promise<void> {
+/** "Share an invite link instead": the system share sheet. False: closed without sharing. */
+export async function shareInviteText(text: string): Promise<boolean> {
   try {
-    await Share.share({ message: text });
+    const { action } = await Share.share({ message: text });
+    return action !== Share.dismissedAction;
   } catch {
-    // The share sheet was dismissed.
+    return false;
   }
 }
 

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomSheet } from '../components/BottomSheet';
@@ -12,9 +12,9 @@ import {
   partnerInviteText,
   shareInviteText,
 } from '../lib/invitesApi';
-import { showGoalAddedToastWhenActive } from '../lib/goalAddedToast';
 import { pickContact, type PickedContact } from '../lib/phoneContacts';
 import { useKeyboardOpen } from '../lib/useKeyboardOpen';
+import { returnToAvaChat } from '../navigation/avaChatReturn';
 import type { CommunityStackParamList } from '../navigation/CommunityStackNavigator';
 import { useFloatingTabBarHeight } from '../navigation/FloatingTabBar';
 import { colors, fonts, radius, space, tap } from '../theme';
@@ -49,15 +49,6 @@ export default function InvitePartnerScreen({ navigation, route }: Props) {
     navigation.setOptions({ headerShown: false });
   }, [navigation]);
 
-  const addedGoalId = route.params?.addedGoalId;
-  useEffect(
-    () =>
-      addedGoalId
-        ? navigation.addListener('beforeRemove', () => showGoalAddedToastWhenActive(addedGoalId))
-        : undefined,
-    [navigation, addedGoalId],
-  );
-
   const pickFromContacts = async () => {
     const picked = await pickContact();
     if (!picked) {
@@ -73,9 +64,17 @@ export default function InvitePartnerScreen({ navigation, route }: Props) {
     }
   };
 
-  // From the goal share sheet: back to it. Otherwise: People.
-  const backToPeople = () =>
-    route.params?.returnTo === 'back' ? navigation.goBack() : navigation.popTo('CommunityMain');
+  // From Ava's goal chat or the goal share sheet: back to it. Otherwise: People.
+  const leave = (sent: boolean) => {
+    if (returnToAvaChat(navigation, sent ? 'invite' : undefined)) {
+      return;
+    }
+    if (route.params?.returnTo === 'back') {
+      navigation.goBack();
+    } else {
+      navigation.popTo('CommunityMain');
+    }
+  };
 
   const send = async (how: 'send' | 'share') => {
     if (busy) {
@@ -92,13 +91,9 @@ export default function InvitePartnerScreen({ navigation, route }: Props) {
       return;
     }
     const text = partnerInviteText(trimmedName, code);
-    if (how === 'send') {
-      await openInviteMessage(text, phone);
-    } else {
-      await shareInviteText(text);
-    }
+    const sent = await (how === 'send' ? openInviteMessage(text, phone) : shareInviteText(text));
     setBusy(null);
-    backToPeople();
+    leave(sent);
   };
 
   return (

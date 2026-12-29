@@ -10,7 +10,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { AVA_SAVE_CHANGES_LABEL, AVA_SAVE_LABEL, AVA_SUMMARY_COPY } from '../constants/maya/goalChat';
+import { AVA_DONE_LABEL, AVA_SAVE_CHANGES_LABEL, AVA_SAVE_LABEL, AVA_SUMMARY_COPY } from '../constants/maya/goalChat';
 import { formatTargetDate } from '../lib/goalShape';
 import type { MayaGoalFields } from '../lib/mayaGoalApi';
 import {
@@ -38,8 +38,6 @@ type Props = {
   saving: AvaChatState['saving'];
   /** She is answering: her reply brings the goal, so nothing changes under it. */
   waiting: boolean;
-  /** After Done: only to read. */
-  finished: boolean;
   onEdit: (change: (review: GoalReview) => GoalReview) => void;
   /** A line he starts or stops editing, to keep it above the keyboard. */
   onEditLine: (line: Line | null, editing: boolean) => void;
@@ -51,18 +49,15 @@ export function AvaGoalSummary({
   fields,
   saving,
   waiting,
-  finished,
   onEdit,
   onEditLine,
 }: Props) {
-  const locked = waiting || saving === 'saving' || finished;
+  const locked = waiting || saving === 'saving';
   const amount = goalAmountText(fields);
-  const line = { locked, finished, onEditLine };
+  const line = { locked, onEditLine };
 
   return (
     <View style={styles.summary}>
-      {finished ? <Text style={[styles.saved, styles.savedText]}>{AVA_SUMMARY_COPY.saved}</Text> : null}
-
       <Text style={styles.label}>{AVA_SUMMARY_COPY.goal}</Text>
       <EditableLine
         {...line}
@@ -154,8 +149,8 @@ export function AvaGoalSummary({
 }
 
 /**
- * Pinned under the chat: Save goal, then "Saved ✓", then Save changes once something is different.
- * A failed save shows a line above it.
+ * The big button pinned under the chat: Save goal, then Done with a small "Saved ✓" above it, and
+ * Save changes while something is different. A failed save shows a line above it.
  */
 export function AvaSaveGoal({
   review,
@@ -163,17 +158,27 @@ export function AvaSaveGoal({
   waiting,
   again,
   onSave,
+  onDone,
 }: Pick<Props, 'review' | 'saving' | 'waiting'> & {
   /** The goal was saved before, so this saves changes to it. */
   again: boolean;
   onSave: () => void;
+  onDone: () => void;
 }) {
   if (saving === 'saved') {
     return (
-      // As tall as the button, so nothing moves.
-      <View style={styles.savedPill} accessible accessibilityLiveRegion="polite">
-        <Text style={styles.savedText}>{AVA_SUMMARY_COPY.saved}</Text>
-      </View>
+      <>
+        <Text style={styles.savedText} accessibilityLiveRegion="polite">
+          {AVA_SUMMARY_COPY.saved}
+        </Text>
+        <Pressable
+          onPress={onDone}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.save, pressed && styles.pressed]}
+        >
+          <Text style={styles.saveText}>{AVA_DONE_LABEL}</Text>
+        </Pressable>
+      </>
     );
   }
   const canSave = !waiting && saving !== 'saving' && review.title.trim().length > 0;
@@ -218,7 +223,6 @@ function EditableLine({
   placeholder,
   maxLength,
   locked,
-  finished,
   onChange,
   onRemove,
   onEditLine,
@@ -230,7 +234,6 @@ function EditableLine({
   placeholder?: string;
   maxLength: number;
   locked: boolean;
-  finished: boolean;
   onChange: (value: string) => void;
   onRemove?: () => void;
   onEditLine: (line: Line | null, editing: boolean) => void;
@@ -280,16 +283,16 @@ function EditableLine({
             setTyped(value);
           }}
           disabled={locked}
-          accessibilityRole={finished ? 'text' : 'button'}
+          accessibilityRole="button"
           accessibilityLabel={shown || placeholder}
           accessibilityHint={locked ? undefined : 'Edits this line'}
           style={({ pressed }) => [styles.read, pressed && styles.pressed]}
         >
           <Text style={[styles.words, !value && styles.missing]}>{shown || placeholder}</Text>
-          {finished ? null : <Ionicons name="pencil" size={14} color={colors.muted} />}
+          <Ionicons name="pencil" size={14} color={colors.muted} />
         </Pressable>
       )}
-      {onRemove && !finished ? (
+      {onRemove ? (
         <Pressable
           onPress={() => {
             onEditLine(lineRef.current, false);
@@ -315,12 +318,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     backgroundColor: colors.bg,
   },
-  saved: {
-    marginTop: space.md,
-  },
   savedText: {
-    ...text.rowTitle,
+    ...text.rowSub,
     color: colors.greenText,
+    textAlign: 'center',
+    marginBottom: space.xs,
   },
   label: {
     ...text.label,
@@ -395,11 +397,6 @@ const styles = StyleSheet.create({
     borderRadius: 0,
     borderTopWidth: 1,
     borderTopColor: colors.divider,
-  },
-  savedPill: {
-    minHeight: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   save: {
     minHeight: 52,

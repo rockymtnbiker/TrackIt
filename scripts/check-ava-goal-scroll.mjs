@@ -193,7 +193,7 @@ const CHECKS = {
     chat.anchor.settle();
     assert.equal(chat.screen.y, 560);
   },
-  'Save moves nothing; her closing message anchors to its top, buttons under it': () => {
+  'Save moves nothing; her next message anchors to its top': () => {
     const chat = open();
     chat.send();
     chat.reply(1040, 1900);

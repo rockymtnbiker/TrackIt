@@ -108,15 +108,13 @@ function isReply(data: unknown): data is MayaGoalReply {
 
 /**
  * Sends the chat and returns her reply. Never throws: anything that goes wrong is unavailable.
- * goalSaved: the one turn right after the save, which returns her closing message.
+ * The function can also write a closing message (goalSaved); the app stopped asking in slice 15a2-11.
  */
 export async function askMayaGoal(
   chat: MayaGoalChat,
   options: {
     firstGoal: boolean;
     coachBookable: boolean;
-    goalSaved?: boolean;
-    timeoutMs?: number;
   },
 ): Promise<MayaGoalReply | MayaGoalUnavailable> {
   try {
@@ -128,10 +126,9 @@ export async function askMayaGoal(
         readyToConfirm: chat.readyToConfirm,
         firstGoal: options.firstGoal,
         coachBookable: options.coachBookable,
-        goalSaved: options.goalSaved === true,
         today: todayLocal(),
       },
-      timeout: options.timeoutMs ?? TIMEOUT_MS,
+      timeout: TIMEOUT_MS,
     });
     if (!error && isReply(data)) {
       return {

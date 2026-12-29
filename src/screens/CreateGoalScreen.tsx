@@ -34,18 +34,16 @@ import {
   opensOnAva,
 } from '../lib/mayaGoalChat';
 import { newGoalDraft, newGoalFields, WHY_LABEL, type NewGoalDraft } from '../lib/newGoal';
-import { closingChoices } from '../lib/mayaGoalClosing';
-import { startCoachBooking } from '../lib/startCoachBooking';
+import { inviteChoices, type InviteChoice } from '../lib/avaInvite';
+import { coachBookingStart } from '../lib/startCoachBooking';
 import { recordWrapChange } from '../lib/reflect/wrapChanges';
 import { todayLocal } from '../lib/localDate';
 import { KINDS } from '../lib/goalShape';
 import { useAvaGoalChat } from '../lib/useAvaGoalChat';
-import { useAvaGoalClosing } from '../lib/useAvaGoalClosing';
 import { useKeyboardOpen } from '../lib/useKeyboardOpen';
 import { useBookableCall } from '../lib/useBookableCall';
 import type { TodayStackParamList } from '../navigation/GoalsStackNavigator';
 import { leaveGoalFlow } from '../navigation/leaveGoalFlow';
-import { navigationRef } from '../navigation/navigationRef';
 import { colors, radius, space, tap, text } from '../theme';
 
 type Props = NativeStackScreenProps<TodayStackParamList, 'CreateGoal'>;
@@ -118,13 +116,22 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
   const { settings, loading: settingsLoading } = useSettings();
   const goalCount = useGoalCount();
   const bookableCall = useBookableCall(SHOW_AVA_GOAL_CHAT);
-  const coachBookable = bookableCall !== null;
+  // Invite a partner and booking open on top of this sheet, so the chat is as he left it when they
+  // close. What he finished there comes back as a param, and isn't offered again.
+  const [completed, setCompleted] = useState<InviteChoice[]>([]);
+  const justCompleted = route.params?.completed;
+  useEffect(() => {
+    if (justCompleted) {
+      setCompleted((current) => [...current, justCompleted]);
+    }
+  }, [justCompleted]);
+
+  const coachBookable = bookableCall !== null && !completed.includes('coach');
   /** null until it is known whether the sheet opens on Ava. */
   const [view, setView] = useState<'form' | 'ava' | null>(
     SHOW_AVA_GOAL_CHAT && !fromWrapUp ? null : 'form',
   );
   const [note, setNote] = useState<string | null>(null);
-  const closing = useAvaGoalClosing({ firstGoal: goalCount === 0, coachBookable });
   const ava = useAvaGoalChat({
     firstGoal: goalCount === 0,
     coachBookable,
@@ -138,7 +145,6 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
         recordWrapChange(fromWrapUp, { kind: 'newGoal', goalId: goal.id, title: goal.title });
       }
     },
-    onFinished: (goal, chat) => void closing.start(goal, chat),
   });
   const { open: openAva } = ava;
   const savedGoalId = ava.savedGoal?.id ?? null;
@@ -164,10 +170,9 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
   }, [view, settingsLoading, goalCount, settings.mayaLevel, fromWrapUp, openAva]);
 
   // Chats aren't saved: once he has written something, a swipe down can't close the sheet. After a
-  // save, Done is the way out, so changes he hasn't saved aren't lost without asking.
+  // save, Done or Close is the way out, so changes he hasn't saved aren't lost without asking.
   const chatStarted = ava.outgoing !== null || (ava.chat?.messages.length ?? 0) > 1;
-  const holdSheet =
-    view === 'ava' && !ava.finished && (chatStarted || ava.phase === 'crisis');
+  const holdSheet = view === 'ava' && (chatStarted || ava.phase === 'crisis');
   useEffect(() => {
     navigation.setOptions({ gestureEnabled: !holdSheet });
   }, [navigation, holdSheet]);
@@ -232,72 +237,7 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
 
   /** Set by the first way out after the save, so a second tap does nothing. */
   const leftSavedRef = useRef(false);
-  const inCrisis = ava.phase === 'crisis' || closing.closing?.kind === 'crisis';
-
-  /** Done after a save: her closing message first, and after that (or while it loads) out. */
-  const done = () => {
-    if (ava.finished) {
-      if (savedGoalId) {
-        finishSaved(savedGoalId);
-      }
-      return;
-    }
-    Keyboard.dismiss();
-    if (ava.saving === 'saved') {
-      ava.finish();
-      return;
-    }
-    Alert.alert(AVA_UNSAVED_COPY.title, AVA_UNSAVED_COPY.message, [
-      {
-        text: AVA_UNSAVED_COPY.save,
-        onPress: () => {
-          avaRef.current.stopWaiting();
-          // Not saved: the chat stays, with why above the button.
-          void avaRef.current.save().then((saved) => {
-            if (saved) {
-              avaRef.current.finish();
-            }
-          });
-        },
-      },
-      { text: AVA_UNSAVED_COPY.discard, onPress: () => avaRef.current.finish() },
-      { text: AVA_UNSAVED_COPY.cancel, style: 'cancel' },
-    ]);
-  };
-  const avaRef = useRef(ava);
-  avaRef.current = ava;
-  const doneRef = useRef(done);
-  doneRef.current = done;
-
-  const { finished } = ava;
-  // A swipe down or Android's back closes the sheet without the buttons: the same as Done.
-  useEffect(() => {
-    if (!savedGoalId) {
-      return undefined;
-    }
-    return navigation.addListener('beforeRemove', (event) => {
-      if (leftSavedRef.current) {
-        return;
-      }
-      if (!finished && !inCrisis) {
-        event.preventDefault();
-        doneRef.current();
-        return;
-      }
-      leftSavedRef.current = true;
-      if (fromWrapUp) {
-        return; // Wrap up is under the sheet.
-      }
-      if (!inCrisis) {
-        showGoalAddedToast(savedGoalId);
-      }
-      setTimeout(() => {
-        if (navigationRef.isReady()) {
-          navigationRef.navigate('Today', { screen: 'TodayMain', pop: true });
-        }
-      }, 0);
-    });
-  }, [navigation, savedGoalId, finished, fromWrapUp, inCrisis]);
+  const inCrisis = ava.phase === 'crisis';
 
   /** Closes the sheet onto Home, or Wrap up when he started there. False: already left. */
   const leaveSaved = (): boolean => {
@@ -313,38 +253,73 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
     return true;
   };
 
-  const finishSaved = (goalId: string) => {
+  /** Done, and the end of Close: out, with the goal as it was last saved. */
+  const done = () => {
+    const goalId = ava.savedGoal?.id;
+    if (!goalId) {
+      return;
+    }
+    Keyboard.dismiss();
+    ava.finish();
     if (leaveSaved() && !fromWrapUp) {
       showGoalAddedToast(goalId);
     }
   };
 
-  const invitePartner = (goalId: string) => {
-    if (!leaveSaved()) {
+  /** The way out while there are changes that aren't saved. */
+  const close = () => {
+    if (ava.saving === 'saving') {
       return;
     }
-    if (fromWrapUp) {
-      navigation.navigate('InvitePartner', { returnTo: 'back' });
+    if (ava.saving === 'saved') {
+      done();
       return;
     }
-    navigationRef.navigate('Today', {
-      screen: 'InvitePartner',
-      params: { returnTo: 'back', addedGoalId: goalId },
-    });
+    Keyboard.dismiss();
+    Alert.alert(AVA_UNSAVED_COPY.title, AVA_UNSAVED_COPY.message, [
+      {
+        text: AVA_UNSAVED_COPY.save,
+        onPress: () => {
+          ava.stopWaiting();
+          // Not saved: the chat stays, with why above the button.
+          void ava.save().then((saved) => {
+            if (saved) {
+              done();
+            }
+          });
+        },
+      },
+      { text: AVA_UNSAVED_COPY.discard, onPress: done },
+      { text: AVA_UNSAVED_COPY.cancel, style: 'cancel' },
+    ]);
   };
+  const closeRef = useRef(close);
+  closeRef.current = close;
 
-  const bookCoachCall = (goalId: string) =>
-    startCoachBooking(goalId, {
-      returnTo: fromWrapUp ? { to: 'wrapUp' } : { to: 'home', addedGoalId: goalId },
-      beforeOpen: leaveSaved,
+  // Android's back after a save: the same as the button on screen.
+  useEffect(() => {
+    if (!savedGoalId || inCrisis) {
+      return undefined;
+    }
+    return navigation.addListener('beforeRemove', (event) => {
+      if (!leftSavedRef.current) {
+        event.preventDefault();
+        closeRef.current();
+      }
     });
+  }, [navigation, savedGoalId, inCrisis]);
 
-  const closingMessage = closing.closing?.kind === 'message' ? closing.closing : null;
-  const choices = closingChoices(closingMessage?.showChoice ?? false, bookableCall);
-  /** After the save these have a goal; before it, nothing calls them. */
-  const withSaved = (act: (goalId: string) => void) => () => {
-    if (savedGoalId) {
-      act(savedGoalId);
+  const bookCoachCall = async () => {
+    const start = await coachBookingStart(savedGoalId);
+    if (leftSavedRef.current || !navigation.isFocused()) {
+      return;
+    }
+    if (start.screen === 'booked') {
+      setCompleted((current) => [...current, 'coach']);
+    } else if (start.screen === 'CoachWeekFull') {
+      navigation.navigate('CoachWeekFull');
+    } else {
+      navigation.navigate('CoachBooking', start.params);
     }
   };
 
@@ -367,19 +342,17 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
           >
             <AvaGoalChatView
               ava={ava}
-              closing={closing.closing}
-              choices={choices}
+              choices={inviteChoices(bookableCall, completed)}
               keyboardOpen={keyboardOpen}
               onCancel={() => navigation.goBack()}
               onForm={continueInForm}
               onDone={done}
-              onLeave={withSaved(finishSaved)}
-              onInvite={withSaved(invitePartner)}
-              onBookCoach={async () => {
-                if (savedGoalId) {
-                  await bookCoachCall(savedGoalId);
-                }
+              onClose={close}
+              onInvite={() => {
+                Keyboard.dismiss();
+                navigation.navigate('InvitePartner', { overAva: true });
               }}
+              onBookCoach={bookCoachCall}
             />
           </KeyboardSafe>
         )}

@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { callMinutes, coachName } from '../../constants/coach';
 import { formatCallTime, getCoachBooking, type CoachBooking } from '../../lib/coachBookingApi';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
+import { returnToAvaChat } from '../../navigation/avaChatReturn';
 import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import { colors, fonts, radius, space, text } from '../../theme';
 
@@ -15,7 +16,7 @@ const POLL_FOR_MS = 15000;
 
 /**
  * Screen 24: You're booked. Reads the row every 2 seconds for up to 15 seconds, because the
- * Cal.com webhook may lag. Done (the only way out) returns to People. Never logs the row.
+ * Cal.com webhook may lag. Done (the only way out) returns to People, or to Ava's goal chat. Never logs the row.
  */
 export default function CoachBookedScreen({ navigation, route }: Props) {
   const { bookingId } = route.params;
@@ -62,7 +63,11 @@ export default function CoachBookedScreen({ navigation, route }: Props) {
   }, [bookingId]);
 
   const booked = booking?.status === 'booked' && booking.startsAt != null;
-  const done = () => navigation.popToTop();
+  const done = () => {
+    if (!returnToAvaChat(navigation, 'coach')) {
+      navigation.popToTop();
+    }
+  };
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + space.xxl }]}>

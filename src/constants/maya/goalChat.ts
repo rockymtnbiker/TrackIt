@@ -29,7 +29,7 @@ export const AVA_AGREEMENT_COPY = {
   body: [
     'Ava is an AI assistant, not a person. To reply to you, TrackIt sends what you type and details from this chat to OpenAI.',
     "TrackIt doesn't save your chat. OpenAI doesn't use it to train its models, and usually keeps it no more than 30 days to watch for abuse.",
-    'If a message suggests someone may be in danger, TrackIt is alerted with your screen name, but not what you wrote.',
+    'If a message suggests someone may be in danger, TrackIt is alerted with your name and account, but not what you wrote.',
   ],
   agree: 'Agree and continue',
   without: 'Continue without Ava',

@@ -1,6 +1,6 @@
 # Ava's goal-creation chat in the app (slice 15a2)
 
-Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/constants/maya/goalChat.ts), dev builds only until Rich says otherwise. The server side is the `maya-goal` Edge Function; its index.ts has the request and reply contract.
+Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/constants/maya/goalChat.ts), on in every build since Dec 29, 2026 (slice 15a2-16). The server side is the `maya-goal` Edge Function; its index.ts has the request and reply contract.
 
 ## Slices
 1. **Built:** the flag, the request code (src/lib/mayaGoalApi.ts), her fields to a goal with steps (src/lib/mayaGoalPlan.ts), the bulk save (`createGoalTree`). No UI. Check: scripts/check-ava-goal-save.mjs.

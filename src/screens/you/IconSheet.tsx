@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { BottomSheet, SheetPrimaryButton, SheetQuietButton } from '../../components/BottomSheet';
 import { normalizeIconLetters, setMyIconLetters } from '../../lib/identity';
 import { saveIconLetters } from '../../lib/profileApi';
@@ -9,7 +9,7 @@ import { ComingSoonTag } from './ComingSoonTag';
 
 /**
  * Your icon (66): a preview, up to two letters of his choice (letters only, saved uppercase, never
- * blank, no word filter), and the photo and gallery options marked "Coming soon".
+ * blank, no word filter), and the photo and gallery options, which say "Coming soon".
  */
 export function IconSheet({
   visible,
@@ -76,8 +76,8 @@ export function IconSheet({
         style={[styles.input, focused && styles.inputFocused]}
         accessibilityLabel="Your letters, up to 2"
       />
-      <ComingSoonRow icon="image-outline" title="Upload a photo" sub="From your phone" />
-      <ComingSoonRow icon="grid-outline" title="TrackIt gallery" sub="Pick an image" />
+      <ComingSoonRow icon="image-outline" title="Upload a photo" sub="From your phone" message="Uploading a photo comes in a later update." />
+      <ComingSoonRow icon="grid-outline" title="TrackIt gallery" sub="Pick an image" message="Picking an image from the TrackIt gallery comes in a later update." />
       <SheetPrimaryButton
         label="Done"
         onPress={done}
@@ -93,15 +93,18 @@ function ComingSoonRow({
   icon,
   title,
   sub,
+  message,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
   sub: string;
+  message: string;
 }) {
   return (
-    <View
-      style={styles.row}
-      accessibilityState={{ disabled: true }}
+    <Pressable
+      onPress={() => Alert.alert('Coming soon', message)}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
       accessibilityLabel={`${title}, ${sub}, coming soon`}
     >
       <Ionicons name={icon} size={20} color={colors.muted} />
@@ -110,7 +113,7 @@ function ComingSoonRow({
         <Text style={styles.rowSub}>{sub}</Text>
       </View>
       <ComingSoonTag />
-    </View>
+    </Pressable>
   );
 }
 
@@ -160,6 +163,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.md,
     marginBottom: space.sm,
+  },
+  pressed: {
+    opacity: 0.7,
   },
   rowText: {
     flex: 1,

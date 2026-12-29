@@ -1,8 +1,8 @@
 /**
- * Ava's goal-creation chat (slice 15a2, docs/ava-goal-chat.md). Dev builds only (Expo Go) until
- * Rich says otherwise. The one place to turn it on for everyone later.
+ * Ava's goal-creation chat (slice 15a2, docs/ava-goal-chat.md). On for everyone since Dec 29,
+ * for testers. The one place to turn it off.
  */
-export const SHOW_AVA_GOAL_CHAT: boolean = __DEV__;
+export const SHOW_AVA_GOAL_CHAT: boolean = true;
 
 /** Her opening line, shown by the app (no request). The same as scripts/chat-maya.mjs. */
 export const AVA_OPENING =

@@ -53,7 +53,7 @@ export function inviteShareMessage(input: {
   const download = link
     ? `Get TrackIt here: ${link}.`
     : "I'll send you the link to get the app.";
-  return `${greeting}${working} ${download} After you sign up, go to Connect → Have an invite code? and enter ${input.code}.`;
+  return `${greeting}${working} ${download} When you sign up, tap "Have an invite code?" and enter ${input.code}. Already on TrackIt? Go to People and tap "Have a code?".`;
 }
 
 export async function sharePartnerInvite(input: {

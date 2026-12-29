@@ -2809,7 +2809,7 @@ export default function TodayScreen() {
             />
           </Pressable>
           {/* Shrinks slightly instead of truncating, so a cross-year range fits beside the
-              Today pill on a 390pt screen. */}
+              Today pill and the sparkle on a 390pt screen. */}
           <Text
             style={styles.weekLabel}
             numberOfLines={1}
@@ -2853,6 +2853,17 @@ export default function TodayScreen() {
             <Text style={styles.todayButtonText}>Today</Text>
           </Pressable>
         ) : null}
+        {/* Ask Ava. Not built yet, so it says so. */}
+        <Pressable
+          onPress={() =>
+            Alert.alert('Coming soon', 'Asking Ava anything comes in a later update.')
+          }
+          style={({ pressed }) => [styles.sparkleButton, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Ask Ava"
+        >
+          <Ionicons name="sparkles" size={20} color={colors.purpleText} />
+        </Pressable>
       </View>
 
       <InfiniteWeekPager
@@ -3517,6 +3528,14 @@ const styles = StyleSheet.create({
     ...text.label,
     fontWeight: fonts.semibold,
     color: colors.blueText,
+  },
+  sparkleButton: {
+    width: tap,
+    height: tap,
+    borderRadius: radius.pill,
+    backgroundColor: colors.purpleTint,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   weekPager: {
     marginBottom: space.md,

@@ -11,7 +11,7 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 6. Later: onboarding's first goal (34).
 
 ## Decisions
-- **Entry (slice 2):** with no goals yet, + opens on Ava with a Skip to the form. Later goals: a "Set up with Ava" row at the top of the form, which carries over what is typed. **With Ava set to Off, she never opens on her own on the first goal; the "Set up with Ava" row stays.**
+- **Entry (slice 2):** with no goals yet, + opens on Ava with Use form at the top left. Later goals: a "Chat with Ava" row at the top of the form, which carries over what is typed. **With Ava set to Off, she never opens on her own on the first goal; the "Chat with Ava" row stays.**
 - **Fallback (slice 2):** unavailable goes to the normal Create form with a short friendly note. With a summary in the chat (slice 5), the chat stays and the summary can still be saved.
 - **Goal summary (slice 5, replaces the review card):** in the thread under her message, in the Create form's fields and the app's own words (steps, never "milestone", "first step" or "kind of goal"). He can change the wording and remove steps; adding steps happens on the goal screen after saving. Saved with a button, never by typing. The label is one constant, "Save goal" (`AVA_SAVE_LABEL`).
 - **Invitation card (slice 15a2-11, replaces the closing message and its buttons):** fixed words from the app, always shown after a save. "Want to share it with someone who'll cheer you on?" with Invite a partner and Book a coach call (adult and bookable only). No Skip for now: Done is the way past it.
@@ -27,8 +27,8 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 
 ## How the chat behaves
 - She opens with a fixed line shown by the app (`AVA_OPENING`, the same as scripts/chat-maya.mjs). No request until he writes.
-- From "Set up with Ava" with a goal already typed, that text is sent as his first message, and his why, type, amount and date go along in the fields. The form's untouched "once a week" does not.
-- Skip fills the form with what the chat has and keeps the chat, so the row returns to it while the sheet is open.
+- From "Chat with Ava" with a goal already typed, that text is sent as his first message, and his why, type, amount and date go along in the fields. The form's untouched "once a week" does not.
+- Use form fills the form with what the chat has and keeps the chat, so the row returns to it while the sheet is open.
 - No connection or a timeout (60 seconds): one Try again per message. A second failure, or any other problem, opens the form with a short note.
 - The form can't hold steps. The note says to add them after creating the goal.
 - **30 messages per chat** (`MAYA_MESSAGES_PER_CHAT` in the app, `MAX_USER_MESSAGES` in the function). With 3 or fewer left, a line above the input counts them down.
@@ -64,7 +64,7 @@ Logic: src/lib/mayaGoalLink.ts (which step is which row) and `updateGoalTree` in
 - A step gone from the summary is deleted only if this chat created it. If he added a step of his own under it elsewhere, it stays.
 - A repeating goal or step that gets steps passes its logs to its repeating part, and keeps that part if the other steps go again.
 - Save changes is several requests, not one transaction (that would need SQL). After a failure, Try again writes everything with the same ids, so nothing is saved twice.
-- **Top right:** Cancel until the first save (Skip to the form is on the left), nothing while everything is saved, and Close while there are changes that aren't. Close asks: Save, Discard or Cancel. Save saves and leaves; Discard leaves the goal as it was last saved. After he has written something the sheet can't be swiped down; Android's back does the same as Done or Close.
+- **Top right:** Cancel until the first save (Use form is on the left), nothing while everything is saved, and Close while there are changes that aren't. Close asks: Save, Discard or Cancel. Save saves and leaves; Discard leaves the goal as it was last saved. After he has written something the sheet can't be swiped down; Android's back does the same as Done or Close.
 
 ## The invitation card and Done (Dec 29)
 - The card is pinned above Done, outside the scroll, from the first save on. It hides while the keyboard is up.

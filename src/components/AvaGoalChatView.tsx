@@ -29,7 +29,7 @@ type Props = {
   /** The keyboard covers the sheet's bottom, so the home indicator needs no room. */
   keyboardOpen: boolean;
   onCancel: () => void;
-  /** Skip, and the button at the chat's limit: the normal form, with what he has so far. */
+  /** Use form, and the button at the chat's limit: the normal form, with what he has so far. */
   onForm: () => void;
   /** The big button once everything is saved. */
   onDone: () => void;
@@ -180,8 +180,7 @@ export function AvaGoalChatView({
           <View style={styles.headerButton} />
         ) : (
           <HeaderLink
-            label={AVA_CHAT_COPY.skip}
-            hint="Skip to the form"
+            label={AVA_CHAT_COPY.useForm}
             disabled={busy}
             onPress={onForm}
           />
@@ -353,14 +352,11 @@ export function AvaGoalChatView({
 
 function HeaderLink({
   label,
-  hint,
   disabled,
   onPress,
   right = false,
 }: {
   label: string;
-  /** Read out instead of the label. */
-  hint?: string;
   disabled: boolean;
   onPress: () => void;
   right?: boolean;
@@ -370,7 +366,7 @@ function HeaderLink({
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={hint ?? label}
+      accessibilityLabel={label}
       hitSlop={space.sm}
       style={({ pressed }) => [
         styles.headerButton,
@@ -467,8 +463,9 @@ const styles = StyleSheet.create({
     paddingTop: space.sm,
     minHeight: tap + space.md,
   },
+  // Both sides are as wide, so Ava stays in the middle.
   headerButton: {
-    minWidth: 64,
+    minWidth: 80,
     minHeight: tap,
     justifyContent: 'center',
   },

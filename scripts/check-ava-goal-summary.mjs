@@ -313,14 +313,14 @@ const CHECKS = {
     const { ava, say, save, thread } = openChat([said(), said({ message: 'Sure.' })]);
     await say('Run');
     let shown = thread();
-    for (const text of ['[Skip]', '[Cancel]', '[Save goal]']) at(shown, text);
+    for (const text of ['[Use form]', '[Cancel]', '[Save goal]']) at(shown, text);
     for (const gone of ['Done', 'Close', 'Saved', 'Invite']) hidden(shown, gone);
     await save();
     shown = thread();
     assert.equal(shown[0], 'Ava');
     assert.equal(at(shown, '[Done]'), at(shown, 'Saved ✓') + 1);
     assert.ok(at(shown, '[Done]') < at(shown, '<input>'));
-    for (const gone of ['Save goal', 'Save changes', 'Cancel', 'Skip', 'Close']) hidden(shown, gone);
+    for (const gone of ['Save goal', 'Save changes', 'Cancel', 'Use form', 'Close']) hidden(shown, gone);
     at(shown, '<pencil>');
     await say('Hello?');
     at(thread(), 'Sure.');
@@ -328,7 +328,7 @@ const CHECKS = {
     ava.edit((review) => ({ ...review, title: 'Other' }));
     shown = thread();
     for (const text of ['[Save changes]', '[Close]']) at(shown, text);
-    for (const gone of ['Done', 'Saved ✓', 'Cancel', 'Skip']) hidden(shown, gone);
+    for (const gone of ['Done', 'Saved ✓', 'Cancel', 'Use form']) hidden(shown, gone);
     await save();
     at(thread(), '[Done]');
     hidden(thread(), 'Close');

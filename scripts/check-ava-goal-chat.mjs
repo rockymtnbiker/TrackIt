@@ -200,7 +200,7 @@ const CHECKS = {
     assert.equal(fallbacks.length, 0);
     assert.equal(draftFromChat(left.chat, newGoalDraft(), TODAY, left.unsent).title, 'Make varsity');
   },
-  'Set up with Ava carries the form over, and what he typed is his first message': async () => {
+  'Chat with Ava carries the form over, and what he typed is his first message': async () => {
     const form = { ...newGoalDraft(), title: 'Read more', why: 'I want this so that I can wind down', cadence: 'daily', amount: '10', unit: 'pages', targetDate: '2027-01-31' };
     const { sent } = start([reply()], fieldsFromDraft(form), form.title);
     await settle();

@@ -9,9 +9,9 @@ export const AVA_OPENING =
   "Hi, I'm Ava, your AI assistant. I'll help you turn something you want to accomplish into a goal, a simple plan, and a first step to start on. What's on your mind?";
 
 export const AVA_CHAT_COPY = {
-  row: 'Set up with Ava',
-  rowSub: "Answer a few questions and she'll help you build it.",
-  skip: 'Skip',
+  row: 'Chat with Ava',
+  rowSub: 'Use Ava to help you set a goal and get into motion',
+  useForm: 'Use form',
   cancel: 'Cancel',
   placeholder: 'Type your answer',
   retry: "That didn't go through. Check your connection and try again.",

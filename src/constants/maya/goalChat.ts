@@ -23,6 +23,18 @@ export const AVA_CHAT_COPY = {
   stepsNotCarried: "The form doesn't hold steps, so add yours after you create the goal.",
 } as const;
 
+/** Shown once per account before the first chat. Nothing is sent until he agrees. */
+export const AVA_AGREEMENT_COPY = {
+  title: 'Before you chat with Ava',
+  body: [
+    'Ava is an AI assistant, not a person. To reply to you, TrackIt sends what you type and details from this chat to OpenAI.',
+    "TrackIt doesn't save your chat. OpenAI doesn't use it to train its models, and usually keeps it no more than 30 days to watch for abuse.",
+    'If a message suggests someone may be in danger, TrackIt is alerted with your screen name, but not what you wrote.',
+  ],
+  agree: 'Agree and continue',
+  without: 'Continue without Ava',
+} as const;
+
 /**
  * 18c Crisis response: fixed app text, never AI text. PLACEHOLDER wording until the lawyer
  * approves it. US numbers only for now.

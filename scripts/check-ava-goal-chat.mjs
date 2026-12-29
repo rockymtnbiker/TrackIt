@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 // Resolved, not a fixed path: in a git worktree node_modules is further up.
 const tsc = join(require.resolve('typescript/package.json'), '../bin/tsc');
 const out = mkdtempSync(join(tmpdir(), 'ava-goal-chat-'));
-const FILES = ['clock', 'goalShape', 'goalTree', 'localDate', 'mayaGoalApi', 'mayaGoalChat', 'mayaGoalLink', 'mayaGoalPlan', 'mayaGoalReview', 'newGoal', 'settingsApi', 'statusDates', 'useAvaGoalChat', 'week'];
+const FILES = ['avaAgreement', 'clock', 'goalShape', 'goalTree', 'localDate', 'mayaGoalApi', 'mayaGoalChat', 'mayaGoalLink', 'mayaGoalPlan', 'mayaGoalReview', 'newGoal', 'settingsApi', 'statusDates', 'useAvaGoalChat', 'week'];
 execFileSync(
   process.execPath,
   [
@@ -32,11 +32,20 @@ execFileSync(
 
 globalThis.__DEV__ = true;
 let invoke;
+const phone = new Map();
+let phoneBroken = false;
 let shown;
 const STUBS = {
   './supabase': { supabase: { functions: { invoke: (...args) => invoke(...args) } } },
   // Saving is checked in check-ava-goal-summary.mjs.
   './goalTreeApi': { createGoalTree: () => assert.fail('saved') },
+  '@react-native-async-storage/async-storage': {
+    default: {
+      getItem: async (key) => { if (phoneBroken) throw new Error('storage'); return phone.get(key) ?? null; },
+      setItem: async (key, value) => { if (phoneBroken) throw new Error('storage'); phone.set(key, value); },
+    },
+    __esModule: true,
+  },
   'expo-crypto': { randomUUID: () => 'chat-id' },
   react: {
     useState: (first) => { shown = first; return [first, (next) => { shown = next; }]; },
@@ -52,6 +61,9 @@ const { AVA_OPENING } = require(join(out, 'constants/maya/goalChat.js'));
 const { draftFromChat, fieldsFromDraft, formNote, openMayaGoalChat, opensOnAva } = require(join(out, 'lib/mayaGoalChat.js'));
 const { EMPTY_MAYA_GOAL_FIELDS } = require(join(out, 'lib/mayaGoalApi.js'));
 const { newGoalDraft } = require(join(out, 'lib/newGoal.js'));
+const agreementFile = join(out, 'lib/avaAgreement.js');
+/** As after the app is closed and opened again: only what is on the phone is known. */
+const freshApp = () => { delete require.cache[require.resolve(agreementFile)]; return require(agreementFile); };
 const { useAvaGoalChat } = require(join(out, 'lib/useAvaGoalChat.js'));
 
 const TODAY = '2026-12-23';
@@ -226,6 +238,32 @@ const CHECKS = {
     for (const change of [{ level: 'self' }, { enabled: false }, { goalCount: 1 }, { goalCount: null }, { fromWrapUp: true }]) {
       assert.equal(opensOnAva({ ...first, ...change }), false, JSON.stringify(change));
     }
+  },
+  'the agreement is asked once per account, and remembered after a restart': async () => {
+    assert.equal(await freshApp().hasAgreedToAva('rich'), false);
+    await freshApp().agreeToAva('rich');
+    assert.equal(await freshApp().hasAgreedToAva('rich'), true);
+    assert.equal(await freshApp().hasAgreedToAva('someone else'), false);
+  },
+  'a phone that cannot store it: it holds until the app closes, then he is asked again': async () => {
+    phoneBroken = true;
+    const app = freshApp();
+    await app.agreeToAva('sam');
+    assert.equal(await app.hasAgreedToAva('sam'), true);
+    assert.equal(await freshApp().hasAgreedToAva('sam'), false);
+    phoneBroken = false;
+  },
+  "her chat opens in one place, behind the agreement": () => {
+    const screen = readFileSync(new URL('../src/screens/CreateGoalScreen.tsx', import.meta.url), 'utf8').replace(/\r/g, '');
+    assert.equal(screen.match(/openAva\(/g).length, 1);
+    assert.equal(screen.match(/setView\('ava'\)/g).length, 1);
+    assert.match(screen, /if \(view !== 'agree' \|\| !agreed\) \{\n      return;\n    \}\n[^}]*openAva\([^}]*setView\('ava'\)/);
+  },
+  'an untouched form opens the same new chat as before, with nothing sent': async () => {
+    assert.deepEqual(fieldsFromDraft(newGoalDraft()), {});
+    const { sent } = start([], fieldsFromDraft(newGoalDraft()), '');
+    await settle();
+    assert.equal(sent.length, 0);
   },
 };
 

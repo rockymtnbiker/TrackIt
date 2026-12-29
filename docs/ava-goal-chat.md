@@ -19,6 +19,12 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 - **Age is not sent:** the server reads it from the profile.
 - **Chat ID:** one per chat, sent on every request. The server ignores it for now; daily limits will count by it.
 
+## The agreement before the first chat (slice 15a2-12)
+- "Before you chat with Ava" (src/components/AvaAgreementView.tsx, words in `AVA_AGREEMENT_COPY`) shows in place of the chat for both entries, until he taps Agree and continue. Nothing goes to maya-goal before that, a goal already typed on the form included.
+- Remembered on the phone per account (src/lib/avaAgreement.ts), so a new phone or a reinstall asks again.
+- Continue without Ava shows the form with what he typed. It is not remembered: choosing Ava asks again.
+- If what is sent, who it goes to or how long it is kept changes, change the words and ask everyone again (a new storage key).
+
 ## How the chat behaves
 - She opens with a fixed line shown by the app (`AVA_OPENING`, the same as scripts/chat-maya.mjs). No request until he writes.
 - From "Set up with Ava" with a goal already typed, that text is sent as his first message, and his why, type, amount and date go along in the fields. The form's untouched "once a week" does not.

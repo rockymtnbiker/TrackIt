@@ -16,6 +16,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AvaAgreementView } from '../components/AvaAgreementView';
 import { AvaCrisisView } from '../components/AvaCrisisView';
 import { AvaGoalChatView } from '../components/AvaGoalChatView';
 import { KeyboardSafe } from '../components/KeyboardSafe';
@@ -23,7 +24,9 @@ import { GoalNameInput } from '../components/goal/GoalNameInput';
 import { RepeatFields } from '../components/goal/RepeatFields';
 import { TargetDateField } from '../components/goal/TargetDateField';
 import { AVA_CHAT_COPY, AVA_UNSAVED_COPY, SHOW_AVA_GOAL_CHAT } from '../constants/maya/goalChat';
+import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
+import { agreeToAva, hasAgreedToAva } from '../lib/avaAgreement';
 import { showGoalAddedToast } from '../lib/goalAddedToast';
 import { createGoal, getChildren } from '../lib/goalTreeApi';
 import {
@@ -127,8 +130,8 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
   }, [justCompleted]);
 
   const coachBookable = bookableCall !== null && !completed.includes('coach');
-  /** null until it is known whether the sheet opens on Ava. */
-  const [view, setView] = useState<'form' | 'ava' | null>(
+  /** null until it is known whether the sheet opens on Ava. 'agree': in place of her chat. */
+  const [view, setView] = useState<'form' | 'agree' | 'ava' | null>(
     SHOW_AVA_GOAL_CHAT && !fromWrapUp ? null : 'form',
   );
   const [note, setNote] = useState<string | null>(null);
@@ -149,6 +152,43 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
   const { open: openAva } = ava;
   const savedGoalId = ava.savedGoal?.id ?? null;
 
+  const userId = useAuth().user?.id ?? null;
+  /** That his chat may go to OpenAI. undefined: not read yet. */
+  const [agreed, setAgreed] = useState<boolean | undefined>(undefined);
+  useEffect(() => {
+    setAgreed(undefined);
+    if (!SHOW_AVA_GOAL_CHAT || !userId) {
+      return undefined;
+    }
+    let active = true;
+    void hasAgreedToAva(userId).then((value) => {
+      if (active) {
+        setAgreed(value);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  // The only way into her chat: both entries go through 'agree', and nothing is sent before it.
+  useEffect(() => {
+    if (view !== 'agree' || !agreed) {
+      return;
+    }
+    // The first time, the goal he typed is his first message to her.
+    openAva(fieldsFromDraft(draft, ava.chat?.fields), draft.title.trim().slice(0, MAYA_MESSAGE_MAX));
+    setNote(null);
+    setView('ava');
+  }, [view, agreed, openAva, draft, ava.chat]);
+
+  const agree = () => {
+    if (userId) {
+      void agreeToAva(userId);
+      setAgreed(true);
+    }
+  };
+
   // Decided once, when the goals and the Ava setting are known.
   useEffect(() => {
     if (view !== null || settingsLoading || goalCount === undefined) {
@@ -162,12 +202,11 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
         fromWrapUp: fromWrapUp != null,
       })
     ) {
-      openAva({});
-      setView('ava');
+      setView('agree');
     } else {
       setView('form');
     }
-  }, [view, settingsLoading, goalCount, settings.mayaLevel, fromWrapUp, openAva]);
+  }, [view, settingsLoading, goalCount, settings.mayaLevel, fromWrapUp]);
 
   // Chats aren't saved: once he has written something, a swipe down can't close the sheet. After a
   // save, Done or Close is the way out, so changes he hasn't saved aren't lost without asking.
@@ -178,10 +217,8 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
   }, [navigation, holdSheet]);
 
   const setUpWithAva = () => {
-    // The first time, the goal he typed is his first message to her.
-    openAva(fieldsFromDraft(draft, ava.chat?.fields), draft.title.trim().slice(0, MAYA_MESSAGE_MAX));
-    setNote(null);
-    setView('ava');
+    Keyboard.dismiss();
+    setView('agree');
   };
 
   const continueInForm = () => {
@@ -322,6 +359,20 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
       navigation.navigate('CoachBooking', start.params);
     }
   };
+
+  if (view === 'agree') {
+    return (
+      <View
+        ref={sheetRef}
+        style={[styles.sheet, styles.avaSheet]}
+        onLayout={onSheetLayout}
+      >
+        {agreed === false ? (
+          <AvaAgreementView onAgree={agree} onForm={() => setView('form')} />
+        ) : null}
+      </View>
+    );
+  }
 
   if (view === 'ava') {
     return (

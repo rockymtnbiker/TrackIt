@@ -14,7 +14,6 @@ export const AVA_CHAT_COPY = {
   skip: 'Skip',
   cancel: 'Cancel',
   placeholder: 'Type your answer',
-  footer: "Ava works with your goals only. Chats aren't saved.",
   retry: "That didn't go through. Check your connection and try again.",
   retryButton: 'Try again',
   limit: "That's as far as this chat goes. You can keep what you have and finish it in the form.",

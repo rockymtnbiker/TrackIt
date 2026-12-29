@@ -275,8 +275,6 @@ export function AvaGoalChatView({
             {away ? (
               <Notice text={saved ? AVA_SUMMARY_COPY.awaySaved : AVA_SUMMARY_COPY.away} />
             ) : null}
-
-            <Text style={styles.footer}>{AVA_CHAT_COPY.footer}</Text>
           </View>
         </ScrollView>
         <MayaScrollJump
@@ -552,12 +550,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: fonts.semibold,
     color: colors.blueText,
-  },
-  footer: {
-    marginTop: 14,
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.muted,
   },
   left: {
     marginHorizontal: 20,

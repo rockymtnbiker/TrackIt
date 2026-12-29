@@ -4,14 +4,14 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 
 ## Slices
 1. **Built:** the flag, the request code (src/lib/mayaGoalApi.ts), her fields to a goal with steps (src/lib/mayaGoalPlan.ts), the bulk save (`createGoalTree`). No UI. Check: scripts/check-ava-goal-save.mjs.
-2. **Built:** the chat (src/components/AvaGoalChatView.tsx, board 17's style) and the crisis screen (AvaCrisisView.tsx, 18c) inside the Create sheet, both entries, the fallback and the message limit. Logic: src/lib/mayaGoalChat.ts and useAvaGoalChat.ts. Check: scripts/check-ava-goal-chat.mjs.
+2. **Built:** the chat (src/components/AvaGoalChatView.tsx, board 17's style) and the crisis screen (AvaCrisisView.tsx, 18c) inside the Create sheet, the "Chat with Ava" row, the fallback and the message limit. Logic: src/lib/mayaGoalChat.ts and useAvaGoalChat.ts. Check: scripts/check-ava-goal-chat.mjs.
 3. **Built, then replaced by slice 5:** the review card on its own screen.
 4. **Built, then removed by slice 15a2-11:** her closing message after the save and the Success Team buttons.
 5. **Built:** everything in the chat thread, nothing over it: the goal summary with Save goal (src/components/AvaGoalSummary.tsx). Logic: src/lib/mayaGoalReview.ts and useAvaGoalChat.ts. Check: scripts/check-ava-goal-summary.mjs. Slice 15a2-11 made the save button become Done and added the invitation card (AvaInviteCard.tsx, src/lib/avaInvite.ts). Check: scripts/check-ava-goal-invite.mjs.
 6. Later: onboarding's first goal (34).
 
 ## Decisions
-- **Entry (slice 2):** with no goals yet, + opens on Ava with Use form at the top left. Later goals: a "Chat with Ava" row at the top of the form, which carries over what is typed. **With Ava set to Off, she never opens on her own on the first goal; the "Chat with Ava" row stays.**
+- **Entry (changed by slice 15a2-15):** + always opens New goal, also with no goals yet. The "Chat with Ava" row at the top is the one way in, and carries over what is typed. It shows with Ava set to Off too: she never opens on her own.
 - **Fallback (slice 2):** unavailable goes to the normal Create form with a short friendly note. With a summary in the chat (slice 5), the chat stays and the summary can still be saved.
 - **Goal summary (slice 5, replaces the review card):** in the thread under her message, in the Create form's fields and the app's own words (steps, never "milestone", "first step" or "kind of goal"). He can change the wording and remove steps; adding steps happens on the goal screen after saving. Saved with a button, never by typing. The label is one constant, "Save goal" (`AVA_SAVE_LABEL`).
 - **Invitation card (slice 15a2-11, replaces the closing message and its buttons):** fixed words from the app, always shown after a save. "Want to share it with someone who'll cheer you on?" with Invite a partner and Book a coach call (adult and bookable only). No Skip for now: Done is the way past it.
@@ -20,7 +20,7 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 - **Chat ID:** one per chat, sent on every request. The server ignores it for now; daily limits will count by it.
 
 ## The agreement before the first chat (slice 15a2-12)
-- "Before you chat with Ava" (src/components/AvaAgreementView.tsx, words in `AVA_AGREEMENT_COPY`) shows in place of the chat for both entries, until he taps Agree and continue. Nothing goes to maya-goal before that, a goal already typed on the form included.
+- "Before you chat with Ava" (src/components/AvaAgreementView.tsx, words in `AVA_AGREEMENT_COPY`) shows in place of the chat until he taps Agree and continue. Nothing goes to maya-goal before that, a goal already typed on the form included.
 - Remembered on the phone per account (src/lib/avaAgreement.ts), so a new phone or a reinstall asks again.
 - Continue without Ava shows the form with what he typed. It is not remembered: choosing Ava asks again.
 - If what is sent, who it goes to or how long it is kept changes, change the words and ask everyone again (a new storage key).
@@ -28,13 +28,12 @@ Approved by Rich Dec 23, 2026. Everything is behind `SHOW_AVA_GOAL_CHAT` (src/co
 ## How the chat behaves
 - She opens with a fixed line shown by the app (`AVA_OPENING`, the same as scripts/chat-maya.mjs). No request until he writes.
 - From "Chat with Ava" with a goal already typed, that text is sent as his first message, and his why, type, amount and date go along in the fields. The form's untouched "once a week" does not.
-- Use form fills the form with what the chat has and keeps the chat, so the row returns to it while the sheet is open.
+- The header has no link to the form (removed by slice 15a2-15). Continue in the form, at the message limit, fills it with what the chat has.
 - No connection or a timeout (60 seconds): one Try again per message. A second failure, or any other problem, opens the form with a short note.
 - The form can't hold steps. The note says to add them after creating the goal.
 - **30 messages per chat** (`MAYA_MESSAGES_PER_CHAT` in the app, `MAX_USER_MESSAGES` in the function). With 3 or fewer left, a line above the input counts them down.
 - After her reply to the 30th the input goes away. With a summary, the save button stays pinned, and Save goal, Save changes and Done still work. Without one, a button leads to the form, filled in. The function still refuses a 31st.
 - Crisis: the chat is dropped and only fixed text shows. "Call or text 988" asks which. Back to my goals goes to Home. **The wording is a placeholder for the lawyer.**
-- + opens on Ava only when he has no goals at all, not even ended ones or a group's. If the goals don't load in 4 seconds, the form opens.
 
 ## How the chat scrolls (slice 15a2-8)
 Logic: src/lib/chatAnchor.ts, which shares its anchor rule and the ↓ button with the version 1 chat (mayaTurnScroll.tsx). Check: scripts/check-ava-goal-scroll.mjs.
@@ -64,7 +63,7 @@ Logic: src/lib/mayaGoalLink.ts (which step is which row) and `updateGoalTree` in
 - A step gone from the summary is deleted only if this chat created it. If he added a step of his own under it elsewhere, it stays.
 - A repeating goal or step that gets steps passes its logs to its repeating part, and keeps that part if the other steps go again.
 - Save changes is several requests, not one transaction (that would need SQL). After a failure, Try again writes everything with the same ids, so nothing is saved twice.
-- **Top right:** Cancel until the first save (Use form is on the left), nothing while everything is saved, and Close while there are changes that aren't. Close asks: Save, Discard or Cancel. Save saves and leaves; Discard leaves the goal as it was last saved. After he has written something the sheet can't be swiped down; Android's back does the same as Done or Close.
+- **Top right:** Cancel until the first save, nothing while everything is saved, and Close while there are changes that aren't. Close asks: Save, Discard or Cancel. Save saves and leaves; Discard leaves the goal as it was last saved. After he has written something the sheet can't be swiped down; Android's back does the same as Done or Close.
 
 ## The invitation card and Done (Dec 29)
 - The card is pinned above Done, outside the scroll, from the first save on. It hides while the keyboard is up.

@@ -25,7 +25,6 @@ import { RepeatFields } from '../components/goal/RepeatFields';
 import { TargetDateField } from '../components/goal/TargetDateField';
 import { AVA_CHAT_COPY, AVA_UNSAVED_COPY, SHOW_AVA_GOAL_CHAT } from '../constants/maya/goalChat';
 import { useAuth } from '../context/AuthContext';
-import { useSettings } from '../context/SettingsContext';
 import { agreeToAva, hasAgreedToAva } from '../lib/avaAgreement';
 import { showGoalAddedToast } from '../lib/goalAddedToast';
 import { createGoal, getChildren } from '../lib/goalTreeApi';
@@ -34,7 +33,6 @@ import {
   fieldsFromDraft,
   formNote,
   MAYA_MESSAGE_MAX,
-  opensOnAva,
 } from '../lib/mayaGoalChat';
 import { newGoalDraft, newGoalFields, WHY_LABEL, type NewGoalDraft } from '../lib/newGoal';
 import { inviteChoices, type InviteChoice } from '../lib/avaInvite';
@@ -77,35 +75,26 @@ function useKeyboardOverlap(ref: RefObject<ComponentRef<typeof View> | null>): n
   return overlap;
 }
 
-/** Longer than this and the form opens instead of waiting to know whether it is a first goal. */
-const FIRST_GOAL_WAIT_MS = 4000;
-
-/** How many goals he has. undefined: still loading. null: could not be loaded (in time). */
-function useGoalCount(): number | null | undefined {
-  const [count, setCount] = useState<number | null | undefined>(
-    SHOW_AVA_GOAL_CHAT ? undefined : null,
-  );
+/** Whether this is his first goal, for Ava. False until it is known. */
+function useFirstGoal(): boolean {
+  const [first, setFirst] = useState(false);
   useEffect(() => {
     if (!SHOW_AVA_GOAL_CHAT) {
       return undefined;
     }
     let active = true;
-    const settle = (value: number | null) => {
-      if (active) {
-        active = false;
-        setCount(value);
-      }
-    };
-    const timer = setTimeout(() => settle(null), FIRST_GOAL_WAIT_MS);
     getChildren(null)
-      .then((goals) => settle(goals.length))
-      .catch(() => settle(null));
+      .then((goals) => {
+        if (active) {
+          setFirst(goals.length === 0);
+        }
+      })
+      .catch(() => undefined);
     return () => {
       active = false;
-      clearTimeout(timer);
     };
   }, []);
-  return count;
+  return first;
 }
 
 export default function CreateGoalScreen({ navigation, route }: Props) {
@@ -116,8 +105,7 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { settings, loading: settingsLoading } = useSettings();
-  const goalCount = useGoalCount();
+  const firstGoal = useFirstGoal();
   const bookableCall = useBookableCall(SHOW_AVA_GOAL_CHAT);
   // Invite a partner and booking open on top of this sheet, so the chat is as he left it when they
   // close. What he finished there comes back as a param, and isn't offered again.
@@ -130,13 +118,11 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
   }, [justCompleted]);
 
   const coachBookable = bookableCall !== null && !completed.includes('coach');
-  /** null until it is known whether the sheet opens on Ava. 'agree': in place of her chat. */
-  const [view, setView] = useState<'form' | 'agree' | 'ava' | null>(
-    SHOW_AVA_GOAL_CHAT && !fromWrapUp ? null : 'form',
-  );
+  /** Always opens on the form. 'agree': in place of her chat, until he agrees. */
+  const [view, setView] = useState<'form' | 'agree' | 'ava'>('form');
   const [note, setNote] = useState<string | null>(null);
   const ava = useAvaGoalChat({
-    firstGoal: goalCount === 0,
+    firstGoal,
     coachBookable,
     onUnavailable: (chat, unsent) => {
       setDraft((current) => draftFromChat(chat, current, todayLocal(), unsent));
@@ -171,7 +157,7 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
     };
   }, [userId]);
 
-  // The only way into her chat: both entries go through 'agree', and nothing is sent before it.
+  // The only way into her chat: through 'agree', and nothing is sent before it.
   useEffect(() => {
     if (view !== 'agree' || !agreed) {
       return;
@@ -188,25 +174,6 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
       setAgreed(true);
     }
   };
-
-  // Decided once, when the goals and the Ava setting are known.
-  useEffect(() => {
-    if (view !== null || settingsLoading || goalCount === undefined) {
-      return;
-    }
-    if (
-      opensOnAva({
-        enabled: SHOW_AVA_GOAL_CHAT,
-        level: settings.mayaLevel,
-        goalCount,
-        fromWrapUp: fromWrapUp != null,
-      })
-    ) {
-      setView('agree');
-    } else {
-      setView('form');
-    }
-  }, [view, settingsLoading, goalCount, settings.mayaLevel, fromWrapUp]);
 
   // Chats aren't saved: once he has written something, a swipe down can't close the sheet. After a
   // save, Done or Close is the way out, so changes he hasn't saved aren't lost without asking.
@@ -436,116 +403,112 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
           sheet covers the floating bar, so the padding clears the home indicator. With the
           keyboard up, the scroll gets the keyboard's height as extra bottom space, so both
           buttons can be scrolled fully above it. */}
-      {view === null ? (
-        <ActivityIndicator style={styles.loading} color={colors.muted} />
-      ) : (
-        <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xl }]}
-          automaticallyAdjustKeyboardInsets
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
-        >
-          {note ? (
-            <Text style={styles.note} accessibilityLiveRegion="polite">
-              {note}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xl }]}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+      >
+        {note ? (
+          <Text style={styles.note} accessibilityLiveRegion="polite">
+            {note}
+          </Text>
+        ) : null}
+
+        {SHOW_AVA_GOAL_CHAT && ava.phase !== 'limit' ? (
+          <Pressable
+            onPress={setUpWithAva}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.avaRow, pressed && styles.pressed]}
+          >
+            <Ionicons name="sparkles" size={20} color={colors.purpleText} />
+            <View style={styles.avaRowText}>
+              <Text style={styles.avaRowTitle}>{AVA_CHAT_COPY.row}</Text>
+              <Text style={styles.avaRowSub}>{AVA_CHAT_COPY.rowSub}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+          </Pressable>
+        ) : null}
+
+        <Text style={styles.label}>What do you want to do?</Text>
+        <GoalNameInput
+          value={draft.title}
+          onChangeText={(title) => update({ title })}
+          style={styles.input}
+          returnKeyType="next"
+        />
+
+        <Text style={styles.label}>{WHY_LABEL}</Text>
+        <TextInput
+          value={draft.why}
+          onChangeText={(why) => update({ why })}
+          accessibilityLabel={WHY_LABEL}
+          style={[styles.input, styles.multiline]}
+          multiline
+        />
+
+        <Text style={styles.label}>What kind of goal?</Text>
+        <View style={styles.segments} accessibilityRole="radiogroup">
+          {KINDS.map((kind) => {
+            const selected = draft.kind === kind.value;
+            return (
+              <Pressable
+                key={kind.value}
+                onPress={() => update({ kind: kind.value })}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                style={[styles.segment, selected && styles.segmentSelected]}
+              >
+                <Text style={[styles.segmentText, selected && styles.segmentTextSelected]}>
+                  {kind.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <RepeatFields shape={draft} onChange={update} />
+
+        <TargetDateField
+          value={draft.targetDate}
+          onChange={(targetDate) => update({ targetDate })}
+        />
+
+        <View style={styles.actions}>
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+
+          <Pressable
+            onPress={() => save(false)}
+            disabled={!canSave}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !canSave }}
+            style={({ pressed }) => [
+              styles.createButton,
+              !canSave && styles.createButtonDisabled,
+              pressed && canSave && styles.pressed,
+            ]}
+          >
+            {saving ? (
+              <ActivityIndicator color={colors.card} />
+            ) : (
+              <Text style={styles.createText}>Create goal</Text>
+            )}
+          </Pressable>
+
+          <Pressable
+            onPress={() => save(true)}
+            disabled={!canSave}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !canSave }}
+            style={({ pressed }) => [styles.detailsButton, pressed && canSave && styles.pressed]}
+          >
+            <Text style={[styles.detailsText, !canSave && styles.detailsTextDisabled]}>
+              Add more details
             </Text>
-          ) : null}
-
-          {SHOW_AVA_GOAL_CHAT && ava.phase !== 'limit' ? (
-            <Pressable
-              onPress={setUpWithAva}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.avaRow, pressed && styles.pressed]}
-            >
-              <Ionicons name="sparkles" size={20} color={colors.purpleText} />
-              <View style={styles.avaRowText}>
-                <Text style={styles.avaRowTitle}>{AVA_CHAT_COPY.row}</Text>
-                <Text style={styles.avaRowSub}>{AVA_CHAT_COPY.rowSub}</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-            </Pressable>
-          ) : null}
-
-          <Text style={styles.label}>What do you want to do?</Text>
-          <GoalNameInput
-            value={draft.title}
-            onChangeText={(title) => update({ title })}
-            style={styles.input}
-            returnKeyType="next"
-          />
-
-          <Text style={styles.label}>{WHY_LABEL}</Text>
-          <TextInput
-            value={draft.why}
-            onChangeText={(why) => update({ why })}
-            accessibilityLabel={WHY_LABEL}
-            style={[styles.input, styles.multiline]}
-            multiline
-          />
-
-          <Text style={styles.label}>What kind of goal?</Text>
-          <View style={styles.segments} accessibilityRole="radiogroup">
-            {KINDS.map((kind) => {
-              const selected = draft.kind === kind.value;
-              return (
-                <Pressable
-                  key={kind.value}
-                  onPress={() => update({ kind: kind.value })}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  style={[styles.segment, selected && styles.segmentSelected]}
-                >
-                  <Text style={[styles.segmentText, selected && styles.segmentTextSelected]}>
-                    {kind.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <RepeatFields shape={draft} onChange={update} />
-
-          <TargetDateField
-            value={draft.targetDate}
-            onChange={(targetDate) => update({ targetDate })}
-          />
-
-          <View style={styles.actions}>
-            {error ? <Text style={styles.error}>{error}</Text> : null}
-
-            <Pressable
-              onPress={() => save(false)}
-              disabled={!canSave}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: !canSave }}
-              style={({ pressed }) => [
-                styles.createButton,
-                !canSave && styles.createButtonDisabled,
-                pressed && canSave && styles.pressed,
-              ]}
-            >
-              {saving ? (
-                <ActivityIndicator color={colors.card} />
-              ) : (
-                <Text style={styles.createText}>Create goal</Text>
-              )}
-            </Pressable>
-
-            <Pressable
-              onPress={() => save(true)}
-              disabled={!canSave}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: !canSave }}
-              style={({ pressed }) => [styles.detailsButton, pressed && canSave && styles.pressed]}
-            >
-              <Text style={[styles.detailsText, !canSave && styles.detailsTextDisabled]}>
-                Add more details
-              </Text>
-            </Pressable>
-          </View>
-        </ScrollView>
-      )}
+          </Pressable>
+        </View>
+      </ScrollView>
     </View>
   );
 }
@@ -557,9 +520,6 @@ const styles = StyleSheet.create({
   },
   avaSheet: {
     backgroundColor: colors.card,
-  },
-  loading: {
-    marginTop: space.xxl,
   },
   note: {
     ...text.body,

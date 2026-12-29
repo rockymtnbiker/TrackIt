@@ -58,7 +58,7 @@ const load = Module._load;
 Module._load = (request, ...rest) => STUBS[request] ?? load(request, ...rest);
 
 const { AVA_OPENING } = require(join(out, 'constants/maya/goalChat.js'));
-const { draftFromChat, fieldsFromDraft, formNote, openMayaGoalChat, opensOnAva } = require(join(out, 'lib/mayaGoalChat.js'));
+const { draftFromChat, fieldsFromDraft, formNote, openMayaGoalChat } = require(join(out, 'lib/mayaGoalChat.js'));
 const { EMPTY_MAYA_GOAL_FIELDS } = require(join(out, 'lib/mayaGoalApi.js'));
 const { newGoalDraft } = require(join(out, 'lib/newGoal.js'));
 const agreementFile = join(out, 'lib/avaAgreement.js');
@@ -232,12 +232,11 @@ const CHECKS = {
     assert.match(formNote(openMayaGoalChat(), true), /form/);
     assert.match(formNote(openMayaGoalChat({ firstStep: 'Buy shoes' }), false), /steps/);
   },
-  '+ opens on Ava only for a first goal, and never with Ava Off': () => {
-    const first = { enabled: true, level: 'occasional', goalCount: 0, fromWrapUp: false };
-    assert.equal(opensOnAva(first), true);
-    for (const change of [{ level: 'self' }, { enabled: false }, { goalCount: 1 }, { goalCount: null }, { fromWrapUp: true }]) {
-      assert.equal(opensOnAva({ ...first, ...change }), false, JSON.stringify(change));
-    }
+  '+ always opens on the form': () => {
+    const screen = readFileSync(new URL('../src/screens/CreateGoalScreen.tsx', import.meta.url), 'utf8');
+    assert.match(screen, /setView\] = useState<[^>]*>\('form'\)/);
+    // Only the row leads to Ava.
+    assert.equal(screen.match(/setView\('agree'\)/g).length, 1);
   },
   'the agreement is asked once per account, and remembered after a restart': async () => {
     assert.equal(await freshApp().hasAgreedToAva('rich'), false);

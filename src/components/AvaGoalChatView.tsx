@@ -29,7 +29,7 @@ type Props = {
   /** The keyboard covers the sheet's bottom, so the home indicator needs no room. */
   keyboardOpen: boolean;
   onCancel: () => void;
-  /** Use form, and the button at the chat's limit: the normal form, with what he has so far. */
+  /** The button at the chat's limit: the normal form, with what he has so far. */
   onForm: () => void;
   /** The big button once everything is saved. */
   onDone: () => void;
@@ -176,15 +176,7 @@ export function AvaGoalChatView({
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        {everSaved ? (
-          <View style={styles.headerButton} />
-        ) : (
-          <HeaderLink
-            label={AVA_CHAT_COPY.useForm}
-            disabled={busy}
-            onPress={onForm}
-          />
-        )}
+        <View style={styles.headerButton} />
         <View style={styles.name}>
           <Ionicons name="sparkles" size={20} color={colors.purpleText} />
           <Text style={styles.nameText} accessibilityRole="header">
@@ -199,7 +191,6 @@ export function AvaGoalChatView({
             label={everSaved ? AVA_UNSAVED_COPY.close : AVA_CHAT_COPY.cancel}
             disabled={busy}
             onPress={everSaved ? onClose : onCancel}
-            right
           />
         )}
       </View>
@@ -354,12 +345,10 @@ function HeaderLink({
   label,
   disabled,
   onPress,
-  right = false,
 }: {
   label: string;
   disabled: boolean;
   onPress: () => void;
-  right?: boolean;
 }) {
   return (
     <Pressable
@@ -370,7 +359,7 @@ function HeaderLink({
       hitSlop={space.sm}
       style={({ pressed }) => [
         styles.headerButton,
-        right && styles.headerRight,
+        styles.headerRight,
         pressed && styles.pressed,
       ]}
     >

@@ -8,7 +8,6 @@ import {
   type MayaGoalPeriod,
 } from './mayaGoalApi';
 import { newGoalDraft, type NewGoalDraft } from './newGoal';
-import type { MayaLevel } from './settingsApi';
 
 /**
  * What Ava's goal chat does, without the screen (docs/ava-goal-chat.md): when it opens, what each
@@ -27,17 +26,6 @@ const TITLE_MAX = 300;
 export function messagesLeft({ messages }: Pick<MayaGoalChat, 'messages'>): number {
   const sent = messages.filter(({ role }) => role === 'user').length;
   return Math.max(0, MAYA_MESSAGES_PER_CHAT - sent);
-}
-
-/** The + opens on Ava only for a first goal, and never when Ava is set to Off ('self'). */
-export function opensOnAva(input: {
-  enabled: boolean;
-  level: MayaLevel;
-  /** null: not known (the goals could not be loaded). */
-  goalCount: number | null;
-  fromWrapUp: boolean;
-}): boolean {
-  return input.enabled && input.level !== 'self' && input.goalCount === 0 && !input.fromWrapUp;
 }
 
 export function openMayaGoalChat(fields: Partial<MayaGoalFields> = {}): MayaGoalChat {

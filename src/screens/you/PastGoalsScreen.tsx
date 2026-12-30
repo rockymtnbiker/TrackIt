@@ -133,12 +133,13 @@ export default function PastGoalsScreen({ navigation }: Props) {
             if (item.kind === 'group') {
               const { entry } = item;
               const achieved = isAchievedGroupEntry(entry);
+              const entryGroup = entry.groupName?.trim();
               return (
                 <Pressable
                   key={`group-${entry.id}`}
                   onPress={() => navigation.navigate('PastGroupGoal', { entryId: entry.id })}
                   accessibilityRole="button"
-                  accessibilityLabel={`${entry.title || 'Untitled'}, group goal, ${achieved ? 'Achieved' : 'Closed'}`}
+                  accessibilityLabel={`${entry.title || 'Untitled'}, ${achieved ? 'Achieved' : 'Closed'}, group goal${entryGroup ? `, ${entryGroup}` : ''}`}
                   style={({ pressed }) => [styles.card, pressed && styles.pressed]}
                 >
                   <View style={styles.cardText}>
@@ -149,6 +150,11 @@ export default function PastGoalsScreen({ navigation }: Props) {
                       </Text>
                     </View>
                     <Text style={styles.cardSub}>{monthYear(entry.lastTo)}</Text>
+                    {entryGroup ? (
+                      <View style={styles.tagRow}>
+                        <Text style={styles.tag} numberOfLines={1}>{`Group goal · ${entryGroup}`}</Text>
+                      </View>
+                    ) : null}
                   </View>
                   <PastGoalBadge achieved={achieved} />
                 </Pressable>

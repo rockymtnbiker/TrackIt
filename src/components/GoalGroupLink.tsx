@@ -208,7 +208,7 @@ export function GoalGroupLink({ goal, onChanged }: { goal: Goal; onChanged: () =
       <ConnectPickSheet
         visible={connectOpen}
         title="Connect to a group goal"
-        lead={`New runs you log on ${goalTitle} also count toward the group goal, so you only log once. Runs before today stay only on your goal.`}
+        lead={`Progress you log on ${goalTitle} also counts toward the group goal, so you only log once. Progress from before today stays only on your goal.`}
         options={options}
         confirmLabel={() => 'Connect'}
         emptyText="None of your group goals can connect to this goal."

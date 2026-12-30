@@ -89,7 +89,7 @@ export function ConnectPickSheet({
 
 /** Slice C: what Disconnect does, in the sheet and the edit form. */
 export function disconnectText(ownTitle: string, groupGoalTitle: string): string {
-  return `Your goal goes back to its own name, ${ownTitle}, with all your runs. ${groupGoalTitle} moves to Past goals. Runs already counted stay in the group's totals.`;
+  return `Your goal goes back to its own name, ${ownTitle}, with all your progress. ${groupGoalTitle} moves to Past goals. Progress already counted stays in the group's totals.`;
 }
 
 /** Board 21j: Keep connected (filled) or Disconnect (gray). goalTitle is the member's own name. */

@@ -333,7 +333,7 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
       <ConnectPickSheet
         visible={connectOpen}
         title="Connect one of your goals"
-        lead={`New runs you log on it also count toward ${goal?.title ?? 'the group goal'}, so you only log once. Runs before today stay only on your goal. Nothing else is shared.`}
+        lead={`Progress you log on it also counts toward ${goal?.title ?? 'the group goal'}, so you only log once. Progress from before today stays only on your goal. Nothing else is shared.`}
         options={connectOptions}
         confirmLabel={(picked) => (picked ? `Connect ${picked.title}` : 'Connect')}
         emptyText="None of your goals can connect to this one yet."

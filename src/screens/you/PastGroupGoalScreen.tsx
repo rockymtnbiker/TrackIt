@@ -133,7 +133,7 @@ export default function PastGroupGoalScreen({ route }: Props) {
             </Fragment>
           ))}
         </View>
-        <Text style={styles.caption}>Only your own runs are shown.</Text>
+        <Text style={styles.caption}>Only your own progress is shown.</Text>
 
         {entry.sourceGoalId ? (
           <Pressable

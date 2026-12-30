@@ -1,5 +1,7 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { MAYA_DAILY } from '../constants/maya/daily';
+import { colors, radius } from '../theme';
 
 export function MayaDailyCard({
   text,
@@ -11,7 +13,7 @@ export function MayaDailyCard({
   return (
     <View style={styles.card}>
       <View style={styles.avatar}>
-        <Text style={styles.avatarText}>M</Text>
+        <Ionicons name="sparkles" size={16} color={colors.purpleText} />
       </View>
       <Text style={styles.line}>{text}</Text>
       <Pressable
@@ -93,15 +95,10 @@ const styles = StyleSheet.create({
   avatar: {
     width: 28,
     height: 28,
-    borderRadius: 14,
-    backgroundColor: '#007aff',
+    borderRadius: radius.pill,
+    backgroundColor: colors.purpleTint,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  avatarText: {
-    color: '#fff',
-    fontSize: 13,
-    fontWeight: '700',
   },
   line: {
     flex: 1,

@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardSafe } from './KeyboardSafe';
+import { copyToClipboard } from '../lib/clipboard';
 import { createPartnerInvite, sharePartnerInvite } from '../lib/invitesApi';
 
 export function InviteCodeSheet({
@@ -51,8 +52,7 @@ export function InviteCodeSheet({
       return;
     }
     try {
-      const Clipboard = await import('expo-clipboard');
-      await Clipboard.setStringAsync(code);
+      await copyToClipboard(code);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {

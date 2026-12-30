@@ -9,8 +9,10 @@ import {
   type TextInputInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { readClipboard } from '../lib/clipboard';
 import { GROUP_BAD_CODE, groupErrorMessage, previewGroupCode } from '../lib/groupsApi';
 import {
+  findInviteCode,
   InviteFunctionsMissing,
   InviteLookupMissing,
   lookupInvite,
@@ -28,6 +30,9 @@ import {
   PrimaryButton,
   TextLinkButton,
 } from './InviteParts';
+
+/** ABC-123. No maxLength on the field: it would cut a pasted message before its code. */
+const CODE_LENGTH = 7;
 
 /**
  * A failed check: a network failure reads as such; a server error shows its own reason, so a
@@ -75,7 +80,22 @@ export function InviteCodeForm({
   const [pasteNote, setPasteNote] = useState<string | null>(null);
   const ready = code.replace(/[^A-Z0-9]/g, '').length === 6;
 
+  /** Paste, from the button or the phone's own menu: the code in the text, or an empty field. */
+  const applyPasted = (text: string) => {
+    const found = findInviteCode(text);
+    setCode(found ?? '');
+    setMessage(null);
+    setPasteNote(
+      found ? null : "There's no invite code in what you copied. Copy the invite again or type the code.",
+    );
+  };
+
   const change = (value: string) => {
+    // More than one character at once, and longer than a code: a whole message was pasted.
+    if (value.length > CODE_LENGTH && value.length - code.length > 1) {
+      applyPasted(value);
+      return;
+    }
     setCode(normalizeInviteCode(value));
     setMessage(null);
     setPasteNote(null);
@@ -83,13 +103,12 @@ export function InviteCodeForm({
 
   const paste = async () => {
     try {
-      const Clipboard = await import('expo-clipboard');
-      const text = await Clipboard.getStringAsync();
+      const text = await readClipboard();
       if (!text.trim()) {
         setPasteNote('Nothing to paste. Type the code instead.');
         return;
       }
-      change(text);
+      applyPasted(text);
     } catch {
       setPasteNote('Paste needs an updated app. Type the code instead.');
     }
@@ -222,7 +241,6 @@ export function InviteCodeForm({
             autoCorrect={false}
             autoComplete="off"
             spellCheck={false}
-            maxLength={7}
             returnKeyType="done"
             onSubmitEditing={() => void submit()}
             accessibilityLabel="Invite code"

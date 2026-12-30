@@ -39,6 +39,22 @@ export function normalizeInviteCode(raw: string): string {
 }
 
 /**
+ * The invite code in copied text: a code on its own, or the ABC-123 inside a whole invite message
+ * (the last one, since the message ends with it). Null when there is none.
+ */
+export function findInviteCode(text: string): string | null {
+  const whole = text.trim();
+  // A code on its own. A plain lowercase word of six letters is not one.
+  if (/^[A-Za-z0-9]{3}[-–—]?[A-Za-z0-9]{3}$/.test(whole) && /[A-Z0-9]/.test(whole.slice(1))) {
+    return normalizeInviteCode(whole);
+  }
+  // Capitals only, so words like "all-day" don't count; not part of a phone number or link.
+  const codes = whole.match(/(?<![A-Za-z0-9–—-])[A-Z0-9]{3}[-–—][A-Z0-9]{3}(?![A-Za-z0-9–—-])/g);
+  const last = codes?.[codes.length - 1];
+  return last ? normalizeInviteCode(last) : null;
+}
+
+/**
  * The end of every partner and group invite: where to get the app, then the code. The link and the
  * code each have a line to themselves, so the link is tappable and the code is easy to copy.
  */

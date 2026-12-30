@@ -24,6 +24,7 @@ import {
 } from '../constants/communitySafety';
 import { GuidelinesSheet } from './GuidelinesSheet';
 import { useAuth } from '../context/AuthContext';
+import { copyToClipboard } from '../lib/clipboard';
 import { blockMember } from '../lib/blocksApi';
 import {
   deleteGroupMessage,
@@ -591,8 +592,11 @@ export function GroupChatPanel({
   };
 
   const copyMessage = async (message: GroupChatMessage) => {
-    const Clipboard = await import('expo-clipboard');
-    await Clipboard.setStringAsync(message.body);
+    try {
+      await copyToClipboard(message.body);
+    } catch {
+      Alert.alert('Could not copy', 'Copying needs an updated app.');
+    }
   };
 
   const isBlockedSender = (message: GroupChatMessage) =>

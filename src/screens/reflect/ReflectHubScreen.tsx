@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useAuth } from '../../context/AuthContext';
@@ -17,6 +17,7 @@ import { clearReflectSession, useReflectedGoals } from '../../lib/reflect/reflec
 import { getActiveSettings } from '../../lib/settingsApi';
 import type { TodayStackParamList } from '../../navigation/GoalsStackNavigator';
 import { colors, fonts, radius, space, tap } from '../../theme';
+import { ComingSoonTag } from '../you/ComingSoonTag';
 import { ReflectComment } from './ReflectComment';
 
 type Props = NativeStackScreenProps<TodayStackParamList, 'ReflectHub'>;
@@ -154,6 +155,23 @@ export default function ReflectHubScreen({ navigation, route }: Props) {
       ) : (
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: buttonSpace }]}>
           <ReflectComment label={result.cardLabel} text={result.systemLine} />
+          {/* Her reflection conversation (13d to 13g) is not built yet, so it says so. */}
+          <Pressable
+            onPress={() =>
+              Alert.alert('Coming soon', 'Reflecting with Ava comes in a later update.')
+            }
+            accessibilityRole="button"
+            accessibilityLabel="Reflect with Ava, coming soon"
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+          >
+            <View style={styles.avaIcon}>
+              <Ionicons name="sparkles" size={16} color={colors.purpleText} />
+            </View>
+            <Text style={[styles.rowTitle, styles.rowText]} numberOfLines={1}>
+              Reflect with Ava
+            </Text>
+            <ComingSoonTag />
+          </Pressable>
           <Numbers result={result} />
           <Text style={styles.section}>YOUR GOALS</Text>
           {result.goals.length === 0 ? (
@@ -468,6 +486,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
+  },
+  avaIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: radius.pill,
+    backgroundColor: colors.purpleTint,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   check: {
     width: 28,

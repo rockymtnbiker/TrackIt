@@ -218,7 +218,7 @@ export default function GroupWhoScreen({ navigation, route }: Props) {
               <>
                 <View style={styles.note}>
                   <Text style={styles.noteText}>
-                    Individual progress is turned off for this group. You see your own runs and the group total.
+                    Individual progress is turned off for this group. You see your own progress and the group total.
                   </Text>
                 </View>
                 <Text style={styles.noteSub}>The group admin sets this.</Text>

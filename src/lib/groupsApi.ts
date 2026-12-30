@@ -1,6 +1,10 @@
 import { Share } from 'react-native';
-import { APP_DOWNLOAD_LINK, INVITE_LINK_BASE } from '../constants/appLinks';
-import { normalizeInviteCode, openInviteMessage, type GroupInviteStatus } from './invitesApi';
+import {
+  inviteLinkAndCode,
+  normalizeInviteCode,
+  openInviteMessage,
+  type GroupInviteStatus,
+} from './invitesApi';
 import { todayLocal } from './localDate';
 import { supabase } from './supabase';
 
@@ -109,9 +113,7 @@ export function isAgeRangeMissing(error: unknown): boolean {
 }
 
 export function groupShareMessage(name: string, code: string): string {
-  const message = `Join my group ${name} on TrackIt with code ${code}.`;
-  const link = APP_DOWNLOAD_LINK.trim();
-  return link ? `${message} ${link}` : message;
+  return `Join my group ${name} on TrackIt.\n\n${inviteLinkAndCode(code)}`;
 }
 
 export async function shareGroupInvite(name: string, code: string): Promise<void> {
@@ -664,13 +666,11 @@ export type GroupInvite = {
   joinedName: string | null;
 };
 
-/** Board 20c with group wording. The link line works the way the partner invite's does. */
+/** Board 20c with group wording. Ends with the link and the code, like the partner invite. */
 export function groupInviteText(name: string, groupName: string, code: string): string {
   const trimmed = name.trim();
   const greeting = trimmed ? `Hey ${trimmed}!` : 'Hey!';
-  const base = INVITE_LINK_BASE?.trim().replace(/\/+$/, '');
-  const link = base ? `\n${base}/${code}` : '';
-  return `${greeting} I'm using TrackIt to work on goals with ${groupName}. Want to join? Copy this invite code and then click the link to install the app.\n${code}${link}`;
+  return `${greeting} I'm using TrackIt to work on goals with ${groupName}. Want to join?\n\n${inviteLinkAndCode(code)}`;
 }
 
 export async function createGroupInvite(

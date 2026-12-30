@@ -38,6 +38,16 @@ export function normalizeInviteCode(raw: string): string {
   return `${compact.slice(0, 3)}-${compact.slice(3)}`;
 }
 
+/**
+ * The end of every partner and group invite: where to get the app, then the code. The link and the
+ * code each have a line to themselves, so the link is tappable and the code is easy to copy.
+ */
+export function inviteLinkAndCode(code: string): string {
+  const base = INVITE_LINK_BASE?.trim().replace(/\/+$/, '');
+  const link = base ? `${base}/${code}` : APP_DOWNLOAD_LINK;
+  return `Download TrackIt here:\n${link}\n\nThen enter this invite code:\n${code}`;
+}
+
 export function inviteShareMessage(input: {
   name: string;
   goalTitle: string | null;
@@ -49,11 +59,7 @@ export function inviteShareMessage(input: {
   const working = goalTitle
     ? `I'm working on a goal (${goalTitle}) and I'd love for you to be my accountability partner. You'd see my progress and can cheer me on.`
     : "I'm working on some goals and I'd love for you to be my accountability partner.";
-  const link = APP_DOWNLOAD_LINK.trim();
-  const download = link
-    ? `Get TrackIt here: ${link}.`
-    : "I'll send you the link to get the app.";
-  return `${greeting}${working} ${download} When you sign up, tap "Have an invite code?" and enter ${input.code}. Already on TrackIt? Go to People and tap "Have a code?".`;
+  return `${greeting}${working}\n\n${inviteLinkAndCode(input.code)}`;
 }
 
 export async function sharePartnerInvite(input: {
@@ -214,9 +220,7 @@ export async function acceptPartnerInvite(
 export function partnerInviteText(name: string, code: string): string {
   const trimmed = name.trim();
   const greeting = trimmed ? `Hey ${trimmed}!` : 'Hey!';
-  const base = INVITE_LINK_BASE?.trim().replace(/\/+$/, '');
-  const link = base ? `\n${base}/${code}` : '';
-  return `${greeting} I'm using TrackIt to help me set and reach goals. Want to be my partner? Download TrackIt, then enter this invite code: ${code}${link}`;
+  return `${greeting} I'm using TrackIt to help me set and reach goals. Want to be my partner?\n\n${inviteLinkAndCode(code)}`;
 }
 
 /**

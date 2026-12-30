@@ -64,6 +64,11 @@ export function inviteLinkAndCode(code: string): string {
   return `Download TrackIt here:\n${link}\n\nThen enter this invite code:\n${code}`;
 }
 
+/** You's "Invite a friend to TrackIt": the app only. No code, and it connects no one. */
+export function appShareText(): string {
+  return `Check out TrackIt. It helps you set goals and actually get moving on them.\n\n${APP_DOWNLOAD_LINK}`;
+}
+
 export function inviteShareMessage(input: {
   name: string;
   goalTitle: string | null;

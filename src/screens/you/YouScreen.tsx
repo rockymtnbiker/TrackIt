@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import { countShownEarned } from '../../constants/badges';
+import { appShareText, shareInviteText } from '../../lib/invitesApi';
 import { listEarnedBadges } from '../../lib/badges';
 import { getAllGoals } from '../../lib/goalTreeApi';
 import { useMyIconLetters } from '../../lib/identity';
@@ -120,6 +121,12 @@ export default function YouScreen({ navigation }: Props) {
             title="Learn"
             sub="Short videos on setting and reaching goals"
             onPress={() => navigation.navigate('LearnVideos')}
+          />
+          <YouCard
+            icon="share-outline"
+            title="Invite a friend to TrackIt"
+            sub="Share a link to the app"
+            onPress={() => void shareInviteText(appShareText())}
           />
           <YouCard
             icon="settings-outline"

@@ -1,0 +1,12 @@
+# Group goal drafts (Dec 31, 2026)
+
+An admin can work on a group goal before the group sees it. Migration: `supabase/migrations/20261231120000_group_goal_drafts.sql`.
+
+- **Add a group goal** ends with **Publish** and **Save draft**. A draft opens from the group's Overview (gray Draft pill, "Only you can see this") with every field editable, the kind of goal included, plus **Delete draft**.
+- **Who sees a draft:** only the admin who created it, even when everyone is an admin. If they stop being an admin it is hidden until they are one again. It is deleted when they leave or are removed, and with the group or their account.
+- **How it is kept apart:** drafts are rows in `group_goal_drafts`, not `group_goals`. Copies, connecting, totals, pace, streaks and pushes only read `group_goals`, so none of them needs a draft check. Keep it that way: never put an unpublished goal in `group_goals`.
+- **Publish** runs `create_group_goal`: members get copies and counting starts that day. Adding a group goal sends no push today, so publishing doesn't either.
+- **After publishing** only the name and target change (name and target date for one time), as before.
+- **Back to draft** is on Edit group goal, only for the admin who created the goal, until any member logs progress: a run on a copy, a run on a connected goal from the day it connected, or a one-time goal finished or its percent moved. Progress still counts after that member disconnects, deletes their copy or leaves. A run that is undone while the goal is still linked no longer counts.
+- Going back deletes members' copies, unlinks connected goals (own names back) and leaves no Past goals entry. Publishing again makes a new group goal, so everyone gets a copy again, including anyone who had removed theirs.
+- Group goals from before this are all published.

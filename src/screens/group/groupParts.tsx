@@ -43,6 +43,11 @@ export function Pace({ onPace }: { onPace: boolean | null }) {
   return onPace == null ? null : <PacePill onPace={onPace} />;
 }
 
+/** Marks a group goal draft, which only its creator sees. */
+export function DraftPill() {
+  return <Text style={[parts.pill, parts.pillDraft]}>Draft</Text>;
+}
+
 export function ProgressBar({ pct }: { pct: number }) {
   return (
     <View style={parts.track}>
@@ -199,6 +204,10 @@ export const parts = StyleSheet.create({
   pillBehind: {
     color: colors.amberText,
     backgroundColor: colors.behindTint,
+  },
+  pillDraft: {
+    color: colors.muted,
+    backgroundColor: colors.fill,
   },
   initial: {
     backgroundColor: colors.avatar,

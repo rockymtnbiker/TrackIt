@@ -15,7 +15,7 @@ import { BottomSheet, SheetPrimaryButton, SheetQuietButton } from '../../compone
 import { DatePickerModal } from '../../components/DatePickerModal';
 import { GoalNameInput } from '../../components/goal/GoalNameInput';
 import { RepeatFields } from '../../components/goal/RepeatFields';
-import { PINNED_BOTTOM } from '../../components/InviteParts';
+import { PrimaryButton, TextLinkButton } from '../../components/InviteParts';
 import { KeyboardSafe } from '../../components/KeyboardSafe';
 import { useSettings } from '../../context/SettingsContext';
 import { formatPlannedDays } from '../../lib/goalDetailText';
@@ -34,9 +34,15 @@ import {
 } from '../../lib/goalShape';
 import {
   archiveGroupGoal,
+  canUnpublishGroupGoal,
   createGroupGoal,
+  deleteGroupGoalDraft,
   groupErrorMessage,
   listGroupGoals,
+  listMyGroupGoalDrafts,
+  publishGroupGoalDraft,
+  saveGroupGoalDraft,
+  unpublishGroupGoal,
   updateGroupGoal,
   type GroupGoalInput,
   type GroupGoalTemplate,
@@ -44,6 +50,7 @@ import {
 import { parseLocalDate, toLocalDateString, todayLocal } from '../../lib/localDate';
 import { WHY_LABEL } from '../../lib/newGoal';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
+import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import { colors, radius, space, tap, text } from '../../theme';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'GroupGoalForm'>;
@@ -111,6 +118,18 @@ function shapeOf(goal: GroupGoalTemplate): GoalShape {
   };
 }
 
+/** A saved draft back in the form, every field open. A one-time goal gets the usual starting amount. */
+function draftFrom(goal: GroupGoalTemplate): AddDraft {
+  const shape = shapeOf(goal);
+  return {
+    ...shape,
+    amount: shape.kind === 'once' ? '1' : shape.amount,
+    title: goal.title,
+    why: goal.why ?? '',
+    targetDate: goal.targetEndDate,
+  };
+}
+
 /** A daily count's target is its times a day, which is locked, so it has no target to change. */
 function targetEditable(shape: GoalShape): boolean {
   return !(shape.kind === 'repeats' && shape.cadence === 'daily' && isCountUnit(shape.unit));
@@ -148,12 +167,16 @@ function unitText(shape: GoalShape): string {
  * Editing changes only the name and the target; the rest is shown read-only. A new target starts
  * next week (next month for a monthly goal), set by the server. Close this goal archives it for
  * the group. Admins only: the server refuses anyone else.
+ *
+ * A new goal is saved as a draft or published. A draft (draftId) is seen only by the admin who
+ * made it and opens with every field editable. Back to draft shows on a published goal only to its
+ * creator, until any member logs progress; the server decides both.
  */
 export default function GroupGoalFormScreen({ navigation, route }: Props) {
-  const { groupId, groupName, groupGoalId, after } = route.params;
+  const { groupId, groupName, groupGoalId, draftId, after } = route.params;
   const editing = groupGoalId != null;
   const insets = useSafeAreaInsets();
-  const bottom = Math.max(insets.bottom, PINNED_BOTTOM);
+  const tabBarHeight = useFloatingTabBarHeight();
   const { settings } = useSettings();
   const [draft, setDraft] = useState<AddDraft>(emptyDraft);
   const [template, setTemplate] = useState<GroupGoalTemplate | null>(null);
@@ -161,11 +184,18 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
   const [amount, setAmount] = useState('');
   /** Edit, one time only: the target date being set. */
   const [editDate, setEditDate] = useState<string | null>(null);
-  const [loading, setLoading] = useState(editing);
+  const [loading, setLoading] = useState(editing || draftId != null);
+  /** The draft loaded into the form; its fields stay hidden until then. */
+  const [draftLoaded, setDraftLoaded] = useState(draftId == null);
   const [pickingDate, setPickingDate] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<'draft' | 'publish' | 'edit' | null>(null);
   const [closeOpen, setCloseOpen] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [canUnpublish, setCanUnpublish] = useState(false);
+  const [unpublishOpen, setUnpublishOpen] = useState(false);
+  const [unpublishing, setUnpublishing] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -203,6 +233,54 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
     };
   }, [groupId, groupGoalId]);
 
+  useEffect(() => {
+    if (!groupGoalId) {
+      return;
+    }
+    let live = true;
+    void canUnpublishGroupGoal(groupGoalId).then((can) => {
+      if (live) {
+        setCanUnpublish(can);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [groupGoalId]);
+
+  useEffect(() => {
+    if (!draftId) {
+      return;
+    }
+    let live = true;
+    void listMyGroupGoalDrafts(groupId)
+      .then((drafts) => {
+        if (!live) {
+          return;
+        }
+        const found = drafts.find((entry) => entry.id === draftId);
+        if (found) {
+          setDraft(draftFrom(found));
+          setDraftLoaded(true);
+        } else {
+          setError('This draft is no longer here.');
+        }
+      })
+      .catch((cause) => {
+        if (live) {
+          setError(groupErrorMessage(cause, 'Could not load this draft.'));
+        }
+      })
+      .finally(() => {
+        if (live) {
+          setLoading(false);
+        }
+      });
+    return () => {
+      live = false;
+    };
+  }, [groupId, draftId]);
+
   const done = () => {
     if (after === 'home') {
       navigation.replace('Group', { groupId });
@@ -219,13 +297,13 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
       name.trim().length > 0 &&
       (!shape || shape.kind === 'once' || !targetEditable(shape) || parseAmount(amount) != null) &&
       !saving
-    : draft.title.trim().length > 0 && !saving;
+    : draftLoaded && draft.title.trim().length > 0 && !saving;
 
-  const save = async () => {
+  const save = async (mode: 'draft' | 'publish' | 'edit') => {
     if (!canSave) {
       return;
     }
-    setSaving(true);
+    setSaving(mode);
     setError(null);
     try {
       if (editing && template && shape) {
@@ -247,7 +325,7 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
       } else {
         const fields = repeatFieldsFor(draft);
         const why = draft.why.trim();
-        await createGroupGoal(groupId, {
+        const input: GroupGoalInput = {
           title: draft.title.trim(),
           // One time has no why (slice 14f).
           why: draft.kind !== 'once' && why ? why : null,
@@ -257,11 +335,19 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
           plannedDays: fields.plannedDays,
           timesPerDay: fields.timesPerDay,
           targetEndDate: draft.targetDate,
-        });
+        };
+        if (mode === 'draft') {
+          await saveGroupGoalDraft(groupId, draftId ?? null, input);
+        } else if (draftId) {
+          await saveGroupGoalDraft(groupId, draftId, input);
+          await publishGroupGoalDraft(draftId);
+        } else {
+          await createGroupGoal(groupId, input);
+        }
       }
       done();
     } catch (cause) {
-      setSaving(false);
+      setSaving(null);
       setError(groupErrorMessage(cause, "Couldn't save the group goal. Try again."));
     }
   };
@@ -282,7 +368,41 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
     }
   };
 
-  const title = editing ? 'Edit group goal' : 'Add a group goal';
+  const backToDraft = async () => {
+    if (!template || unpublishing) {
+      return;
+    }
+    setUnpublishing(true);
+    try {
+      await unpublishGroupGoal(template.id);
+      setUnpublishOpen(false);
+      navigation.popTo('Group', { groupId });
+    } catch (cause) {
+      setUnpublishing(false);
+      setUnpublishOpen(false);
+      setError(groupErrorMessage(cause, "Couldn't move the goal back to draft. Try again."));
+      // Someone may have logged progress since this screen opened.
+      setCanUnpublish(await canUnpublishGroupGoal(template.id));
+    }
+  };
+
+  const deleteDraft = async () => {
+    if (!draftId || deleting) {
+      return;
+    }
+    setDeleting(true);
+    try {
+      await deleteGroupGoalDraft(draftId);
+      setDeleteOpen(false);
+      done();
+    } catch (cause) {
+      setDeleting(false);
+      setDeleteOpen(false);
+      setError(groupErrorMessage(cause, "Couldn't delete the draft. Try again."));
+    }
+  };
+
+  const title = editing ? 'Edit group goal' : draftId ? 'Edit draft' : 'Add a group goal';
   const monthly = shape?.kind === 'repeats' && shape.cadence === 'monthly';
   const once = editing ? shape?.kind === 'once' : draft.kind === 'once';
   const pickedDate = editing ? editDate : draft.targetDate;
@@ -342,7 +462,7 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
 
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + space.xl }]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
@@ -431,7 +551,9 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
               )}
             </>
           ) : null
-        ) : (
+        ) : loading ? (
+          <ActivityIndicator color={colors.blue} style={styles.loading} />
+        ) : !draftLoaded ? null : (
           <>
             <Text style={styles.label}>What do you want to do?</Text>
             <GoalNameInput
@@ -480,41 +602,56 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
             {dateRow}
           </>
         )}
-      </ScrollView>
 
-      <View style={[styles.footer, { paddingBottom: bottom }]}>
-        {error ? (
-          <Text style={styles.error} accessibilityLiveRegion="polite">
-            {error}
-          </Text>
-        ) : null}
-        <Pressable
-          onPress={() => void save()}
-          disabled={!canSave}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !canSave, busy: saving }}
-          style={({ pressed }) => [
-            styles.saveButton,
-            !canSave && styles.saveButtonDisabled,
-            pressed && canSave && styles.pressed,
-          ]}
-        >
-          {saving ? (
-            <ActivityIndicator color={colors.card} />
-          ) : (
-            <Text style={styles.saveText}>{editing ? 'Save' : 'Add group goal'}</Text>
-          )}
-        </Pressable>
-        {editing && template ? (
-          <Pressable
-            onPress={() => setCloseOpen(true)}
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.closeLink, pressed && styles.pressed]}
-          >
-            <Text style={styles.closeLinkText}>Close this goal</Text>
-          </Pressable>
-        ) : null}
-      </View>
+        <View style={styles.actions}>
+          {error ? (
+            <Text style={styles.error} accessibilityLiveRegion="polite">
+              {error}
+            </Text>
+          ) : null}
+          {editing ? (
+            template ? (
+              <>
+                <PrimaryButton
+                  label="Save"
+                  onPress={() => void save('edit')}
+                  disabled={!canSave && !saving}
+                  busy={saving != null}
+                />
+                {canUnpublish ? (
+                  <TextLinkButton label="Back to draft" onPress={() => setUnpublishOpen(true)} />
+                ) : null}
+                <TextLinkButton label="Close this goal" muted onPress={() => setCloseOpen(true)} />
+              </>
+            ) : null
+          ) : draftLoaded ? (
+            <>
+              <Text style={styles.draftNote}>
+                {`Only you can see a draft. Publish shares it with everyone in ${groupName}.`}
+              </Text>
+              <PrimaryButton
+                label="Publish"
+                onPress={() => void save('publish')}
+                disabled={!canSave && saving !== 'publish'}
+                busy={saving === 'publish'}
+              />
+              <TextLinkButton
+                label={saving === 'draft' ? 'Saving…' : 'Save draft'}
+                onPress={() => void save('draft')}
+                disabled={!canSave}
+              />
+              {draftId ? (
+                <TextLinkButton
+                  label="Delete draft"
+                  muted
+                  onPress={() => setDeleteOpen(true)}
+                  disabled={saving != null}
+                />
+              ) : null}
+            </>
+          ) : null}
+        </View>
+      </ScrollView>
 
       {pickingDate ? (
         <DatePickerModal
@@ -538,6 +675,33 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
       >
         <SheetPrimaryButton label="Close goal" onPress={() => void closeGoal()} disabled={closing} />
         <SheetQuietButton label="Cancel" onPress={() => (closing ? undefined : setCloseOpen(false))} />
+      </BottomSheet>
+
+      <BottomSheet
+        visible={unpublishOpen}
+        title="Move this goal back to draft?"
+        subtitle={`Only you will see it. It leaves everyone's goals in ${groupName}. Anyone who connected their own goal keeps it, with its own name.`}
+        onClose={() => (unpublishing ? undefined : setUnpublishOpen(false))}
+      >
+        <SheetPrimaryButton
+          label="Back to draft"
+          onPress={() => void backToDraft()}
+          disabled={unpublishing}
+        />
+        <SheetQuietButton
+          label="Cancel"
+          onPress={() => (unpublishing ? undefined : setUnpublishOpen(false))}
+        />
+      </BottomSheet>
+
+      <BottomSheet
+        visible={deleteOpen}
+        title="Delete this draft?"
+        subtitle="It can't be brought back."
+        onClose={() => (deleting ? undefined : setDeleteOpen(false))}
+      >
+        <SheetPrimaryButton label="Delete draft" onPress={() => void deleteDraft()} disabled={deleting} />
+        <SheetQuietButton label="Cancel" onPress={() => (deleting ? undefined : setDeleteOpen(false))} />
       </BottomSheet>
     </KeyboardSafe>
   );
@@ -591,7 +755,6 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: space.lg,
     paddingTop: space.sm,
-    paddingBottom: space.xl,
   },
   loading: {
     marginTop: space.xxl,
@@ -714,41 +877,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  footer: {
-    paddingHorizontal: space.lg,
-    paddingTop: space.sm,
-    backgroundColor: colors.bg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
+  actions: {
+    marginTop: space.xl,
   },
   error: {
     ...text.rowSub,
     color: colors.amberText,
     marginBottom: space.sm,
   },
-  saveButton: {
-    minHeight: 52,
-    borderRadius: radius.pill,
-    backgroundColor: colors.blue,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  saveButtonDisabled: {
-    backgroundColor: colors.blueBorder,
-  },
-  saveText: {
-    ...text.button,
-    color: colors.card,
-  },
-  closeLink: {
-    minHeight: tap,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: space.xs,
-  },
-  closeLinkText: {
-    fontSize: 14,
+  draftNote: {
+    ...text.rowSub,
     color: colors.muted,
+    marginBottom: space.md,
   },
   pressed: {
     opacity: 0.7,

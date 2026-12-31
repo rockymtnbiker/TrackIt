@@ -124,9 +124,16 @@ export type CommunityStackParamList = {
   GroupReady: { groupId: string; groupName: string };
   /**
    * Add a group goal (boards 10 to 43b with group wording), or edit one when groupGoalId is set
-   * (slice 14d). Admins only. after 'home': the group home replaces this screen when it is done.
+   * (slice 14d), or work on one of my drafts when draftId is set. Admins only. after 'home': the
+   * group home replaces this screen when it is done.
    */
-  GroupGoalForm: { groupId: string; groupName: string; groupGoalId?: string; after?: 'home' };
+  GroupGoalForm: {
+    groupId: string;
+    groupName: string;
+    groupGoalId?: string;
+    draftId?: string;
+    after?: 'home';
+  };
 };
 
 const Stack = createNativeStackNavigator<CommunityStackParamList>();

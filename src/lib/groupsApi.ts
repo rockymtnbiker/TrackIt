@@ -534,6 +534,80 @@ export async function archiveGroupGoal(groupGoalId: string): Promise<void> {
   }
 }
 
+/**
+ * Group goal drafts (migration 20261231120000): kept apart from group goals, so nothing counts,
+ * copies or lists them. The server returns only the caller's own. Empty before the migration.
+ */
+export async function listMyGroupGoalDrafts(groupId: string): Promise<GroupGoalTemplate[]> {
+  const { data, error } = await supabase
+    .from('group_goal_drafts')
+    .select(
+      'id, group_id, title, why, unit, target_amount, repeat_period, planned_days, times_per_day, target_end_date',
+    )
+    .eq('group_id', groupId)
+    .order('created_at', { ascending: true });
+  if (error) {
+    if (error.code === 'PGRST205' || error.code === '42P01') {
+      return [];
+    }
+    throw error;
+  }
+  return ((data ?? []) as GroupGoalRow[])
+    .map(mapGroupGoal)
+    .filter((draft): draft is GroupGoalTemplate => draft != null);
+}
+
+/** Saves a new draft (draftId null) or every field of one of mine. Returns its id. */
+export async function saveGroupGoalDraft(
+  groupId: string,
+  draftId: string | null,
+  input: GroupGoalInput,
+): Promise<string> {
+  const { data, error } = await supabase.rpc('save_group_goal_draft', {
+    p_draft_id: draftId,
+    p_group_id: groupId,
+    ...groupGoalArgs(input),
+  });
+  if (error) {
+    throw error;
+  }
+  return data as string;
+}
+
+/** Turns a saved draft into a group goal: members get their copies and counting starts today. */
+export async function publishGroupGoalDraft(draftId: string): Promise<void> {
+  const { error } = await supabase.rpc('publish_group_goal_draft', {
+    p_draft_id: draftId,
+    p_connected_on: todayLocal(),
+  });
+  if (error) {
+    throw error;
+  }
+}
+
+export async function deleteGroupGoalDraft(draftId: string): Promise<void> {
+  const { error } = await supabase.rpc('delete_group_goal_draft', { p_draft_id: draftId });
+  if (error) {
+    throw error;
+  }
+}
+
+/** I created this group goal and nobody has logged progress on it. False before the migration. */
+export async function canUnpublishGroupGoal(groupGoalId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('can_unpublish_group_goal', {
+    p_group_goal_id: groupGoalId,
+  });
+  return !error && data === true;
+}
+
+/** Back to draft: the server refuses once any member has logged progress. */
+export async function unpublishGroupGoal(groupGoalId: string): Promise<void> {
+  const { error } = await supabase.rpc('unpublish_group_goal', { p_group_goal_id: groupGoalId });
+  if (error) {
+    throw error;
+  }
+}
+
 export async function connectGoalToGroupGoal(personalGoalId: string, groupGoalId: string): Promise<void> {
   const { error } = await supabase.rpc('connect_goal_to_group_goal', {
     p_personal_goal_id: personalGoalId,

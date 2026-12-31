@@ -13,7 +13,9 @@ import {
   getGroup,
   groupErrorMessage,
   listGroupMembers,
+  listMyGroupGoalDrafts,
   type GroupDetail,
+  type GroupGoalTemplate,
   type GroupMember,
 } from '../../lib/groupsApi';
 import { countText, doneCountText, getGroupWeek, isOnPace, type GroupWeek } from '../../lib/groupWeekApi';
@@ -24,7 +26,7 @@ import type { CommunityStackParamList } from '../../navigation/CommunityStackNav
 import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import { colors, fonts, radius, space, tap } from '../../theme';
 import { GroupMembersPanel } from './GroupMembersScreen';
-import { CircleButton, NavRow, Pace, ProgressBar, parts } from './groupParts';
+import { CircleButton, DraftPill, NavRow, Pace, ProgressBar, parts } from './groupParts';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'Group'>;
 
@@ -48,6 +50,7 @@ export default function GroupHomeScreen({ navigation, route }: Props) {
   const { settings } = useSettings();
   const [group, setGroup] = useState<GroupDetail | null>(null);
   const [week, setWeek] = useState<GroupWeek | null>(null);
+  const [drafts, setDrafts] = useState<GroupGoalTemplate[]>([]);
   const [unread, setUnread] = useState(0);
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
@@ -59,14 +62,19 @@ export default function GroupHomeScreen({ navigation, route }: Props) {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [nextGroup, nextWeek, nextUnread] = await Promise.all([
+      const [nextGroup, nextWeek, nextUnread, nextDrafts] = await Promise.all([
         getGroup(groupId),
         getGroupWeek(groupId, weekStart),
         groupUnreadCount(groupId).catch(() => 0),
+        // My own drafts; the server returns nobody else's. A failed load keeps what is showing.
+        listMyGroupGoalDrafts(groupId).catch(() => null),
       ]);
       setGroup(nextGroup);
       setWeek(nextWeek);
       setUnread(nextUnread);
+      if (nextDrafts) {
+        setDrafts(nextDrafts);
+      }
     } catch (cause) {
       setError(groupErrorMessage(cause, 'Could not load this group.'));
     } finally {
@@ -187,7 +195,7 @@ export default function GroupHomeScreen({ navigation, route }: Props) {
                   </Pressable>
                 ) : null}
               </View>
-              {goals.length === 0 ? <Text style={styles.empty}>No group goals yet.</Text> : null}
+              {goals.length === 0 && drafts.length === 0 ? <Text style={styles.empty}>No group goals yet.</Text> : null}
               {goals.map((goal) => (
                 <NavRow
                   key={goal.groupGoalId}
@@ -201,6 +209,23 @@ export default function GroupHomeScreen({ navigation, route }: Props) {
                   right={<Pace onPace={isOnPace(goal, weekStart)} />}
                   onPress={() => navigation.navigate('GroupGoal', { groupId, groupGoalId: goal.groupGoalId })}
                   label={`${goal.title}, ${countText(goal)}`}
+                />
+              ))}
+              {drafts.map((draft) => (
+                <NavRow
+                  key={draft.id}
+                  tall
+                  title={draft.title}
+                  subtitle="Only you can see this"
+                  right={<DraftPill />}
+                  onPress={() =>
+                    navigation.navigate('GroupGoalForm', {
+                      groupId,
+                      groupName: group?.name ?? '',
+                      draftId: draft.id,
+                    })
+                  }
+                  label={`${draft.title}, draft, only you can see this`}
                 />
               ))}
             </>

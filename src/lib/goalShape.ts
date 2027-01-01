@@ -152,9 +152,16 @@ export function shapeFromGoal(goal: Goal): GoalShape {
     return {
       kind: 'repeats',
       cadence: 'monthly',
-      amount: target != null ? formatAmount(target) : counts ? '1' : '',
+      // With no target, the planned days are the target (see periodTarget).
+      amount:
+        target != null
+          ? formatAmount(target)
+          : counts
+            ? String(Math.max(1, goal.plannedDays?.length ?? 0))
+            : '',
       unit,
-      plannedDays: [],
+      // Only the old step form could set these; kept until he changes them.
+      plannedDays: [...(goal.plannedDays ?? [])],
     };
   }
   if (isDaily(goal)) {
@@ -179,4 +186,96 @@ export function shapeFromGoal(goal: Goal): GoalShape {
     unit,
     plannedDays: [...planned],
   };
+}
+
+/**
+ * True when the shape measures an amount. Any unit but "times" does, and so does a goal already
+ * saved as repeating with the unit "times": its logs hold amounts (5 times in one log), which a
+ * count would read as 1 each.
+ */
+export function measuresAmount(goal: Goal, shape: GoalShape): boolean {
+  if (shape.kind === 'once') {
+    return false;
+  }
+  return (
+    shape.kind === 'addsUp' ||
+    !isCountUnit(shape.unit) ||
+    (isRepeating(goal) && goal.unit != null && isCountUnit(goal.unit))
+  );
+}
+
+/** A monthly goal saved with planned days (only the old step form could do that). */
+export function hasMonthlyDays(goal: Goal): boolean {
+  return goal.repeatPeriod === 'month' && (goal.plannedDays?.length ?? 0) > 0;
+}
+
+/**
+ * The fields to save when a saved goal's shape is edited. As repeatFieldsFor, but what he did not
+ * change stays exactly as stored: a daily amount is shown rounded (50 a week is 7.14 a day), a
+ * monthly step can hold planned days, and a repeating goal in "times" stays an amount.
+ */
+export function updatedRepeatFields(goal: Goal, shape: GoalShape): RepeatFields {
+  const saved = shapeFromGoal(goal);
+  const fields = repeatFieldsFor(shape);
+  const repeats = shape.kind === 'repeats';
+
+  if (repeats && goal.unit != null && isCountUnit(shape.unit) && measuresAmount(goal, shape)) {
+    const entered = parseAmount(shape.amount);
+    fields.unit = goal.unit;
+    fields.timesPerDay = 1;
+    fields.targetAmount =
+      entered == null ? null : shape.cadence === 'daily' ? entered * 7 : entered;
+  }
+  if (repeats && shape.cadence === 'monthly' && hasMonthlyDays(goal)) {
+    fields.plannedDays = [...shape.plannedDays].sort((a, b) => a - b);
+  }
+
+  const samePlan = shape.kind === saved.kind && (!repeats || shape.cadence === saved.cadence);
+  const sameMeasure = measuresAmount(goal, shape) === measuresAmount(goal, saved);
+  if (samePlan && sameMeasure && shape.amount === saved.amount && goal.targetAmount != null) {
+    fields.targetAmount = goal.targetAmount;
+  }
+  return fields;
+}
+
+const SINGULAR: Record<string, string> = {
+  times: 'time',
+  minutes: 'minute',
+  hours: 'hour',
+  miles: 'mile',
+  reps: 'rep',
+  pages: 'page',
+  chapters: 'chapter',
+  dollars: 'dollar',
+};
+
+/** "4 chapters", "1 time", "2,000 dollars". */
+export function amountWithUnit(amount: number, unit: string): string {
+  const [whole, decimals] = formatAmount(amount).split('.');
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const name = unit.trim() || 'times';
+  const word = amount === 1 ? (SINGULAR[name.toLowerCase()] ?? name) : name;
+  return `${decimals ? `${grouped}.${decimals}` : grouped} ${word}`;
+}
+
+/** "Your goal: 4 chapters a week", under the amount on Details. */
+export function goalSentence(goal: Goal, shape: GoalShape): string | null {
+  if (shape.kind === 'once') {
+    return null;
+  }
+  const unit = shape.unit.trim() || 'times';
+  const amount = parseAmount(shape.amount);
+  const period = CADENCES.find((item) => item.value === shape.cadence)?.period ?? 'week';
+  if (shape.kind === 'addsUp') {
+    return amount == null
+      ? `Your goal: ${unit}, with no set total`
+      : `Your goal: ${amountWithUnit(amount, unit)} in total`;
+  }
+  if (measuresAmount(goal, shape)) {
+    return amount == null
+      ? `Your goal: ${unit} each ${period}, with no set amount`
+      : `Your goal: ${amountWithUnit(amount, unit)} a ${period}`;
+  }
+  // A count is whole and has a limit, as it is saved.
+  return `Your goal: ${amountWithUnit(clampCount(amount ?? 1, COUNT_MAX[shape.cadence]), 'times')} a ${period}`;
 }

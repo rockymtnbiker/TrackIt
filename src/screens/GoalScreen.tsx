@@ -122,10 +122,12 @@ import SixWeekSection from '../components/SixWeekSection';
 
 type Props = NativeStackScreenProps<GoalsStackParamList, 'Goal'> & {
   /**
-   * Version 2 goal shell (slice 8a): show only this part, as the Progress or Steps tab.
-   * TEMP until slice 8b rebuilds those tabs.
+   * Show only this part: the version 2 step screen's Progress tab is this screen's numbers
+   * (weekly history, streaks and so on).
    */
   section?: 'progress' | 'steps';
+  /** With section: "Add a step" opens the Sub-steps tab, which this part does not draw. */
+  onAddStep?: () => void;
 };
 
 const STATUS_LABEL: Record<GoalStatus, string> = {
@@ -447,7 +449,7 @@ function ProgressReadout({
   );
 }
 
-export default function GoalScreen({ navigation, route, section }: Props) {
+export default function GoalScreen({ navigation, route, section, onAddStep }: Props) {
   const tabBarHeight = useFloatingTabBarHeight();
   const insets = useSafeAreaInsets();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
@@ -1260,7 +1262,7 @@ export default function GoalScreen({ navigation, route, section }: Props) {
                 <Text style={styles.stepTitle}>{NEXT_STEP_MESSAGE}</Text>
                 {readOnly ? null : (
                   <NextStepActions
-                    onAddStep={() => addInputRef.current?.focus()}
+                    onAddStep={onAddStep ?? (() => addInputRef.current?.focus())}
                     onMarkDone={() => {
                       if (node.status !== 'achieved') {
                         completeOneTime();
@@ -1446,9 +1448,10 @@ export default function GoalScreen({ navigation, route, section }: Props) {
           scrollOffset.current = event.nativeEvent.contentOffset.y;
         }}
         scrollEventThrottle={16}
-        style={[styles.container, reflectPage]}
+        style={[styles.container, section && styles.sectionPage, reflectPage]}
         contentContainerStyle={[
           styles.content,
+          section && { paddingTop: 0 },
           reflectMode && { paddingTop: 4 },
           {
             paddingBottom: reflectMode
@@ -2135,6 +2138,10 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#f2f2f7',
+  },
+  // On the version 2 step screen's background.
+  sectionPage: {
+    backgroundColor: colors.bg,
   },
   topBar: {
     flexDirection: 'row',

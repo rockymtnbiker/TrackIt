@@ -64,8 +64,10 @@ function descendantCount(id: string, childrenMap: Map<string | null, Goal[]>): n
 }
 
 /**
- * Steps tab. Board 8 (one card per step) while no step has sub-steps; board 51 (a card per step
- * with its sub-steps) as soon as one does. Checking the last open item offers sheet 63.
+ * Steps tab, and the Sub-steps tab on a step: the count and "+ Add a step" on top, then a card per
+ * step with its sub-steps and a status tag on every row. Checking the last open item offers
+ * sheet 63. While reflecting it keeps the earlier layout: board 8 (flat cards) while no step has
+ * sub-steps, board 51 as soon as one does.
  */
 export function GoalStepsTab({
   goal,
@@ -81,6 +83,7 @@ export function GoalStepsTab({
   onAchieve,
   reflectWeek,
   accent,
+  startAdd = false,
 }: {
   goal: Goal;
   nodes: Goal[];
@@ -101,7 +104,11 @@ export function GoalStepsTab({
   reflectWeek?: string;
   /** Reflect mode: color for the add links (purple). */
   accent?: string;
+  /** Opens with the add field ready (Progress's "Add a step"). */
+  startAdd?: boolean;
 }) {
+  const reflecting = reflectWeek != null;
+  const isStep = goal.parentId != null;
   const accentText = accent ? { color: accent } : null;
   // Shown at once while the save runs; dropped when fresh data arrives.
   const [pendingStatus, setPendingStatus] = useState<Map<string, StepStatus>>(new Map());
@@ -126,7 +133,7 @@ export function GoalStepsTab({
   );
   const [order, setOrder] = useState<string[] | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const [addParent, setAddParent] = useState<string | null>(null);
+  const [addParent, setAddParent] = useState<string | null>(startAdd ? goal.id : null);
   const [draft, setDraft] = useState('');
   const [sheetKey, setSheetKey] = useState<string | null>(null);
   // By step id: a row keeps its height when it moves, and isn't measured again.
@@ -180,7 +187,7 @@ export function GoalStepsTab({
     weekStart,
     weekStartsOn,
     today,
-    nested,
+    nested: nested || !reflecting,
     pending: pendingStatus,
   });
 
@@ -232,22 +239,33 @@ export function GoalStepsTab({
     applyStatus(item, isDone(item) ? 'active' : 'achieved');
   };
 
-  // The tag slot on the right: a tappable status tag for Not started, Achieved and No longer
-  // needed (Active has none).
+  // The tag slot on the right: a tappable status tag. While reflecting, Active has none.
   const tag = (item: Goal) => {
     const status = statusOf(item);
-    if (status === 'active') {
+    if (status === 'active' && reflecting) {
       return null;
     }
     const label = STEP_STATUS_LABEL[status];
     return (
       <BlockRowPress
         onPress={() => setStatusStepId(item.id)}
-        style={styles.tagHit}
+        style={[styles.tagHit, !reflecting && styles.tagCentered]}
         accessibilityLabel={`Status ${label}. Tap to change.`}
       >
-        <View style={[styles.statusTag, status === 'achieved' && styles.statusTagAchieved]}>
-          <Text style={[styles.statusTagText, status === 'achieved' && styles.statusTagTextAchieved]}>
+        <View
+          style={[
+            styles.statusTag,
+            status === 'achieved' && styles.statusTagAchieved,
+            status === 'active' && styles.statusTagActive,
+          ]}
+        >
+          <Text
+            style={[
+              styles.statusTagText,
+              status === 'achieved' && styles.statusTagTextAchieved,
+              status === 'active' && styles.statusTagTextActive,
+            ]}
+          >
             {label}
           </Text>
         </View>
@@ -599,6 +617,140 @@ export function GoalStepsTab({
     </>
   );
 
+  const addLabel = isStep ? 'Add a sub-step' : 'Add a step';
+  const cardList = (
+    <>
+      <View style={styles.cardTop}>
+        <Text style={styles.countHeaderInline}>{steps.length > 0 ? caption.text : ''}</Text>
+        {canAdd ? (
+          <Pressable
+            onPress={() => startAdding(goal.id)}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.addTop, pressed && styles.pressed]}
+          >
+            <Text style={styles.addLink}>{`+ ${addLabel}`}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {/* On top, so the keyboard never covers it on a long list. */}
+      {addInput(goal.id, addLabel, [styles.stepCard, styles.newStepInput])}
+      {steps.map((step, index) => {
+        const subSteps = subStepsOf(step.id);
+        const open = subSteps.filter((subStep) => !isRepeating(subStep));
+        const isClosed = collapsed.has(step.id);
+        const hasSubs = subSteps.length > 0;
+        return (
+          <DraggableItem key={step.id} {...dragProps(index)}>
+            <View onLayout={measure(step.id)} style={styles.rowWrap}>
+              <View style={[styles.stepCard, !hasSubs && styles.singleCard]}>
+                <View style={[styles.stepHeader, !hasSubs && styles.singleHeader]}>
+                  {hasSubs ? (
+                    <BlockRowPress
+                      onPress={() =>
+                        setCollapsed((current) => {
+                          const next = new Set(current);
+                          if (!next.delete(step.id)) {
+                            next.add(step.id);
+                          }
+                          return next;
+                        })
+                      }
+                      style={styles.circleHit}
+                      accessibilityLabel={isClosed ? 'Show sub-steps' : 'Hide sub-steps'}
+                    >
+                      <Ionicons
+                        name={isClosed ? 'chevron-forward' : 'chevron-down'}
+                        size={18}
+                        color={colors.muted}
+                      />
+                    </BlockRowPress>
+                  ) : (
+                    circle(step, 24)
+                  )}
+                  <BlockRowPress
+                    onPress={() => onOpenStep(step.id)}
+                    style={styles.titleHit}
+                    accessibilityLabel={step.title || 'Untitled'}
+                  >
+                    <Text
+                      style={[
+                        styles.stepTitle,
+                        !hasSubs && !isRepeating(step) && isDone(step) && styles.titleDone,
+                      ]}
+                      numberOfLines={2}
+                    >
+                      {step.title || 'Untitled'}
+                    </Text>
+                  </BlockRowPress>
+                  {hasSubs ? (
+                    <Text style={styles.stepCount}>
+                      {open.filter(isDone).length} of {open.length}
+                    </Text>
+                  ) : null}
+                  {tag(step)}
+                </View>
+                {isClosed
+                  ? null
+                  : subSteps.map((subStep) => {
+                      const inside = descendantCount(subStep.id, childrenMap);
+                      const done = !isRepeating(subStep) && isDone(subStep);
+                      return (
+                        <View key={subStep.id} style={styles.subRow}>
+                          {circle(subStep, 22)}
+                          <BlockRowPress
+                            onPress={() => onOpenStep(subStep.id)}
+                            style={styles.titleHit}
+                            accessibilityLabel={subStep.title || 'Untitled'}
+                          >
+                            <Text
+                              style={[styles.subTitle, done && styles.titleDone]}
+                              numberOfLines={2}
+                            >
+                              {subStep.title || 'Untitled'}
+                            </Text>
+                            {inside > 0 ? (
+                              <Text style={styles.moreInside}>{inside} more inside</Text>
+                            ) : null}
+                          </BlockRowPress>
+                          {tag(subStep)}
+                        </View>
+                      );
+                    })}
+                {!isClosed && hasSubs && canAdd && !isRepeating(step) ? (
+                  addParent === step.id ? (
+                    addInput(step.id, 'Add a sub-step', styles.subInput)
+                  ) : (
+                    <BlockRowPress
+                      onPress={() => startAdding(step.id)}
+                      style={styles.addSubRow}
+                      accessibilityLabel="Add a sub-step"
+                    >
+                      <Text style={styles.addLink}>+ Add a sub-step</Text>
+                    </BlockRowPress>
+                  )
+                ) : null}
+              </View>
+            </View>
+          </DraggableItem>
+        );
+      })}
+      {canBreak ? (
+        <Pressable
+          onPress={confirmBreak}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.dashedRow, pressed && styles.pressed]}
+        >
+          <Text style={styles.dashedText}>
+            {isStep ? 'Break this step into smaller steps' : 'Break this goal into smaller steps'}
+          </Text>
+        </Pressable>
+      ) : null}
+      {steps.length === 0 && !canAdd && !canBreak ? (
+        <Text style={styles.empty}>No steps.</Text>
+      ) : null}
+    </>
+  );
+
   const sheetOpen = sheetKey != null;
   const closeSheet = () => {
     if (sheetKey) {
@@ -621,10 +773,11 @@ export function GoalStepsTab({
         style={styles.flex}
         contentContainerStyle={[styles.content, { paddingBottom: bottomInset }]}
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets={!reflecting}
       >
-        {nested ? nestedList : flatList}
+        {reflecting ? (nested ? nestedList : flatList) : cardList}
       </ScrollView>
-      {nested ? (
+      {nested || !reflecting ? (
         <View style={[styles.fade, { bottom: fadeBottom }]} pointerEvents="none">
           <Svg width="100%" height={FADE_HEIGHT}>
             <Defs>
@@ -788,9 +941,29 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: space.sm,
   },
+  cardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: tap,
+  },
+  addTop: {
+    minHeight: tap,
+    justifyContent: 'center',
+    paddingLeft: space.lg,
+  },
+  singleCard: {
+    paddingBottom: 0,
+  },
+  singleHeader: {
+    minHeight: FLAT_ROW_HEIGHT,
+  },
   tagHit: {
     minHeight: tap,
     justifyContent: 'center',
+  },
+  tagCentered: {
+    alignSelf: 'center',
   },
   statusTag: {
     borderRadius: 10,
@@ -803,6 +976,9 @@ const styles = StyleSheet.create({
   statusTagAchieved: {
     backgroundColor: colors.onTargetTint,
   },
+  statusTagActive: {
+    backgroundColor: colors.blueTint,
+  },
   statusTagText: {
     fontSize: 11,
     fontWeight: fonts.semibold,
@@ -810,6 +986,9 @@ const styles = StyleSheet.create({
   },
   statusTagTextAchieved: {
     color: colors.greenText,
+  },
+  statusTagTextActive: {
+    color: colors.blueText,
   },
   addLink: {
     fontSize: 13,

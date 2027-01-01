@@ -2486,7 +2486,7 @@ export default function TodayScreen() {
     const day = picked > today ? today : picked;
     const start = goal.actualStartDate?.slice(0, 10) ?? '';
     if (start && day < start) {
-      Alert.alert("The end date can't be before Started.");
+      Alert.alert("The end date can't be before the actual start.");
       return;
     }
     setDonePromptGoalId(null);

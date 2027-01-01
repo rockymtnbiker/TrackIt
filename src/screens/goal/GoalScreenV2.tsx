@@ -49,6 +49,7 @@ import {
   insertEntry,
   saveGoalProgress,
   setGoalStatus,
+  setStepStatus,
 } from '../../lib/goalTreeApi';
 import { parseLocalDate, todayLocal } from '../../lib/localDate';
 import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
@@ -60,7 +61,10 @@ import GoalScreen from '../GoalScreen';
 import { GoalDetailsTab } from './GoalDetailsTab';
 import { GoalProgressTab } from './GoalProgressTab';
 import { GoalStepsTab } from './GoalStepsTab';
-import { CloseGoalSheet, isStuckReason, StatusSheet } from './StatusSheets';
+import { ItemDetailsTab } from './ItemDetailsTab';
+import { CloseGoalSheet, isStuckReason, StatusSheet, StepStatusSheet } from './StatusSheets';
+import { deleteMessage, descendantIds } from '../../lib/goalDeleteConfirm';
+import { canSetNotStarted, stepStatusOf, type StepStatus } from '../../lib/stepStatus';
 import { closeGoal, progressAtClose } from '../../lib/finishGoal';
 import { markGoalReflected } from '../../lib/reflect/reflectSession';
 import { recordWrapChange } from '../../lib/reflect/wrapChanges';
@@ -74,12 +78,17 @@ type Props = NativeStackScreenProps<GoalsStackParamList, 'Goal'>;
 
 type TabKey = 'progress' | 'steps' | 'details';
 
-/** One goal page everywhere (Dec 16): it opens on Details; reflecting only tints it purple. */
-const TABS: { key: TabKey; label: string }[] = [
-  { key: 'details', label: 'Details' },
-  { key: 'progress', label: 'Progress' },
-  { key: 'steps', label: 'Steps' },
-];
+/**
+ * It opens on Details. A step has the same tabs; a sub-step has Sub-steps only when it already
+ * has some. Reflecting keeps the earlier Details and Steps layouts, tinted purple.
+ */
+function tabsFor(isStep: boolean, showSteps: boolean): { key: TabKey; label: string }[] {
+  const tabs: { key: TabKey; label: string }[] = [
+    { key: 'details', label: 'Details' },
+    { key: 'progress', label: 'Progress' },
+  ];
+  return showSteps ? [...tabs, { key: 'steps', label: isStep ? 'Sub-steps' : 'Steps' }] : tabs;
+}
 
 const LOG_BUTTON_HEIGHT = 56;
 /** While reflecting: "Done with this goal" over a fade (board ReflectGoalOff). */
@@ -99,9 +108,8 @@ function dayLabel(date: string, today: string): string {
 }
 
 /**
- * The Goal route. Version 2's goal screen (slice 8a) is for the person's own top-level goals;
- * reflect mode, a partner's shared goal, coming back to a reflection, and steps stay on the
- * version 1 screen for now.
+ * The Goal route. Version 2's screen is for the person's own goals and steps; reflect mode, a
+ * partner's shared goal and coming back to a reflection stay on the version 1 screen for now.
  */
 export default function GoalRoute(props: Props) {
   const { readOnly, reflect, fromReflection } = props.route.params;
@@ -128,7 +136,8 @@ function subtreeIds(rootId: string, nodes: Goal[]): string[] {
   return ids;
 }
 
-function GoalShell({ navigation, route }: Props) {
+function GoalShell(props: Props) {
+  const { navigation, route } = props;
   const { goalId } = route.params;
   const { user } = useAuth();
   const { settings } = useSettings();
@@ -155,6 +164,8 @@ function GoalShell({ navigation, route }: Props) {
   // "+ Invite a partner" in the sheet: back from Invite a partner, the sheet opens again.
   const markInvite = useInviteFromSheet(() => setShareOpen(true));
   const [statusOpen, setStatusOpen] = useState(false);
+  // Progress's "Add a step" on a step opens Sub-steps with the field ready.
+  const [startAdd, setStartAdd] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
   // "Mark as closed" on the progress sheet opens the close sheet once it has gone.
   const afterSheet = useAfterDismiss();
@@ -200,18 +211,14 @@ function GoalShell({ navigation, route }: Props) {
     }, [load]),
   );
 
-  // Steps keep the version 1 screen until slice 8b. It draws the same back arrow.
   const isStep = node != null && node.parentId != null;
-
   const reflecting = reflectWeek != null;
 
-  if (isStep) {
-    return <GoalScreen navigation={navigation} route={route} />;
-  }
-
   const switchTab = (next: TabKey) => {
+    setStartAdd(false);
     setTab(next);
-    if (next === 'details') {
+    // A step's Progress saves on its own, so every other tab reads the step again.
+    if (next === 'details' || isStep) {
       void load();
     }
   };
@@ -276,7 +283,12 @@ function GoalShell({ navigation, route }: Props) {
     goal: Goal,
     hooks: { confirmed: () => void; failed: () => void },
   ) => {
-    Alert.alert(goal.parentId != null ? 'Delete this step?' : 'Delete this goal?', "This can't be undone.", [
+    const stepToo = goal.parentId != null;
+    // A step says how many sub-steps go with it, as the version 1 screen did.
+    const message = stepToo
+      ? `${deleteMessage(descendantIds(goal.id, nodes).length, true)} This can't be undone.`
+      : "This can't be undone.";
+    Alert.alert(stepToo ? 'Delete this step?' : 'Delete this goal?', message, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -293,7 +305,7 @@ function GoalShell({ navigation, route }: Props) {
             .catch((error) => {
               hooks.failed();
               Alert.alert(
-                'Could not delete the goal',
+                stepToo ? 'Could not delete the step' : 'Could not delete the goal',
                 error instanceof Error ? error.message : 'Please try again.',
               );
             });
@@ -322,6 +334,10 @@ function GoalShell({ navigation, route }: Props) {
           {/* Keeps the band centered. */}
           <View style={styles.headerSpacer} />
         </>
+      ) : node ? (
+        <Text style={styles.headerTitle} accessibilityRole="header">
+          {node.title || 'Untitled'}
+        </Text>
       ) : null}
     </View>
   );
@@ -340,6 +356,33 @@ function GoalShell({ navigation, route }: Props) {
       </View>
     );
   }
+
+  const parent = nodes.find((item) => item.id === node.parentId) ?? null;
+  const isSubStep = parent?.parentId != null;
+  const hasSteps = nodes.some((item) => item.parentId === node.id);
+  const tabs = tabsFor(isStep, !isSubStep || hasSteps);
+  // The last sub-step of a sub-step can go while its tab is open.
+  const shownTab = tabs.some((item) => item.key === tab) ? tab : 'details';
+
+  // Back to the parent when he came from it, so the two don't pile up.
+  const openParent = (id: string) => {
+    const { routes, index } = navigation.getState();
+    const before = routes[index - 1];
+    const cameFrom =
+      before?.name === 'Goal' ? (before.params as { goalId?: string } | undefined)?.goalId : null;
+    if (cameFrom === id) {
+      navigation.goBack();
+    } else {
+      navigation.push('Goal', { goalId: id });
+    }
+  };
+
+  const pickStepStatus = (step: Goal, next: StepStatus) => {
+    setStatusOpen(false);
+    if (next !== stepStatusOf(step)) {
+      void run(() => setStepStatus(step, next, today), 'Could not save the step');
+    }
+  };
 
   const summary = summaryFor(node, nodes, entries, today, weekStartsOn);
 
@@ -439,23 +482,68 @@ function GoalShell({ navigation, route }: Props) {
     navigation.goBack();
   };
 
+  // Board Goal: own top-level goals that are Active or Not started.
+  const shareCard =
+    node.parentId == null && !isFinished(node) && node.userId === user?.id ? (
+      <GoalShareRow
+        partners={seenBy}
+        onOpen={() => setShareOpen(true)}
+        messageLink={(style) => (
+          <MessageGoalLink
+            goalId={goalId}
+            buttonStyle={style.button}
+            textStyle={style.text}
+          />
+        )}
+      />
+    ) : null;
+
   return (
     <View style={[styles.screen, reflecting && styles.reflectScreen]}>
       {header}
-      <View style={styles.titleBlock}>
-        <Text style={styles.title} accessibilityRole="header">
-          {node.title || 'Untitled'}
-        </Text>
-        {why ? <Text style={styles.why}>{why}</Text> : null}
-      </View>
+      {reflecting ? (
+        <View style={styles.titleBlock}>
+          <Text style={styles.title} accessibilityRole="header">
+            {node.title || 'Untitled'}
+          </Text>
+          {why ? <Text style={styles.why}>{why}</Text> : null}
+        </View>
+      ) : parent ? (
+        <Pressable
+          onPress={() => openParent(parent.id)}
+          accessibilityRole="link"
+          accessibilityLabel={`Open ${parent.title || 'Untitled'}`}
+          style={({ pressed }) => [styles.parentLink, pressed && styles.pressed]}
+        >
+          <Ionicons name="chevron-up" size={14} color={colors.blueText} />
+          <Text style={styles.parentText} numberOfLines={1}>
+            {parent.title || 'Untitled'}
+          </Text>
+        </Pressable>
+      ) : why ? (
+        <View style={styles.titleBlock}>
+          <Text style={styles.why}>{why}</Text>
+        </View>
+      ) : null}
       <PillTabs
-        tabs={TABS}
-        selected={tab}
+        tabs={tabs}
+        selected={shownTab}
         onSelect={switchTab}
         accent={reflecting ? colors.purpleText : undefined}
       />
 
-      {tab === 'progress' ? (
+      {shownTab === 'progress' && isStep ? (
+        <GoalScreen
+          {...props}
+          section="progress"
+          onAddStep={() => {
+            switchTab('steps');
+            setStartAdd(true);
+          }}
+        />
+      ) : null}
+
+      {shownTab === 'progress' && !isStep ? (
         <GoalProgressTab
           goal={node}
           nodes={nodes}
@@ -498,8 +586,9 @@ function GoalShell({ navigation, route }: Props) {
         />
       ) : null}
 
-      {tab === 'steps' ? (
+      {shownTab === 'steps' ? (
         <GoalStepsTab
+          startAdd={startAdd}
           goal={node}
           nodes={nodes}
           today={today}
@@ -510,32 +599,36 @@ function GoalShell({ navigation, route }: Props) {
           fadeBottom={bottomSpace}
           onOpenStep={(id) => navigation.push('Goal', { goalId: id })}
           onRun={run}
-          onAchieve={() => navigation.navigate('GoalAchieved', { goalId: node.id })}
+          onAchieve={() => {
+            if (isStep) {
+              pickStepStatus(node, 'achieved');
+            } else {
+              navigation.navigate('GoalAchieved', { goalId: node.id });
+            }
+          }}
           // While reflecting, steps started or added show on Wrap up.
           reflectWeek={reflectWeek ?? undefined}
           accent={reflecting ? colors.purpleText : undefined}
         />
       ) : null}
 
-      {tab === 'details' ? (
+      {shownTab === 'details' && !reflecting ? (
+        <ItemDetailsTab
+          goal={node}
+          nodes={nodes}
+          entries={entries}
+          showReminder={isStep && route.params.editReminder === true}
+          shareCard={shareCard}
+          bottomInset={bottomSpace}
+          onChangeStatus={() => setStatusOpen(true)}
+          onSaved={() => void load()}
+          onDelete={(hooks) => confirmDelete(node, hooks)}
+        />
+      ) : null}
+      {shownTab === 'details' && reflecting ? (
         <GoalDetailsTab
           goal={node}
-          shareCard={
-            // Board Goal: own top-level goals that are Active or Not started.
-            node.parentId == null && !isFinished(node) && node.userId === user?.id ? (
-              <GoalShareRow
-                partners={seenBy}
-                onOpen={() => setShareOpen(true)}
-                messageLink={(style) => (
-                  <MessageGoalLink
-                    goalId={goalId}
-                    buttonStyle={style.button}
-                    textStyle={style.text}
-                  />
-                )}
-              />
-            ) : null
-          }
+          shareCard={shareCard}
           bottomInset={bottomSpace}
           onChangeStatus={() => setStatusOpen(true)}
           onSaved={() => void load()}
@@ -682,12 +775,22 @@ function GoalShell({ navigation, route }: Props) {
         onCancel={() => setEstimateOpen(false)}
       />
 
-      <StatusSheet
-        goal={node}
-        visible={statusOpen}
-        onPick={(next) => pickStatus(node, next)}
-        onClose={() => setStatusOpen(false)}
-      />
+      {isStep ? (
+        <StepStatusSheet
+          step={node}
+          visible={statusOpen}
+          notStartedAllowed={canSetNotStarted(node, entries)}
+          onPick={(next) => pickStepStatus(node, next)}
+          onClose={() => setStatusOpen(false)}
+        />
+      ) : (
+        <StatusSheet
+          goal={node}
+          visible={statusOpen}
+          onPick={(next) => pickStatus(node, next)}
+          onClose={() => setStatusOpen(false)}
+        />
+      )}
       <CloseGoalSheet
         visible={closeOpen}
         busy={busy}
@@ -891,6 +994,28 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  headerTitle: {
+    flex: 1,
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: fonts.bold,
+    color: colors.text,
+    alignSelf: 'center',
+    marginLeft: space.md,
+  },
+  // Under the title; the page padding plus the back button and its gap.
+  parentLink: {
+    minHeight: tap,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    paddingHorizontal: space.lg,
+  },
+  parentText: {
+    ...text.pill,
+    flexShrink: 1,
+    color: colors.blueText,
   },
   titleBlock: {
     paddingHorizontal: space.lg,

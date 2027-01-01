@@ -536,6 +536,30 @@ async function recordTargetChange(
   }
 }
 
+/**
+ * A goal that stops repeating loses its target and planned days from its own row, so they are
+ * kept as its first target version when it has none yet. Past weeks then still count if it
+ * repeats again. Runs before the change is saved, so a failure loses nothing.
+ */
+async function keepTargetBeforeRepeatEnds(previous: Goal, userId: string): Promise<void> {
+  const start = goalStartDate(previous);
+  if (!start) {
+    return;
+  }
+  const { data, error } = await supabase
+    .from(GOAL_TARGETS_TABLE)
+    .select('id')
+    .eq('user_id', userId)
+    .eq('goal_id', previous.id)
+    .limit(1);
+  if (error) {
+    throw error;
+  }
+  if ((data?.length ?? 0) === 0) {
+    await upsertGoalTarget({ ...previous, userId }, start);
+  }
+}
+
 async function nextSortOrder(userId: string, parentId: string | null): Promise<number> {
   let siblingQuery = supabase
     .from(GOALS_TABLE)
@@ -1023,6 +1047,11 @@ export async function updateGoal(
 
     row.repeat_period = repeat.repeat_period;
     row.planned_days = repeat.planned_days;
+
+    const before = mapRowToNode(existing);
+    if (isRepeating(before) && repeat.planned_days === null) {
+      await keepTargetBeforeRepeatEnds(before, userId);
+    }
   }
 
   const { data, error } = await supabase

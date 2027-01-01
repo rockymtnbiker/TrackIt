@@ -11,7 +11,7 @@ export const DETAIL_LABELS = {
   repeat: 'Repeat',
   notes: 'Notes',
   status: 'Status',
-  started: 'Started',
+  started: 'Actual start',
   actualEnd: 'Actual end',
   targetStart: 'Target start',
   targetEnd: 'Target end',

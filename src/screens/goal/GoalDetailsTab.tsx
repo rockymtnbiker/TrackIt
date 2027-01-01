@@ -21,8 +21,8 @@ import { TimeWheelSheet } from '../../components/TimeWheelSheet';
 import { dateAtClock, normalizeClock } from '../../lib/clock';
 import {
   formatTargetDate,
-  repeatFieldsFor,
   shapeFromGoal,
+  updatedRepeatFields,
   type GoalShape,
 } from '../../lib/goalShape';
 import { DETAIL_LABELS } from '../../lib/goalDetailText';
@@ -63,7 +63,7 @@ function draftFromGoal(goal: Goal): Draft {
   };
 }
 
-const STATUS_WORD: Record<GoalStatus, string> = {
+export const STATUS_WORD: Record<GoalStatus, string> = {
   pending: 'Pending',
   active: 'Active',
   achieved: 'Achieved',
@@ -78,7 +78,7 @@ function startedMaximum(goal: Goal): string {
 }
 
 /** Locks from the group link (see the comments where they are used). */
-function locksFor(goal: Goal) {
+export function locksFor(goal: Goal) {
   const connected = goal.groupGoalId != null && goal.groupLink === 'connected';
   const nameLocked = goal.groupLink === 'copy';
   return {
@@ -124,7 +124,7 @@ function changesFor(
       updates.targetEndDate = draft.targetDate;
     }
     if (shapeDirty) {
-      const fields = repeatFieldsFor(draft.shape);
+      const fields = updatedRepeatFields(goal, draft.shape);
       if (connected && unitChanged(goal.unit, fields.unit)) {
         unitBlocked = true;
       } else {
@@ -142,7 +142,7 @@ function changesFor(
 }
 
 /** One updateGoal call; a failure says so and offers to try again. */
-function sendUpdates(goalId: string, updates: GoalUpdates, onSaved: () => void) {
+export function sendUpdates(goalId: string, updates: GoalUpdates, onSaved: () => void) {
   trackGoalSave(updateGoal(goalId, updates))
     .then(onSaved)
     .catch((error: unknown) => {
@@ -158,7 +158,8 @@ function sendUpdates(goalId: string, updates: GoalUpdates, onSaved: () => void) 
 }
 
 /**
- * Details tab (boards 9 and 57): Status, Name, Why, Repeats, Started, Target date, Reminder,
+ * Details tab while reflecting on a week; otherwise the goal and step screens use ItemDetailsTab.
+ * (Boards 9 and 57): Status, Name, Why, Repeats, Started, Target date, Reminder,
  * sharing and Group goal. Normal mode saves nothing while he is on the tab: leaving it (another tab, Back,
  * another screen, the app going to the background) saves every change in one updateGoal call,
  * and Delete sits at the bottom. The same while reflecting (Dec 16: one goal page).
@@ -358,7 +359,9 @@ export function GoalDetailsTab({
             onPress={() => setPickingStarted(true)}
             accessibilityRole="button"
             accessibilityLabel={
-              startedShown ? `Started, ${formatTargetDate(startedShown)}` : 'Started, none'
+              startedShown
+                ? `${DETAIL_LABELS.started}, ${formatTargetDate(startedShown)}`
+                : `${DETAIL_LABELS.started}, none`
             }
             style={({ pressed }) => [styles.rowPress, pressed && styles.pressed]}
           >
@@ -453,7 +456,7 @@ export function GoalDetailsTab({
             setPickingStarted(false);
             const started = toLocalDateString(date);
             if (started > startedMaximum(goal)) {
-              Alert.alert("Started can't be after the end date.");
+              Alert.alert("Actual start can't be after the end date.");
               return;
             }
             update({ startedDate: started });

@@ -28,7 +28,16 @@ import { useGroupGoalLabels } from './GroupGoalTag';
  * - Connected (21i): my goal's name, "Connected · 2 of 3 this week" and Disconnect (21j sheet).
  * - Neither: "Not connected" with a chevron, opening "Connect to a group goal".
  */
-export function GoalGroupLink({ goal, onChanged }: { goal: Goal; onChanged: () => void }) {
+export function GoalGroupLink({
+  goal,
+  onChanged,
+  labelLeft = false,
+}: {
+  goal: Goal;
+  onChanged: () => void;
+  /** "Group goal" inside the row, to the left of its value (Details), instead of above it. */
+  labelLeft?: boolean;
+}) {
   const { user } = useAuth();
   const { settings } = useSettings();
   const labels = useGroupGoalLabels([goal.groupGoalId]);
@@ -137,12 +146,15 @@ export function GoalGroupLink({ goal, onChanged }: { goal: Goal; onChanged: () =
   };
 
   const goalTitle = goal.title.trim() || 'Untitled';
+  const labelAbove = labelLeft ? null : <Text style={styles.label}>Group goal</Text>;
+  const labelInside = labelLeft ? <Text style={styles.leftLabel}>Group goal</Text> : null;
 
   if (goal.groupGoalId && !connected) {
     return (
       <>
-        <Text style={styles.label}>Group goal</Text>
+        {labelAbove}
         <View style={styles.row}>
+          {labelInside}
           <Text style={[styles.value, styles.flex, styles.padded]} numberOfLines={2}>
             {label?.name ?? 'Group goal'}
           </Text>
@@ -154,8 +166,9 @@ export function GoalGroupLink({ goal, onChanged }: { goal: Goal; onChanged: () =
   if (connected) {
     return (
       <>
-        <Text style={styles.label}>Group goal</Text>
+        {labelAbove}
         <View style={styles.row}>
+          {labelInside}
           <View style={[styles.flex, styles.padded]}>
             <Text style={styles.value} numberOfLines={2}>
               {goalTitle}
@@ -195,13 +208,14 @@ export function GoalGroupLink({ goal, onChanged }: { goal: Goal; onChanged: () =
 
   return (
     <>
-      <Text style={styles.label}>Group goal</Text>
+      {labelAbove}
       <Pressable
         onPress={() => void openConnect()}
         accessibilityRole="button"
         accessibilityLabel="Group goal, not connected"
         style={({ pressed }) => [styles.row, pressed && styles.pressed]}
       >
+        {labelInside}
         <Text style={[styles.value, styles.muted, styles.flex, styles.padded]}>Not connected</Text>
         <Ionicons name="chevron-forward" size={18} color={colors.muted} style={styles.chevron} />
       </Pressable>
@@ -227,6 +241,12 @@ const styles = StyleSheet.create({
     color: colors.muted,
     marginTop: space.lg,
     marginBottom: space.sm,
+  },
+  leftLabel: {
+    ...text.body,
+    color: colors.muted,
+    width: 104,
+    paddingLeft: space.md,
   },
   row: {
     flexDirection: 'row',

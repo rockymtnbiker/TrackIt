@@ -14,3 +14,6 @@ export const UNIT_OPTIONS = [
   'pages',
   'times',
 ] as const;
+
+/** The unit list on a goal's or step's Details. The older forms keep UNIT_OPTIONS. */
+export const DETAILS_UNITS: readonly string[] = [...UNIT_OPTIONS, 'chapters', 'dollars'];

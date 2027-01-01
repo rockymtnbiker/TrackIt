@@ -142,7 +142,7 @@ function dateOnly(value: string): string {
   return value.trim().slice(0, 10);
 }
 
-/** Started cannot be after today, or after Actual end when that date is set. */
+/** Actual start cannot be after today, or after Actual end when that date is set. */
 function startedMaximum(actualEnd: string, today: string): string {
   const end = dateOnly(actualEnd);
   if (end && end < today) {
@@ -787,7 +787,7 @@ const GoalEditForm = forwardRef<GoalEditFormHandle, Props>(function GoalEditForm
     const start = dateOnly(draft.actualStartDate);
     const date = cappedToToday(isoDate) ?? today;
     if (start && date < start) {
-      Alert.alert("The end date can't be before Started.");
+      Alert.alert("The end date can't be before the actual start.");
       return;
     }
     setDonePrompt(null);
@@ -1051,7 +1051,7 @@ const GoalEditForm = forwardRef<GoalEditFormHandle, Props>(function GoalEditForm
               onChange={(actualStartDate) => {
                 const end = dateOnly(draft.actualEndDate);
                 if (end && dateOnly(actualStartDate) > end) {
-                  Alert.alert("Started can't be after the end date.");
+                  Alert.alert("Actual start can't be after the end date.");
                   return;
                 }
                 commitNow({ actualStartDate });
@@ -1072,7 +1072,7 @@ const GoalEditForm = forwardRef<GoalEditFormHandle, Props>(function GoalEditForm
                 onChange={(actualEndDate) => {
                   const start = dateOnly(draft.actualStartDate);
                   if (start && dateOnly(actualEndDate) < start) {
-                    Alert.alert("The end date can't be before Started.");
+                    Alert.alert("The end date can't be before the actual start.");
                     return;
                   }
                   commitNow({ actualEndDate });

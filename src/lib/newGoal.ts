@@ -7,8 +7,13 @@ import { captureStatusDates } from './statusDates';
 export const NAME_EXAMPLE = 'Ex: Run 4 times a week';
 
 /** Above the Why field. The field starts empty, and only what is typed is saved. */
-export const WHY_LABEL =
-  'Why? What does achieving this goal mean to you? I want to achieve this goal so that I can…';
+export const WHY_HEADING = 'Why?';
+export const WHY_SUB =
+  'What does achieving this goal mean to you? I want to achieve this goal so that…';
+/** The same line on a step's Details. */
+export const WHY_SUB_STEP =
+  'What does achieving this step mean to you? I want to achieve this step so that…';
+export const WHY_LABEL = `${WHY_HEADING} ${WHY_SUB}`;
 
 /** A new top-level goal as the Create sheet (and onboarding's First goal) fills it in. */
 export type NewGoalDraft = GoalShape & {

@@ -25,6 +25,7 @@ import {
   shapeFromGoal,
   type GoalShape,
 } from '../../lib/goalShape';
+import { DETAIL_LABELS } from '../../lib/goalDetailText';
 import { updateGoal, type GoalUpdates } from '../../lib/goalTreeApi';
 import { unitChanged } from '../../lib/groupGoalShape';
 import { WHY_LABEL } from '../../lib/newGoal';
@@ -43,6 +44,8 @@ type Draft = {
   title: string;
   why: string;
   shape: GoalShape;
+  /** Null while the goal has none; the row then shows the created date, which is not saved. */
+  startedDate: string | null;
   targetDate: string | null;
   remindOn: boolean;
   reminderTime: string;
@@ -53,6 +56,7 @@ function draftFromGoal(goal: Goal): Draft {
     title: goal.title,
     why: goal.why ?? '',
     shape: shapeFromGoal(goal),
+    startedDate: goal.actualStartDate ? goal.actualStartDate.slice(0, 10) : null,
     targetDate: goal.targetEndDate ? goal.targetEndDate.slice(0, 10) : null,
     remindOn: goal.reminderTime != null,
     reminderTime: goal.reminderTime ?? DEFAULT_REMINDER,
@@ -65,6 +69,13 @@ const STATUS_WORD: Record<GoalStatus, string> = {
   achieved: 'Achieved',
   closed: 'Closed',
 };
+
+/** As GoalEditForm: Started cannot be after today, or after the end date when that is set. */
+function startedMaximum(goal: Goal): string {
+  const today = todayLocal();
+  const end = goal.actualEndDate?.slice(0, 10);
+  return end && end < today ? end : today;
+}
 
 /** Locks from the group link (see the comments where they are used). */
 function locksFor(goal: Goal) {
@@ -97,6 +108,14 @@ function changesFor(
     const why = draft.why.trim() || null;
     if (why !== (goal.why ?? null)) {
       updates.why = why;
+    }
+  }
+  // Started is the member's own, also on a group goal (as GoalEditForm).
+  if (draft.startedDate) {
+    const today = todayLocal();
+    const started = draft.startedDate > today ? today : draft.startedDate;
+    if (started !== (goal.actualStartDate?.slice(0, 10) ?? null)) {
+      updates.actualStartDate = started;
     }
   }
   let unitBlocked = false;
@@ -139,8 +158,8 @@ function sendUpdates(goalId: string, updates: GoalUpdates, onSaved: () => void) 
 }
 
 /**
- * Details tab (boards 9 and 57): Status, Name, Why, Repeats, Target date, Reminder, sharing and
- * Group goal. Normal mode saves nothing while he is on the tab: leaving it (another tab, Back,
+ * Details tab (boards 9 and 57): Status, Name, Why, Repeats, Started, Target date, Reminder,
+ * sharing and Group goal. Normal mode saves nothing while he is on the tab: leaving it (another tab, Back,
  * another screen, the app going to the background) saves every change in one updateGoal call,
  * and Delete sits at the bottom. The same while reflecting (Dec 16: one goal page).
  */
@@ -164,6 +183,7 @@ export function GoalDetailsTab({
   const [draft, setDraft] = useState<Draft>(() => draftFromGoal(goal));
   const [dirty, setDirty] = useState(false);
   const [shapeDirty, setShapeDirty] = useState(false);
+  const [pickingStarted, setPickingStarted] = useState(false);
   const [pickingDate, setPickingDate] = useState(false);
   const [pickingTime, setPickingTime] = useState(false);
   // A group copy's plan, name and why come from the group. Slice 14e: a connected goal's plan
@@ -254,6 +274,8 @@ export function GoalDetailsTab({
     }
   };
 
+  const startedShown = draft.startedDate ?? (goal.createdDate.slice(0, 10) || null);
+
   const statusDone = goal.status === 'achieved';
   const statusClosed = goal.status === 'closed';
 
@@ -330,6 +352,23 @@ export function GoalDetailsTab({
           </View>
         )}
 
+        <Text style={styles.label}>{DETAIL_LABELS.started}</Text>
+        <View style={styles.row}>
+          <Pressable
+            onPress={() => setPickingStarted(true)}
+            accessibilityRole="button"
+            accessibilityLabel={
+              startedShown ? `Started, ${formatTargetDate(startedShown)}` : 'Started, none'
+            }
+            style={({ pressed }) => [styles.rowPress, pressed && styles.pressed]}
+          >
+            <Ionicons name="calendar-outline" size={18} color={colors.muted} />
+            <Text style={[styles.rowValue, styles.flex]}>
+              {startedShown ? formatTargetDate(startedShown) : 'None'}
+            </Text>
+          </Pressable>
+        </View>
+
         <Text style={styles.label}>Target date</Text>
         <View style={styles.row}>
           <Pressable
@@ -405,6 +444,23 @@ export function GoalDetailsTab({
         ) : null}
       </ScrollView>
 
+      {pickingStarted ? (
+        <DatePickerModal
+          title={DETAIL_LABELS.started}
+          value={startedShown ? parseLocalDate(startedShown) : null}
+          maximumDate={parseLocalDate(startedMaximum(goal))}
+          onConfirm={(date) => {
+            setPickingStarted(false);
+            const started = toLocalDateString(date);
+            if (started > startedMaximum(goal)) {
+              Alert.alert("Started can't be after the end date.");
+              return;
+            }
+            update({ startedDate: started });
+          }}
+          onCancel={() => setPickingStarted(false)}
+        />
+      ) : null}
       {pickingDate ? (
         <DatePickerModal
           title="Target date"

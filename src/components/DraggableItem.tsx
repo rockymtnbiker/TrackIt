@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector, type GestureType } from 'react-native-gesture-handler';
 import Animated, {
@@ -7,6 +7,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import type { DragAutoScroll } from '../lib/useDragAutoScroll';
 
 export const DEFAULT_DRAGGABLE_ITEM_HEIGHT = 52;
 export const LONG_PRESS_MS = 400;
@@ -31,7 +32,13 @@ type Props = {
   onPress?: () => void;
   onDragStart: () => void;
   onDragMove: (dy: number) => void;
-  onDragEnd: (fromIndex: number, toIndex: number, dy: number) => void;
+  /**
+   * `dy` includes any auto-scroll. Return true when this moves the row to a new index: it then
+   * stays under the finger until the new order draws, instead of sliding back first.
+   */
+  onDragEnd: (fromIndex: number, toIndex: number, dy: number) => boolean | void;
+  /** From useDragAutoScroll: scrolls the list while the row is held near its top or bottom. */
+  autoScroll?: DragAutoScroll;
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 };
@@ -45,6 +52,7 @@ export function DraggableItem({
   onDragStart,
   onDragMove,
   onDragEnd,
+  autoScroll,
   children,
   style,
 }: Props) {
@@ -63,40 +71,91 @@ export function DraggableItem({
   onDragMoveRef.current = onDragMove;
   const onDragEndRef = useRef(onDragEnd);
   onDragEndRef.current = onDragEnd;
+  const autoScrollRef = useRef(autoScroll);
+  autoScrollRef.current = autoScroll;
 
   const translateY = useSharedValue(0);
   const lifted = useSharedValue(0);
+  /** 1 while this row is the one being dragged, so only it adds the auto-scroll distance. */
+  const dragging = useSharedValue(0);
+  // Dropped at a new index, waiting for the new order to draw.
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     return () => {
+      if (holdTimer.current) {
+        clearTimeout(holdTimer.current);
+      }
+      if (dragSessionRef.current) {
+        autoScrollRef.current?.finish();
+      }
       cancelAnimation(translateY);
       cancelAnimation(lifted);
     };
   }, [lifted, translateY]);
+
+  const settle = () => {
+    translateY.value = withTiming(0, { duration: 120 });
+    lifted.value = withTiming(0, { duration: 120 });
+  };
+
+  const clearHold = () => {
+    if (!holdTimer.current) {
+      return false;
+    }
+    clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+    return true;
+  };
+
+  useLayoutEffect(() => {
+    if (clearHold()) {
+      translateY.value = 0;
+      lifted.value = withTiming(0, { duration: 120 });
+    }
+    // Only when the new order draws.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index]);
   const outerDrag = useContext(OuterDragContext);
   const panRef = useRef<GestureType | undefined>(undefined);
   const tapRef = useRef<GestureType | undefined>(undefined);
   const dragRelations = useRef<DragRelations>({ pan: panRef, tap: tapRef });
 
   const beginDrag = () => {
+    clearHold();
     dragSessionRef.current = true;
+    dragging.value = 1;
+    translateY.value = 0;
+    autoScrollRef.current?.begin();
     onDragStartRef.current();
   };
 
-  const moveDrag = (dy: number) => {
+  const moveDrag = (dy: number, absoluteY: number) => {
+    autoScrollRef.current?.move(absoluteY, dy);
     onDragMoveRef.current(dy);
   };
 
-  const endDrag = (dy: number) => {
+  const endDrag = (fingerDy: number, cancelled: boolean) => {
     if (!dragSessionRef.current) {
       return;
     }
     dragSessionRef.current = false;
+    const shown = fingerDy + (autoScrollRef.current?.finish() ?? 0);
+    dragging.value = 0;
+    translateY.value = shown;
+    const dy = cancelled ? 0 : shown;
     const fromIndex = indexRef.current;
     const toIndex = Math.max(
       0,
       fromIndex + Math.round(dy / itemHeightRef.current),
     );
-    onDragEndRef.current(fromIndex, toIndex, dy);
+    if (onDragEndRef.current(fromIndex, toIndex, dy) === true) {
+      holdTimer.current = setTimeout(() => {
+        holdTimer.current = null;
+        settle();
+      }, 500);
+      return;
+    }
+    settle();
   };
 
   const handlePress = () => {
@@ -118,18 +177,14 @@ export function DraggableItem({
       })
       .onUpdate((event) => {
         translateY.value = event.translationY;
-        moveDrag(event.translationY);
+        moveDrag(event.translationY, event.absoluteY);
       })
       .onEnd((event) => {
-        endDrag(event.translationY);
-        translateY.value = withTiming(0, { duration: 120 });
-        lifted.value = withTiming(0, { duration: 120 });
+        endDrag(event.translationY, false);
       })
-      .onFinalize((_event, success) => {
+      .onFinalize((event, success) => {
         if (!success) {
-          endDrag(0);
-          translateY.value = withTiming(0, { duration: 120 });
-          lifted.value = withTiming(0, { duration: 120 });
+          endDrag(event.translationY, true);
         }
       });
     panRef.current = pan;
@@ -162,11 +217,13 @@ export function DraggableItem({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, Boolean(onPress), outerDrag]);
 
+  const scrolled = autoScroll?.scrolled;
   const animatedStyle = useAnimatedStyle(() => {
     const active = lifted.value > 0;
+    const scrollDy = scrolled && dragging.value ? scrolled.value : 0;
     return {
       transform: [
-        { translateY: translateY.value },
+        { translateY: translateY.value + scrollDy },
         { scale: 1 + lifted.value * 0.03 },
       ],
       zIndex: active ? 1000 : 0,

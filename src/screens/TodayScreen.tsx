@@ -14,7 +14,6 @@ import {
   Text,
   TextInput,
   View,
-  type ScrollViewInstance,
   type ViewInstance,
   type ListRenderItemInfo,
   type NativeScrollEvent,
@@ -32,7 +31,7 @@ import { DatePickerModal } from '../components/DatePickerModal';
 import { NEXT_STEP_MESSAGE, NextStepActions } from '../components/NextStepPrompt';
 import { MayaDailyCard, MayaNudgeSheet, MayaToast } from '../components/MayaDailyUi';
 import { useFloatingTabBarHeight } from '../navigation/FloatingTabBar';
-import { siblingDropIndex } from './goal/GoalStepsTab';
+import { nearestDropIndex } from '../lib/nearestDropIndex';
 import { DraggableItem } from '../components/DraggableItem';
 import { EmptyHome } from '../components/EmptyHome';
 import ProgressSheet from '../components/ProgressSheet';
@@ -141,6 +140,7 @@ import {
   TargetDateSheet,
   targetDateReached,
 } from '../components/TargetDateNudge';
+import { useDragAutoScroll } from '../lib/useDragAutoScroll';
 import { trackGoalSave, waitForGoalSaves } from '../lib/pendingGoalSaves';
 
 // Left circle on Home rows: drawn at 36 inside a 44pt tap target.
@@ -1469,9 +1469,9 @@ export default function TodayScreen() {
   selectedDateRef.current = selectedDate;
   const listRef = useRef<FlatList<string> | null>(null);
   const insets = useSafeAreaInsets();
-  const scrollRef = useRef<ScrollViewInstance>(null);
   const scrollHostRef = useRef<ViewInstance>(null);
   const scrollOffset = useRef(0);
+  const getScrollOffset = useCallback(() => scrollOffset.current, []);
   const rowRefs = useRef(new Map<string, ViewInstance>());
   const scrolledFresh = useRef<string | null>(null);
   const handledFresh = useRef<string | null>(null);
@@ -1480,6 +1480,12 @@ export default function TodayScreen() {
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const [cardGoalId, setCardGoalId] = useState<string | null>(null);
   const [cardMode, setCardMode] = useState<'prompt' | 'simple' | null>(null);
+  // Dragging a goal card near the top, or near the floating bar, scrolls the list.
+  const { scrollRef, autoScroll, onContentHeight } = useDragAutoScroll({
+    hostRef: scrollHostRef,
+    getOffset: getScrollOffset,
+    bottomInset: tabBarHeight,
+  });
   const cardGoalRef = useRef<string | null>(null);
   highlightRef.current = highlightId;
   cardGoalRef.current = cardGoalId;
@@ -2159,20 +2165,21 @@ export default function TodayScreen() {
     }
   };
 
-  const dropCard = (groupId: string, dy: number) => {
+  /** True when the card lands in a new place. */
+  const dropCard = (groupId: string, dy: number): boolean => {
     dragReleaseTimer.current = setTimeout(() => {
       draggingCard.current = false;
     }, 150);
     const from = stepGroups.findIndex((group) => group.id === groupId);
     if (from < 0) {
-      return;
+      return false;
     }
     const heights = stepGroups.map(
       (group) => (cardHeights.current.get(group.id) ?? 0) + space.sm,
     );
-    const to = siblingDropIndex(from, dy, heights, stepGroups.length);
+    const to = nearestDropIndex(from, dy, heights);
     if (to === from) {
-      return;
+      return false;
     }
     const roots = baseNodes
       .filter((node) => node.parentId == null)
@@ -2200,6 +2207,7 @@ export default function TodayScreen() {
       console.warn('Failed to persist goal order', error);
       void loadTodayData(visibleWeekStartRef.current);
     });
+    return true;
   };
 
   const jumpToToday = () => {
@@ -2835,6 +2843,7 @@ export default function TodayScreen() {
     <View ref={scrollHostRef} style={styles.container}>
     <ScrollView
       ref={scrollRef}
+      onContentSizeChange={onContentHeight}
       onScroll={(event) => {
         scrollOffset.current = event.nativeEvent.contentOffset.y;
       }}
@@ -2985,6 +2994,7 @@ export default function TodayScreen() {
             onDragStart={startCardDrag}
             onDragMove={() => {}}
             onDragEnd={(_from, _to, dy) => dropCard(group.id, dy)}
+            autoScroll={autoScroll}
             style={groupIndex > 0 ? styles.groupSpaced : undefined}
           >
             <View

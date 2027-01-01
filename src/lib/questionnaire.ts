@@ -12,17 +12,29 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Development only: one day is one minute, so the schedule can be watched in Expo Go. */
 const DEV_DAY_MS = 60 * 1000;
 const HORIZON_DAYS = 60;
-const FIRST_DAY = 2;
-const SECOND_DAY = 7;
-const EVERY_DAYS = 2;
 const NOON = 12;
 
-const FIRST_TEXT = "How's TrackIt going? Tap to give me your feedback.";
+/** The first reminders, by day; after the last of them, LATER_TEXT every EVERY_DAYS days. */
+const FIRST_REMINDERS = [
+  {
+    day: 2,
+    body: "Thanks for testing TrackIt! In about a week I'll ask for your feedback. Notice what you like, what's confusing, and what's missing.",
+  },
+  {
+    day: 8,
+    body: "You've used TrackIt for a week, and I'd like some feedback. Tap to see the questions.",
+  },
+  { day: 10, body: "I'm ready for your feedback. Tap here to fill it out." },
+];
+const LATER_FROM_DAY = 12;
+const EVERY_DAYS = 2;
 const LATER_TEXT = 'Reminder: tap here to give your TrackIt feedback.';
 
 export const QUESTIONNAIRE_ID_PREFIX = 'questionnaire-';
 
-const dayZeroKey = (userId: string) => `trackit.questionnaire-day0.${userId}`;
+/** Development has its own key, so day 0 started over there when the schedule changed (Dec 31). */
+const dayZeroKey = (userId: string) =>
+  `trackit.questionnaire-day0${__DEV__ ? '-dev2' : ''}.${userId}`;
 const submittedKey = (userId: string) => `trackit.questionnaire-submitted.${userId}`;
 
 /** Submitted since the app opened: known at once, before the phone's storage has caught up. */
@@ -60,7 +72,17 @@ function timeOfDay(dayZero: number, day: number, dev: boolean): number {
   return date.getTime();
 }
 
-/** Day 2, day 7, then every 2 days: the ones still ahead within 60 days of now, soonest first. */
+/** The nth reminder's day and text, counting from 0. */
+function reminderAt(index: number): { day: number; body: string } {
+  return (
+    FIRST_REMINDERS[index] ?? {
+      day: LATER_FROM_DAY + (index - FIRST_REMINDERS.length) * EVERY_DAYS,
+      body: LATER_TEXT,
+    }
+  );
+}
+
+/** Days 2, 8 and 10, then every 2 days from day 12: the ones still ahead within 60 days of now, soonest first. */
 export function questionnaireNotes(
   userId: string,
   dayZero: number,
@@ -70,7 +92,8 @@ export function questionnaireNotes(
 ): QuestionnaireNote[] {
   const end = now + HORIZON_DAYS * (dev ? DEV_DAY_MS : DAY_MS);
   const notes: QuestionnaireNote[] = [];
-  for (let day = FIRST_DAY; notes.length < room; day = day < SECOND_DAY ? SECOND_DAY : day + EVERY_DAYS) {
+  for (let index = 0; notes.length < room; index += 1) {
+    const { day, body } = reminderAt(index);
     const at = timeOfDay(dayZero, day, dev);
     if (at > end) {
       break;
@@ -78,9 +101,10 @@ export function questionnaireNotes(
     if (at > now) {
       notes.push({
         at,
-        body: day === FIRST_DAY ? FIRST_TEXT : LATER_TEXT,
-        // The account is part of it: a tap is ignored when its identifier was the last one handled.
-        identifier: `${QUESTIONNAIRE_ID_PREFIX}${userId}-${day}`,
+        body,
+        // A tap is ignored when its identifier was the last one handled, so it names the account
+        // and the schedule (v2): the same day under the earlier schedule was another reminder.
+        identifier: `${QUESTIONNAIRE_ID_PREFIX}v2-${userId}-${day}`,
       });
     }
   }

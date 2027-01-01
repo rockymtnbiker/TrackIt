@@ -106,9 +106,8 @@ function changesFor(
   if (!nameLocked && why !== (goal.why ?? null)) {
     updates.why = why;
   }
-  // Only steps show Notes here.
   const notes = draft.notes.trim() || null;
-  if (goal.parentId != null && notes !== (goal.description?.trim() || null)) {
+  if (notes !== (goal.description?.trim() || null)) {
     updates.description = notes;
   }
   const capped = (value: string) => (value > today ? today : value);
@@ -146,7 +145,7 @@ function changesFor(
 
 /**
  * Details for a goal and for a step: Name, Why, one card with the status and dates, the type, the
- * reminder, then (goals) sharing and the group goal, or (steps) Notes. Nothing is saved while he
+ * reminder, Notes, then (goals) sharing and the group goal. Nothing is saved while he
  * is on the tab: leaving it (another tab, Back, another screen, the app going to the background)
  * saves every change in one updateGoal call.
  */
@@ -541,24 +540,23 @@ export function ItemDetailsTab({
           ) : null}
         </View>
 
+        <View style={styles.card}>
+          <View style={[styles.row, styles.rowTop]}>
+            <Text style={[styles.rowLabel, styles.topLabel]}>{DETAIL_LABELS.notes}</Text>
+            <TextInput
+              value={draft.notes}
+              onChangeText={(notes) => update({ notes })}
+              placeholder="Optional"
+              placeholderTextColor={colors.muted}
+              multiline
+              style={styles.notesInput}
+              accessibilityLabel="Notes"
+            />
+          </View>
+        </View>
+
         {isStep ? (
-          <>
-            <View style={styles.card}>
-              <View style={[styles.row, styles.rowTop]}>
-                <Text style={[styles.rowLabel, styles.topLabel]}>{DETAIL_LABELS.notes}</Text>
-                <TextInput
-                  value={draft.notes}
-                  onChangeText={(notes) => update({ notes })}
-                  placeholder="Optional"
-                  placeholderTextColor={colors.muted}
-                  multiline
-                  style={styles.notesInput}
-                  accessibilityLabel="Notes"
-                />
-              </View>
-            </View>
-            <MessageAboutGoal goalId={goal.id} isStep />
-          </>
+          <MessageAboutGoal goalId={goal.id} isStep />
         ) : (
           <>
             {shareCard}

@@ -296,7 +296,7 @@ export default function CommunityStackNavigator() {
       <Stack.Screen
         name="Goal"
         component={GoalScreen}
-        options={{ title: '', headerTitleAlign: 'center' }}
+        options={{ headerShown: false }}
       />
       <Stack.Screen name="GoalAchieved" component={GoalAchievedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
       <Stack.Screen name="GoalClosed" component={GoalClosedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />

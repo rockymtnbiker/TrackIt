@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -18,6 +18,7 @@ import {
   type TextInputInstance,
 } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { DatePickerModal } from '../components/DatePickerModal';
 import { ReflectMayaBar } from '../components/ReflectMayaBar';
@@ -77,6 +78,7 @@ import {
   type StepStatus,
 } from '../lib/stepStatus';
 import { StepStatusSheet } from './goal/StatusSheets';
+import { CircleButton } from './group/groupParts';
 import { colors, fonts, radius, space, tap, text } from '../theme';
 import {
   buildChildrenMap,
@@ -462,6 +464,7 @@ function ProgressReadout({
 
 export default function GoalScreen({ navigation, route, section }: Props) {
   const tabBarHeight = useFloatingTabBarHeight();
+  const insets = useSafeAreaInsets();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [reflectBarHeight, setReflectBarHeight] = useState(112);
   const { goalId, readOnly = false, sharedByName } = route.params;
@@ -674,17 +677,6 @@ export default function GoalScreen({ navigation, route, section }: Props) {
       void load();
     }, [load]),
   );
-
-  useLayoutEffect(() => {
-    if (section) {
-      return;
-    }
-    navigation.setOptions({
-      title: '',
-      headerTitle: reflectMode ? () => <ReflectPill nav /> : '',
-      headerRight: () => null,
-    });
-  }, [navigation, reflectMode, section]);
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -1023,26 +1015,49 @@ export default function GoalScreen({ navigation, route, section }: Props) {
       });
   };
 
+  // The in-page back arrow, as on GoalScreenV2 (the native header is off on every Goal route).
+  const header = section ? null : (
+    <View style={[styles.topBar, { paddingTop: insets.top + space.sm }]}>
+      <CircleButton icon="chevron-back" label="Back" onPress={() => navigation.goBack()} />
+      {reflectMode ? (
+        <>
+          <ReflectPill nav />
+          {/* Keeps the pill centered. */}
+          <View style={styles.topBarSpacer} />
+        </>
+      ) : null}
+    </View>
+  );
+
   if (loading && !node) {
     return (
-      <View style={[styles.missing, reflectPage]}>
-        <ActivityIndicator color="#007aff" />
+      <View style={[styles.container, reflectPage]}>
+        {header}
+        <View style={[styles.missing, reflectPage]}>
+          <ActivityIndicator color="#007aff" />
+        </View>
       </View>
     );
   }
 
   if (loadError && !node) {
     return (
-      <View style={[styles.missing, reflectPage]}>
-        <Text style={styles.missingText}>{loadError}</Text>
+      <View style={[styles.container, reflectPage]}>
+        {header}
+        <View style={[styles.missing, reflectPage]}>
+          <Text style={styles.missingText}>{loadError}</Text>
+        </View>
       </View>
     );
   }
 
   if (!node) {
     return (
-      <View style={[styles.missing, reflectPage]}>
-        <Text style={styles.missingText}>This goal is no longer available.</Text>
+      <View style={[styles.container, reflectPage]}>
+        {header}
+        <View style={[styles.missing, reflectPage]}>
+          <Text style={styles.missingText}>This goal is no longer available.</Text>
+        </View>
       </View>
     );
   }
@@ -1413,7 +1428,9 @@ export default function GoalScreen({ navigation, route, section }: Props) {
 
   return (
     <View style={[styles.container, reflectPage]}>
-    <KeyboardSafe style={styles.container}>
+    {/* No native header above, so the offset is 0. */}
+    <KeyboardSafe style={[styles.container, reflectPage]} keyboardVerticalOffset={0}>
+      {header}
       {fromReflection && !reflectMode && !section ? (
         <Pressable
           onPress={() => navigation.goBack()}
@@ -2115,6 +2132,17 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#f2f2f7',
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: space.lg,
+    paddingBottom: space.sm,
+  },
+  topBarSpacer: {
+    width: tap,
+    height: tap,
   },
   reflectBarDock: {
     position: 'absolute',

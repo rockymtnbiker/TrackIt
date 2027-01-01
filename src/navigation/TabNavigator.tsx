@@ -376,7 +376,7 @@ function TodayStackNavigator() {
       <TodayStack.Screen
         name="Goal"
         component={GoalScreen}
-        options={{ title: '', headerTitleAlign: 'center' }}
+        options={{ headerShown: false }}
       />
       <TodayStack.Screen name="GoalAchieved" component={GoalAchievedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
       <TodayStack.Screen name="GoalClosed" component={GoalClosedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
@@ -452,7 +452,7 @@ function ProgressStackNavigator() {
       <TodayStack.Screen
         name="Goal"
         component={GoalScreen}
-        options={{ title: '', headerTitleAlign: 'center' }}
+        options={{ headerShown: false }}
       />
       <TodayStack.Screen name="GoalAchieved" component={GoalAchievedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
       <TodayStack.Screen name="GoalClosed" component={GoalClosedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
@@ -529,7 +529,7 @@ function DashboardStackNavigator() {
       <DashboardStack.Screen
         name="Goal"
         component={GoalScreen}
-        options={{ title: '', headerTitleAlign: 'center' }}
+        options={{ headerShown: false }}
       />
       <DashboardStack.Screen name="GoalAchieved" component={GoalAchievedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />
       <DashboardStack.Screen name="GoalClosed" component={GoalClosedScreen} options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }} />

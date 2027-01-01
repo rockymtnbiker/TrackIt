@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -200,12 +200,8 @@ function GoalShell({ navigation, route }: Props) {
     }, [load]),
   );
 
-  // Steps keep the version 1 screen (with its own header) until slice 8b.
+  // Steps keep the version 1 screen until slice 8b. It draws the same back arrow.
   const isStep = node != null && node.parentId != null;
-
-  useLayoutEffect(() => {
-    navigation.setOptions({ headerShown: isStep, title: '' });
-  }, [navigation, isStep]);
 
   const reflecting = reflectWeek != null;
 

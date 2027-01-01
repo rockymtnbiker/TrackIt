@@ -6,22 +6,28 @@ import { parseLocalDate, toLocalDateString, todayLocal } from '../../lib/localDa
 import { colors, radius, space, tap, text } from '../../theme';
 import { DatePickerModal } from '../DatePickerModal';
 
-/** The Create sheet's target date row with the date wheel (board 42). Also in Ava's goal summary. */
+/**
+ * A target date row with the date wheel (board 42), in Ava's goal summary. With labelLeft it is the
+ * Create sheet's Target end, which looks like the same row on Details.
+ */
 export function TargetDateField({
   value,
   onChange,
   label = 'Target date (optional)',
   style,
+  labelLeft = false,
 }: {
   value: string | null;
   onChange: (value: string | null) => void;
   label?: string;
   style?: StyleProp<ViewStyle>;
+  labelLeft?: boolean;
 }) {
   const [picking, setPicking] = useState(false);
   return (
     <>
-      <View style={[styles.dateRow, style]}>
+      <View style={[styles.dateRow, labelLeft && styles.noMargin, style]}>
+        {labelLeft ? <Text style={styles.leftLabel}>{label}</Text> : null}
         <Pressable
           onPress={() => setPicking(true)}
           accessibilityRole="button"
@@ -30,15 +36,28 @@ export function TargetDateField({
           }
           style={({ pressed }) => [styles.dateButton, pressed && styles.pressed]}
         >
-          <Ionicons name="calendar-outline" size={18} color={colors.muted} />
-          <Text style={styles.dateLabel}>{label}</Text>
-          {value ? <Text style={styles.dateValue}>{formatTargetDate(value)}</Text> : null}
+          {labelLeft ? (
+            <>
+              <Text style={[styles.dateLabel, !value && styles.muted]}>
+                {value ? formatTargetDate(value) : 'Pick a date'}
+              </Text>
+              {value ? null : (
+                <Ionicons name="calendar-outline" size={18} color={colors.muted} />
+              )}
+            </>
+          ) : (
+            <>
+              <Ionicons name="calendar-outline" size={18} color={colors.muted} />
+              <Text style={styles.dateLabel}>{label}</Text>
+              {value ? <Text style={styles.dateValue}>{formatTargetDate(value)}</Text> : null}
+            </>
+          )}
         </Pressable>
         {value ? (
           <Pressable
             onPress={() => onChange(null)}
             accessibilityRole="button"
-            accessibilityLabel="Clear target date"
+            accessibilityLabel={labelLeft ? `Clear ${label.toLowerCase()}` : 'Clear target date'}
             style={({ pressed }) => [styles.clearButton, pressed && styles.pressed]}
           >
             <Ionicons name="close-circle" size={20} color={colors.muted} />
@@ -48,7 +67,7 @@ export function TargetDateField({
 
       {picking ? (
         <DatePickerModal
-          title="Target date"
+          title={labelLeft ? label : 'Target date'}
           value={value ? parseLocalDate(value) : null}
           minimumDate={parseLocalDate(todayLocal())}
           rollForward
@@ -70,6 +89,18 @@ const styles = StyleSheet.create({
     marginTop: space.xl,
     backgroundColor: colors.card,
     borderRadius: radius.md,
+  },
+  noMargin: {
+    marginTop: 0,
+  },
+  leftLabel: {
+    ...text.body,
+    color: colors.muted,
+    width: 104,
+    paddingLeft: space.md,
+  },
+  muted: {
+    color: colors.muted,
   },
   dateButton: {
     flex: 1,

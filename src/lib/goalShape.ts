@@ -193,20 +193,20 @@ export function shapeFromGoal(goal: Goal): GoalShape {
  * saved as repeating with the unit "times": its logs hold amounts (5 times in one log), which a
  * count would read as 1 each.
  */
-export function measuresAmount(goal: Goal, shape: GoalShape): boolean {
+export function measuresAmount(goal: Goal | null, shape: GoalShape): boolean {
   if (shape.kind === 'once') {
     return false;
   }
   return (
     shape.kind === 'addsUp' ||
     !isCountUnit(shape.unit) ||
-    (isRepeating(goal) && goal.unit != null && isCountUnit(goal.unit))
+    (goal != null && isRepeating(goal) && goal.unit != null && isCountUnit(goal.unit))
   );
 }
 
 /** A monthly goal saved with planned days (only the old step form could do that). */
-export function hasMonthlyDays(goal: Goal): boolean {
-  return goal.repeatPeriod === 'month' && (goal.plannedDays?.length ?? 0) > 0;
+export function hasMonthlyDays(goal: Goal | null): boolean {
+  return goal?.repeatPeriod === 'month' && (goal.plannedDays?.length ?? 0) > 0;
 }
 
 /**
@@ -258,8 +258,8 @@ export function amountWithUnit(amount: number, unit: string): string {
   return `${decimals ? `${grouped}.${decimals}` : grouped} ${word}`;
 }
 
-/** "Your goal: 4 chapters a week", under the amount on Details. */
-export function goalSentence(goal: Goal, shape: GoalShape): string | null {
+/** "Your goal: 4 chapters a week", under the amount. `goal` is null on the Create sheet. */
+export function goalSentence(goal: Goal | null, shape: GoalShape): string | null {
   if (shape.kind === 'once') {
     return null;
   }

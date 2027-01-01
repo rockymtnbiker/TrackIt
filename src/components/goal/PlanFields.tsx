@@ -23,28 +23,29 @@ import { Segments } from './Segments';
 import { UnitSheet } from './UnitSheet';
 
 /**
- * The type part of a goal's or step's Details: Repeats, One time or Adds up, then how often, the
+ * The type part of a goal's or step's Details, and of the Create sheet: Repeats, One time or Adds up, then how often, the
  * amount with its unit on one line, "Your goal: 4 chapters a week", and the planned days.
  */
 export function PlanFields({
   goal,
   shape,
-  hasSteps,
-  connected,
+  hasSteps = false,
+  connected = false,
   onChange,
 }: {
-  goal: Goal;
+  /** The saved goal or step; null while creating one. */
+  goal: Goal | null;
   shape: GoalShape;
   /** A goal or step with steps under it can't repeat. */
-  hasSteps: boolean;
+  hasSteps?: boolean;
   /** Connected to a group goal: the type and unit are held until he disconnects. */
-  connected: boolean;
+  connected?: boolean;
   /** May ask about past logs first; `applied` runs once the change is made. */
   onChange: (changes: Partial<GoalShape>, applied?: () => void) => void;
 }) {
   const { settings } = useSettings();
   const [unitOpen, setUnitOpen] = useState(false);
-  const isStep = goal.parentId != null;
+  const isStep = goal?.parentId != null;
   const amountValue = parseAmount(shape.amount);
   const counts = (next: GoalShape) => next.kind === 'repeats' && !measuresAmount(goal, next);
   const isCount = counts(shape);

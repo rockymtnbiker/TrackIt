@@ -21,7 +21,7 @@ import { AvaCrisisView } from '../components/AvaCrisisView';
 import { AvaGoalChatView } from '../components/AvaGoalChatView';
 import { KeyboardSafe } from '../components/KeyboardSafe';
 import { GoalNameInput } from '../components/goal/GoalNameInput';
-import { RepeatFields } from '../components/goal/RepeatFields';
+import { PlanFields } from '../components/goal/PlanFields';
 import { TargetDateField } from '../components/goal/TargetDateField';
 import { AVA_CHAT_COPY, AVA_UNSAVED_COPY, SHOW_AVA_GOAL_CHAT } from '../constants/maya/goalChat';
 import { useAuth } from '../context/AuthContext';
@@ -34,12 +34,19 @@ import {
   formNote,
   MAYA_MESSAGE_MAX,
 } from '../lib/mayaGoalChat';
-import { newGoalDraft, newGoalFields, WHY_LABEL, type NewGoalDraft } from '../lib/newGoal';
+import {
+  newGoalDraft,
+  newGoalFields,
+  WHY_HEADING,
+  WHY_LABEL,
+  WHY_SUB,
+  type NewGoalDraft,
+} from '../lib/newGoal';
 import { inviteChoices, type InviteChoice } from '../lib/avaInvite';
 import { coachBookingStart } from '../lib/startCoachBooking';
 import { recordWrapChange } from '../lib/reflect/wrapChanges';
 import { todayLocal } from '../lib/localDate';
-import { KINDS } from '../lib/goalShape';
+import { DETAIL_LABELS } from '../lib/goalDetailText';
 import { useAvaGoalChat } from '../lib/useAvaGoalChat';
 import { useKeyboardOpen } from '../lib/useKeyboardOpen';
 import { useBookableCall } from '../lib/useBookableCall';
@@ -431,48 +438,44 @@ export default function CreateGoalScreen({ navigation, route }: Props) {
           </Pressable>
         ) : null}
 
-        <Text style={styles.label}>What do you want to do?</Text>
-        <GoalNameInput
-          value={draft.title}
-          onChangeText={(title) => update({ title })}
-          style={styles.input}
-          returnKeyType="next"
-        />
-
-        <Text style={styles.label}>{WHY_LABEL}</Text>
-        <TextInput
-          value={draft.why}
-          onChangeText={(why) => update({ why })}
-          accessibilityLabel={WHY_LABEL}
-          style={[styles.input, styles.multiline]}
-          multiline
-        />
-
-        <Text style={styles.label}>What kind of goal?</Text>
-        <View style={styles.segments} accessibilityRole="radiogroup">
-          {KINDS.map((kind) => {
-            const selected = draft.kind === kind.value;
-            return (
-              <Pressable
-                key={kind.value}
-                onPress={() => update({ kind: kind.value })}
-                accessibilityRole="radio"
-                accessibilityState={{ selected }}
-                style={[styles.segment, selected && styles.segmentSelected]}
-              >
-                <Text style={[styles.segmentText, selected && styles.segmentTextSelected]}>
-                  {kind.label}
-                </Text>
-              </Pressable>
-            );
-          })}
+        {/* The same rows, in the same order, as Details (ItemDetailsTab). */}
+        <View style={styles.nameCard}>
+          <Text style={styles.nameLabel}>Name</Text>
+          <GoalNameInput
+            value={draft.title}
+            onChangeText={(title) => update({ title })}
+            style={styles.nameInput}
+            returnKeyType="next"
+            accessibilityLabel="Name"
+          />
         </View>
 
-        <RepeatFields shape={draft} onChange={update} />
+        <View>
+          <Text style={styles.whyHeading}>{WHY_HEADING}</Text>
+          <Text style={styles.whySub}>{WHY_SUB}</Text>
+          <TextInput
+            value={draft.why}
+            onChangeText={(why) => update({ why })}
+            accessibilityLabel={WHY_LABEL}
+            style={styles.whyInput}
+            multiline
+          />
+        </View>
 
         <TargetDateField
+          labelLeft
+          label={DETAIL_LABELS.targetEnd}
           value={draft.targetDate}
           onChange={(targetDate) => update({ targetDate })}
+        />
+
+        <PlanFields
+          goal={null}
+          shape={draft}
+          onChange={(changes, applied) => {
+            update(changes);
+            applied?.();
+          }}
         />
 
         <View style={styles.actions}>
@@ -528,7 +531,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     padding: space.md,
     overflow: 'hidden',
-    marginBottom: space.md,
   },
   avaRow: {
     flexDirection: 'row',
@@ -582,52 +584,47 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     paddingTop: space.sm,
     paddingBottom: space.xl,
+    gap: space.md,
   },
   actions: {
-    marginTop: space.xl,
+    marginTop: space.md,
   },
-  label: {
-    ...text.label,
+  nameCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: tap,
+    backgroundColor: colors.card,
+    borderRadius: radius.md,
+  },
+  nameLabel: {
+    ...text.body,
     color: colors.muted,
-    marginTop: space.lg,
+    paddingLeft: space.md,
+  },
+  nameInput: {
+    flex: 1,
+    fontSize: 16,
+    color: colors.text,
+    minHeight: tap,
+    paddingHorizontal: space.md,
+  },
+  whyHeading: {
+    ...text.rowTitle,
+    color: colors.text,
+  },
+  whySub: {
+    ...text.rowSub,
+    color: colors.muted,
     marginBottom: space.sm,
   },
-  input: {
-    ...text.body,
+  whyInput: {
     fontSize: 16,
     color: colors.text,
     backgroundColor: colors.card,
     borderRadius: radius.md,
-    paddingHorizontal: space.md,
-    paddingVertical: space.md,
-    minHeight: tap,
-  },
-  multiline: {
+    padding: space.md,
     minHeight: 72,
     textAlignVertical: 'top',
-  },
-  segments: {
-    flexDirection: 'row',
-    backgroundColor: colors.fill,
-    borderRadius: radius.md,
-    padding: 2,
-  },
-  segment: {
-    flex: 1,
-    minHeight: tap,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.md - 2,
-  },
-  segmentSelected: {
-    backgroundColor: colors.card,
-  },
-  segmentText: {
-    ...text.pill,
-    color: colors.muted,
-  },
-  segmentTextSelected: {
-    color: colors.text,
   },
   error: {
     ...text.rowSub,

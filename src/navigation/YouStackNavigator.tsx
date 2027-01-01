@@ -13,6 +13,7 @@ import HelpFeedbackScreen from '../screens/you/HelpFeedbackScreen';
 import MayaLevelScreen from '../screens/you/MayaLevelScreen';
 import ScreenNameEditScreen from '../screens/you/ScreenNameEditScreen';
 import SettingsScreen from '../screens/you/SettingsScreen';
+import TesterQuestionnaireScreen from '../screens/you/TesterQuestionnaireScreen';
 import BlockedPeopleScreen from '../screens/you/BlockedPeopleScreen';
 import NotificationSettingsScreen from '../screens/you/NotificationSettingsScreen';
 import YouScreen from '../screens/you/YouScreen';
@@ -29,6 +30,8 @@ export type YouStackParamList = {
   ChangePassword: undefined;
   MayaLevel: undefined;
   HelpFeedback: undefined;
+  /** Settings > Tester questionnaire: a Google Form in a WebView. */
+  TesterQuestionnaire: undefined;
   Badges: undefined;
   LearnVideos: undefined;
   Blocked: undefined;
@@ -63,6 +66,7 @@ const YOU_ROUTE_SHOWS_BAR: Record<keyof YouStackParamList, boolean> = {
   MayaLevel: true,
   ScreenName: false,
   HelpFeedback: false,
+  TesterQuestionnaire: false,
   DeleteAccount: false,
   Blocked: true,
   Notifications: true,
@@ -86,6 +90,12 @@ export default function YouStackNavigator() {
       <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
       <Stack.Screen name="MayaLevel" component={MayaLevelScreen} />
       <Stack.Screen name="HelpFeedback" component={HelpFeedbackScreen} />
+      {/* No swipe back: it would throw away answers typed into the form. */}
+      <Stack.Screen
+        name="TesterQuestionnaire"
+        component={TesterQuestionnaireScreen}
+        options={{ gestureEnabled: false }}
+      />
       <Stack.Screen name="Badges" component={BadgesScreen} />
       <Stack.Screen name="LearnVideos" component={LearnVideosScreen} />
       <Stack.Screen name="Blocked" component={BlockedPeopleScreen} />

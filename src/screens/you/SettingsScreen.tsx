@@ -91,7 +91,10 @@ export default function SettingsScreen({ navigation }: Props) {
     },
     {
       header: 'SUPPORT',
-      rows: [{ title: 'Help and feedback', onPress: () => navigation.navigate('HelpFeedback') }],
+      rows: [
+        { title: 'Help and feedback', onPress: () => navigation.navigate('HelpFeedback') },
+        { title: 'Tester questionnaire', onPress: () => navigation.navigate('TesterQuestionnaire') },
+      ],
     },
     {
       header: 'ABOUT',

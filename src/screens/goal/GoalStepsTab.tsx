@@ -61,7 +61,7 @@ function descendantCount(id: string, childrenMap: Map<string | null, Goal[]>): n
 }
 
 /** Copied from the version 1 goal screen: where a dragged row lands, from measured heights. */
-function siblingDropIndex(from: number, dy: number, heights: number[], count: number): number {
+export function siblingDropIndex(from: number, dy: number, heights: number[], count: number): number {
   if (count <= 1) {
     return 0;
   }

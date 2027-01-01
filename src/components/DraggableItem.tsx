@@ -25,6 +25,8 @@ type Props = {
   /** Used to convert drag distance into an index delta on release. */
   itemHeight?: number;
   enabled?: boolean;
+  /** No shadow at rest (Home's flat cards); it still lifts while dragging. */
+  flat?: boolean;
   /** Short tap (not used when a long-press drag activates). */
   onPress?: () => void;
   onDragStart: () => void;
@@ -38,6 +40,7 @@ export function DraggableItem({
   index,
   itemHeight = DEFAULT_DRAGGABLE_ITEM_HEIGHT,
   enabled = true,
+  flat = false,
   onPress,
   onDragStart,
   onDragMove,
@@ -168,7 +171,7 @@ export function DraggableItem({
       ],
       zIndex: active ? 1000 : 0,
       elevation: active ? 24 : 0,
-      shadowOpacity: active ? 0.2 : 0.06,
+      shadowOpacity: active ? 0.2 : flat ? 0 : 0.06,
     };
   });
 

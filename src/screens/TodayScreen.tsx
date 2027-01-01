@@ -10,7 +10,6 @@ import {
   Modal,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -21,6 +20,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
+import { LegacyScrollView as ScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { GoalSetupChoiceSheet } from '../components/GoalSetupChoiceSheet';
@@ -32,6 +32,8 @@ import { DatePickerModal } from '../components/DatePickerModal';
 import { NEXT_STEP_MESSAGE, NextStepActions } from '../components/NextStepPrompt';
 import { MayaDailyCard, MayaNudgeSheet, MayaToast } from '../components/MayaDailyUi';
 import { useFloatingTabBarHeight } from '../navigation/FloatingTabBar';
+import { siblingDropIndex } from './goal/GoalStepsTab';
+import { DraggableItem } from '../components/DraggableItem';
 import { EmptyHome } from '../components/EmptyHome';
 import ProgressSheet from '../components/ProgressSheet';
 import { showActionSheet } from '../components/showActionSheet';
@@ -50,6 +52,7 @@ import {
   getAllGoals,
   getEntries,
   insertEntry,
+  reorderGoals,
   saveGoalProgress,
   setGoalStatus,
   updateGoal,
@@ -138,7 +141,7 @@ import {
   TargetDateSheet,
   targetDateReached,
 } from '../components/TargetDateNudge';
-import { waitForGoalSaves } from '../lib/pendingGoalSaves';
+import { trackGoalSave, waitForGoalSaves } from '../lib/pendingGoalSaves';
 
 // Left circle on Home rows: drawn at 36 inside a 44pt tap target.
 const RING_SIZE = 36;
@@ -1556,13 +1559,20 @@ export default function TodayScreen() {
     [weekStartsOn],
   );
 
+  /** Counts card reorders, so a load that started before one doesn't bring back the old order. */
+  const orderVersion = useRef(0);
   const loadTodayData = useCallback(
     async (weekStart: string) => {
       setLoadError(null);
       try {
         // Back from a goal: its Details save lands first, so the new name shows at once.
         await waitForGoalSaves();
-        const nextNodes = await getAllGoals();
+        const version = orderVersion.current;
+        let nextNodes = await getAllGoals();
+        if (orderVersion.current !== version) {
+          await waitForGoalSaves();
+          nextNodes = await getAllGoals();
+        }
         setNodes(nextNodes);
         setGoalsLoaded(true);
         requestedWeekRef.current = weekStart;
@@ -2106,7 +2116,9 @@ export default function TodayScreen() {
     return (
       <KudosChip
         items={found.items}
-        onPress={() => setKudosWeekSheet({ line, items: found.items, notes: found.notes })}
+        onPress={unlessDragging(() =>
+          setKudosWeekSheet({ line, items: found.items, notes: found.notes }),
+        )}
       />
     );
   };
@@ -2125,6 +2137,70 @@ export default function TodayScreen() {
     () => new Map(repeatingRows.map((row) => [row.id, row])),
     [repeatingRows],
   );
+
+  // Long-press a goal card to reorder. Nothing here sets state until the card is dropped.
+  const cardHeights = useRef(new Map<string, number>());
+  const draggingCard = useRef(false);
+  const dragReleaseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const orderSave = useRef<Promise<void>>(Promise.resolve());
+
+  const startCardDrag = () => {
+    if (dragReleaseTimer.current) {
+      clearTimeout(dragReleaseTimer.current);
+      dragReleaseTimer.current = null;
+    }
+    draggingCard.current = true;
+  };
+
+  /** Letting go of a dragged card must not also open the goal or log it. */
+  const unlessDragging = (action: () => void) => () => {
+    if (!draggingCard.current) {
+      action();
+    }
+  };
+
+  const dropCard = (groupId: string, dy: number) => {
+    dragReleaseTimer.current = setTimeout(() => {
+      draggingCard.current = false;
+    }, 150);
+    const from = stepGroups.findIndex((group) => group.id === groupId);
+    if (from < 0) {
+      return;
+    }
+    const heights = stepGroups.map(
+      (group) => (cardHeights.current.get(group.id) ?? 0) + space.sm,
+    );
+    const to = siblingDropIndex(from, dy, heights, stepGroups.length);
+    if (to === from) {
+      return;
+    }
+    const roots = baseNodes
+      .filter((node) => node.parentId == null)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+    const rootIds = new Set(roots.map((node) => node.id));
+    const moved = stepGroups.map((group) => group.id);
+    moved.splice(to, 0, ...moved.splice(from, 1));
+    const shown = moved.filter((id) => rootIds.has(id));
+    const shownIds = new Set(shown);
+    // Goals not on Home this day keep their places; the shown ones fill the other places.
+    let next = 0;
+    const orderedIds = roots.map((node) => (shownIds.has(node.id) ? shown[next++] : node.id));
+    const orderById = new Map(orderedIds.map((id, index) => [id, index]));
+    setNodes((current) =>
+      current.map((node) => {
+        const sortOrder = orderById.get(node.id);
+        return sortOrder == null ? node : { ...node, sortOrder };
+      }),
+    );
+    orderVersion.current += 1;
+    // One save at a time, so two quick drags can't mix; loads wait for it (trackGoalSave).
+    const save = orderSave.current.then(() => reorderGoals(orderedIds));
+    orderSave.current = save.catch(() => undefined);
+    trackGoalSave(save).catch((error) => {
+      console.warn('Failed to persist goal order', error);
+      void loadTodayData(visibleWeekStartRef.current);
+    });
+  };
 
   const jumpToToday = () => {
     showWeek(todayWeekStart, today);
@@ -2763,6 +2839,8 @@ export default function TodayScreen() {
         scrollOffset.current = event.nativeEvent.contentOffset.y;
       }}
       scrollEventThrottle={16}
+      // The gesture-handler scroll view, as on Plan: lets a long-press drag take over.
+      disallowInterruption={false}
       style={styles.container}
       contentContainerStyle={[
         styles.content,
@@ -2893,18 +2971,35 @@ export default function TodayScreen() {
       {stepGroups.length > 0 ? (
         <>
         {stepGroups.map((group, groupIndex) => (
-          <View
+          <DraggableItem
             key={group.id}
+            index={groupIndex}
+            flat
+            // Not while its step name field is open.
+            enabled={
+              stepGroups.length > 1 &&
+              !group.rows.some(
+                (entry) => entry.kind === 'next' && entry.goal.id === nextTitleGoalId,
+              )
+            }
+            onDragStart={startCardDrag}
+            onDragMove={() => {}}
+            onDragEnd={(_from, _to, dy) => dropCard(group.id, dy)}
             style={groupIndex > 0 ? styles.groupSpaced : undefined}
           >
-            <View style={styles.checklistCard}>
+            <View
+              style={styles.checklistCard}
+              onLayout={(event) => {
+                cardHeights.current.set(group.id, event.nativeEvent.layout.height);
+              }}
+            >
               {group.label ? (
                 <>
                   <Pressable
-                    onPress={() => {
+                    onPress={unlessDragging(() => {
                       dismissDoTip(TIP_DO_OPEN_GOAL);
                       navigation.navigate('Goal', { goalId: group.id });
-                    }}
+                    })}
                     style={({ pressed }) => [
                       styles.cardHeader,
                       pressed && styles.pressed,
@@ -2934,7 +3029,9 @@ export default function TodayScreen() {
                   return (
                     <Pressable
                       key={`achieved-${goal.id}`}
-                      onPress={() => navigation.navigate('Goal', { goalId: goal.id })}
+                      onPress={unlessDragging(() =>
+                        navigation.navigate('Goal', { goalId: goal.id }),
+                      )}
                       style={({ pressed }) => [styles.achievedHeader, pressed && styles.pressed]}
                       accessibilityRole="button"
                       accessibilityLabel={`${goal.title || 'Untitled'}, Achieved`}
@@ -2986,13 +3083,13 @@ export default function TodayScreen() {
                             />
                           ) : (
                             <NextStepActions
-                              onAddStep={() => {
+                              onAddStep={unlessDragging(() => {
                                 setNextTitle('');
                                 setNextTitleGoalId(goal.id);
-                              }}
-                              onMarkDone={() =>
-                                navigation.navigate('GoalAchieved', { goalId: goal.id })
-                              }
+                              })}
+                              onMarkDone={unlessDragging(() =>
+                                navigation.navigate('GoalAchieved', { goalId: goal.id }),
+                              )}
                             />
                           )}
                         </View>
@@ -3103,17 +3200,17 @@ export default function TodayScreen() {
                           />
                         ) : undefined
                       }
-                      onOpen={() => {
+                      onOpen={unlessDragging(() => {
                         dismissDoTip(TIP_DO_OPEN_GOAL);
                         navigation.navigate('Goal', { goalId: step.id });
-                      }}
-                      onControl={onControl}
+                      })}
+                      onControl={unlessDragging(onControl)}
                     />
                   </View>
                 );
               })}
             </View>
-          </View>
+          </DraggableItem>
         ))}
         </>
       ) : (

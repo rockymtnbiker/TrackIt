@@ -3,7 +3,7 @@ import { addDays } from '../utils/date';
 import { parseLocalDate, toLocalDateString } from './localDate';
 
 /**
- * The tester questionnaire: the card on You and its reminders, until the form is submitted.
+ * The tester questionnaire: the card on You, and its reminders until the form is first submitted.
  * Day 0 (the first login, or the first open of the update that added this) and whether it was
  * submitted are kept per account, on this phone only. lib/reminders.ts schedules and cancels.
  */

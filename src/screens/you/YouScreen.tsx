@@ -22,8 +22,20 @@ import { pastGoals } from './pastGoalText';
 
 type Props = NativeStackScreenProps<YouStackParamList, 'YouMain'>;
 
+/** The feedback card's words, before and after the tester questionnaire was first submitted. */
+const FEEDBACK_ASK = {
+  title: 'Tell me what you think',
+  text: '8 questions, about 5 minutes. Your feedback shapes what I build next.',
+  button: 'Give feedback',
+};
+const FEEDBACK_SENT = {
+  title: 'Feedback submitted',
+  text: 'Thanks! Have something else to tell me?',
+  button: 'Give more feedback',
+};
+
 /**
- * You (6): the feedback card until the tester questionnaire is submitted, then the icon and name.
+ * You (6): the feedback card (the tester questionnaire), then the icon and name.
  * A top-level tab, so no back arrow, and the bottom bar shows with You active. The icon
  * opens Your icon (66), the name opens Screen name (65), then Past goals, Badges, Learn and
  * Settings. Which screens opened from You keep the bar is set in YouStackNavigator.
@@ -37,8 +49,8 @@ export default function YouScreen({ navigation }: Props) {
   const [screenName, setScreenName] = useState('');
   const [pastCount, setPastCount] = useState<number | null>(null);
   const [badgeCount, setBadgeCount] = useState<number | null>(null);
-  /** Only once we know it wasn't submitted, so the card never flashes for someone who has. */
-  const [askFeedback, setAskFeedback] = useState(false);
+  /** Null until we know whether the questionnaire was submitted, so the wrong card never flashes. */
+  const [feedback, setFeedback] = useState<typeof FEEDBACK_ASK | null>(null);
   const [iconOpen, setIconOpen] = useState(false);
 
   useFocusEffect(
@@ -50,7 +62,7 @@ export default function YouScreen({ navigation }: Props) {
       void isQuestionnaireSubmitted(userId)
         .then((submitted) => {
           if (live) {
-            setAskFeedback(!submitted);
+            setFeedback(submitted ? FEEDBACK_SENT : FEEDBACK_ASK);
           }
         })
         .catch(() => {});
@@ -87,19 +99,17 @@ export default function YouScreen({ navigation }: Props) {
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + space.xl }]}
       >
-        {askFeedback ? (
+        {feedback ? (
           <Pressable
             onPress={() => navigation.navigate('TesterQuestionnaire')}
             accessibilityRole="button"
-            accessibilityLabel="Tell me what you think. 8 questions, about 5 minutes. Your feedback shapes what I build next. Give feedback"
+            accessibilityLabel={`${feedback.title}. ${feedback.text} ${feedback.button}`}
             style={({ pressed }) => [styles.feedback, pressed && styles.pressed]}
           >
-            <Text style={styles.feedbackTitle}>Tell me what you think</Text>
-            <Text style={styles.feedbackText}>
-              8 questions, about 5 minutes. Your feedback shapes what I build next.
-            </Text>
+            <Text style={styles.feedbackTitle}>{feedback.title}</Text>
+            <Text style={styles.feedbackText}>{feedback.text}</Text>
             <View style={styles.feedbackButton}>
-              <Text style={styles.feedbackButtonText}>Give feedback</Text>
+              <Text style={styles.feedbackButtonText}>{feedback.button}</Text>
             </View>
           </Pressable>
         ) : null}

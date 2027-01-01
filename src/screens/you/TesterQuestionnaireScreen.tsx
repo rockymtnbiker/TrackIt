@@ -23,8 +23,9 @@ function openOutside(url: string) {
 
 /**
  * The feedback card on You, and its reminders: the Google Form in a WebView, with Done to go back
- * to You. Once the page Google shows after Submit (/formResponse) loads, the card and the
- * reminders are gone for good.
+ * to You. Once the page Google shows after Submit (/formResponse) loads, the card
+ * says it was submitted and the reminders are gone for good. It can be sent again any time: each
+ * open is a new WebView on the empty form, with nothing kept from the last one (incognito).
  * The form stays here; any other link opens in Safari (Google refuses sign-in inside a WebView).
  */
 export default function TesterQuestionnaireScreen({ navigation }: Props) {
@@ -49,7 +50,7 @@ export default function TesterQuestionnaireScreen({ navigation }: Props) {
     return false;
   };
 
-  // Only a page that loaded counts: a submit that failed leaves the card and the reminders.
+  // Only a page that loaded counts: a submit that failed leaves the card and the reminders as they were.
   const onLoaded = (url: string) => {
     if (userId && !submitted.current && url.includes('/formResponse')) {
       submitted.current = true;
@@ -99,6 +100,7 @@ export default function TesterQuestionnaireScreen({ navigation }: Props) {
         ) : (
           <WebView
             source={{ uri: FORM_URL }}
+            incognito
             originWhitelist={['https://*']}
             onShouldStartLoadWithRequest={onShouldStart}
             onOpenWindow={(event) => openOutside(event.nativeEvent.targetUrl)}

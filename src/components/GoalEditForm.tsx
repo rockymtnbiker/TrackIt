@@ -296,6 +296,7 @@ function CueField({
   onFocus,
   onBlur,
   placeholder,
+  hidePlaceholderInside = false,
   multiline,
   keyboardType,
   forceOpen,
@@ -308,6 +309,8 @@ function CueField({
   onFocus: () => void;
   onBlur: () => void;
   placeholder: string;
+  /** Gone as soon as he taps in, not once he types (Notes, as the goal name field). */
+  hidePlaceholderInside?: boolean;
   multiline?: boolean;
   keyboardType?: 'default' | 'numeric';
   forceOpen?: boolean;
@@ -337,7 +340,7 @@ function CueField({
       value={value}
       onChangeText={onChangeText}
       onFocus={onFocus}
-      placeholder={placeholder}
+      placeholder={hidePlaceholderInside ? undefined : placeholder}
       placeholderTextColor="#c7c7cc"
       multiline={multiline}
       keyboardType={keyboardType}
@@ -1303,6 +1306,7 @@ const GoalEditForm = forwardRef<GoalEditFormHandle, Props>(function GoalEditForm
           <CueField
             value={draft.description}
             placeholder="Optional"
+            hidePlaceholderInside
             multiline
             onChangeText={(description) => patch({ description })}
             {...watch('description')}

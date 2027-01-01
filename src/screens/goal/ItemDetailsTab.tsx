@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { DatePickerModal } from '../../components/DatePickerModal';
 import { GoalNameInput } from '../../components/goal/GoalNameInput';
+import { NotesInput } from '../../components/goal/NotesInput';
 import { PlanFields } from '../../components/goal/PlanFields';
 import { GoalGroupLink } from '../../components/GoalGroupLink';
 import { KeyboardSafe } from '../../components/KeyboardSafe';
@@ -543,12 +544,9 @@ export function ItemDetailsTab({
         <View style={styles.card}>
           <View style={[styles.row, styles.rowTop]}>
             <Text style={[styles.rowLabel, styles.topLabel]}>{DETAIL_LABELS.notes}</Text>
-            <TextInput
+            <NotesInput
               value={draft.notes}
               onChangeText={(notes) => update({ notes })}
-              placeholder="Optional"
-              placeholderTextColor={colors.muted}
-              multiline
               style={styles.notesInput}
               accessibilityLabel="Notes"
             />

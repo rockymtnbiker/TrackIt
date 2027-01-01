@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -9,6 +9,7 @@ import {
   View,
   type StyleProp,
   type TextStyle,
+  type ViewInstance,
 } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 import { BottomSheet, SheetPrimaryButton, SheetQuietButton } from '../../components/BottomSheet';
@@ -34,6 +35,8 @@ import {
 } from '../../lib/stepStatus';
 import type { Goal, GoalEntry } from '../../types/goal';
 import { StepStatusSheet } from './StatusSheets';
+import { nearestDropIndex } from '../../lib/nearestDropIndex';
+import { useDragAutoScroll } from '../../lib/useDragAutoScroll';
 import { takeNotStartedTip } from '../../lib/notStartedTip';
 import { recordWrapChange } from '../../lib/reflect/wrapChanges';
 
@@ -58,39 +61,6 @@ function descendantCount(id: string, childrenMap: Map<string | null, Goal[]>): n
     count += 1 + descendantCount(child.id, childrenMap);
   }
   return count;
-}
-
-/** Copied from the version 1 goal screen: where a dragged row lands, from measured heights. */
-function siblingDropIndex(from: number, dy: number, heights: number[], count: number): number {
-  if (count <= 1) {
-    return 0;
-  }
-  const heightAt = (index: number) => {
-    const height = heights[index];
-    return height > 0 ? height : FLAT_ROW_HEIGHT + ROW_GAP;
-  };
-  let to = Math.max(0, Math.min(count - 1, from));
-  let offset = dy;
-  if (offset > 0) {
-    while (to < count - 1) {
-      const span = (heightAt(to) + heightAt(to + 1)) / 2;
-      if (offset < span / 2) {
-        break;
-      }
-      offset -= span;
-      to += 1;
-    }
-  } else if (offset < 0) {
-    while (to > 0) {
-      const span = (heightAt(to) + heightAt(to - 1)) / 2;
-      if (-offset < span / 2) {
-        break;
-      }
-      offset += span;
-      to -= 1;
-    }
-  }
-  return to;
 }
 
 /**
@@ -159,7 +129,17 @@ export function GoalStepsTab({
   const [addParent, setAddParent] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [sheetKey, setSheetKey] = useState<string | null>(null);
-  const heightsRef = useRef<number[]>([]);
+  // By step id: a row keeps its height when it moves, and isn't measured again.
+  const heightsRef = useRef(new Map<string, number>());
+  const hostRef = useRef<ViewInstance>(null);
+  const scrollOffset = useRef(0);
+  const getScrollOffset = useCallback(() => scrollOffset.current, []);
+  // Dragging a step near the top, or near the bar (or Done button), scrolls the list, as on Home.
+  const { scrollRef, autoScroll, onContentHeight } = useDragAutoScroll({
+    hostRef,
+    getOffset: getScrollOffset,
+    bottomInset: fadeBottom,
+  });
 
   useEffect(() => {
     setPendingStatus(new Map());
@@ -276,15 +256,18 @@ export function GoalStepsTab({
   };
   const statusStep = statusStepId ? (nodes.find((node) => node.id === statusStepId) ?? null) : null;
 
-  const reorder = (from: number, dy: number) => {
-    const to = siblingDropIndex(from, dy, heightsRef.current, steps.length);
+  const heightOf = (id: string) => heightsRef.current.get(id) || FLAT_ROW_HEIGHT + ROW_GAP;
+
+  /** True when the step lands in a new place. */
+  const reorder = (from: number, dy: number): boolean => {
+    const to = nearestDropIndex(from, dy, steps.map((step) => heightOf(step.id)));
     if (to === from) {
-      return;
+      return false;
     }
     const next = steps.map((step) => step.id);
     const [moved] = next.splice(from, 1);
     if (moved == null) {
-      return;
+      return false;
     }
     next.splice(to, 0, moved);
     setOrder(next);
@@ -293,6 +276,7 @@ export function GoalStepsTab({
         setOrder(null);
       }
     });
+    return true;
   };
 
   const startAdding = (parentId: string) => {
@@ -427,14 +411,14 @@ export function GoalStepsTab({
 
   const dragProps = (index: number) => ({
     index,
-    itemHeight: heightsRef.current[index] || FLAT_ROW_HEIGHT + ROW_GAP,
+    autoScroll,
     onDragStart: () => {},
     onDragMove: () => {},
     onDragEnd: (from: number, _to: number, dy: number) => reorder(from, dy),
   });
 
-  const measure = (index: number) => (event: { nativeEvent: { layout: { height: number } } }) => {
-    heightsRef.current[index] = event.nativeEvent.layout.height;
+  const measure = (id: string) => (event: { nativeEvent: { layout: { height: number } } }) => {
+    heightsRef.current.set(id, event.nativeEvent.layout.height);
   };
 
   const flatList = (
@@ -448,7 +432,7 @@ export function GoalStepsTab({
         const done = !isRepeating(step) && isDone(step);
         return (
           <DraggableItem key={step.id} {...dragProps(index)} onPress={() => onOpenStep(step.id)}>
-            <View onLayout={measure(index)} style={styles.rowWrap}>
+            <View onLayout={measure(step.id)} style={styles.rowWrap}>
               <View style={styles.flatCard}>
                 {circle(step, 24)}
                 <Text style={[styles.flatTitle, done && styles.titleDone]} numberOfLines={2}>
@@ -512,7 +496,7 @@ export function GoalStepsTab({
         const canAddSub = canAdd && !isRepeating(step);
         return (
           <DraggableItem key={step.id} {...dragProps(index)}>
-            <View onLayout={measure(index)} style={styles.rowWrap}>
+            <View onLayout={measure(step.id)} style={styles.rowWrap}>
               <View style={styles.stepCard}>
                 <View style={styles.stepHeader}>
                   {subSteps.length > 0 ? (
@@ -624,8 +608,16 @@ export function GoalStepsTab({
   };
 
   return (
-    <View style={styles.flex}>
+    <View ref={hostRef} collapsable={false} style={styles.flex}>
       <ScrollView
+        ref={scrollRef}
+        onContentSizeChange={onContentHeight}
+        onScroll={(event) => {
+          scrollOffset.current = event.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
+        // As on the older goal screen: otherwise the scroll view can cancel a long-press drag.
+        disallowInterruption={false}
         style={styles.flex}
         contentContainerStyle={[styles.content, { paddingBottom: bottomInset }]}
         keyboardShouldPersistTaps="handled"

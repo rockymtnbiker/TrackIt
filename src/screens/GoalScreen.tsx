@@ -14,8 +14,8 @@ import {
   Text,
   TextInput,
   View,
-  type ScrollViewInstance,
   type TextInputInstance,
+  type ViewInstance,
 } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -54,6 +54,8 @@ import {
 } from '../lib/goalAnalysis';
 import { periodTotalAsOf } from '../lib/asOfDate';
 import { planSources } from '../lib/metrics';
+import { nearestDropIndex } from '../lib/nearestDropIndex';
+import { useDragAutoScroll, type DragAutoScroll } from '../lib/useDragAutoScroll';
 import {
   createGoal,
   convertRepeatingToParent,
@@ -224,38 +226,6 @@ function reorderErrorMessage(error: unknown): string {
   return 'Could not save the new order.';
 }
 
-function siblingDropIndex(from: number, dy: number, heights: number[], count: number): number {
-  if (count <= 1) {
-    return 0;
-  }
-  const heightAt = (index: number) => {
-    const height = heights[index];
-    return height > 0 ? height : DEFAULT_DRAGGABLE_ITEM_HEIGHT;
-  };
-  let to = Math.max(0, Math.min(count - 1, from));
-  let offset = dy;
-  if (offset > 0) {
-    while (to < count - 1) {
-      const span = (heightAt(to) + heightAt(to + 1)) / 2;
-      if (offset < span / 2) {
-        break;
-      }
-      offset -= span;
-      to += 1;
-    }
-  } else if (offset < 0) {
-    while (to > 0) {
-      const span = (heightAt(to) + heightAt(to - 1)) / 2;
-      if (-offset < span / 2) {
-        break;
-      }
-      offset += span;
-      to -= 1;
-    }
-  }
-  return to;
-}
-
 function StatusMark({ status }: { status: GoalStatus }) {
   if (status === 'pending') {
     return <PendingStatusCircle size={22} color="#b0b0b5" />;
@@ -280,7 +250,9 @@ type StepSiblingListProps = {
   readOnly: boolean;
   onOpen: (id: string) => void;
   onSetTargetDate?: (goal: Goal) => void;
-  onReorder: (parentId: string, from: number, to: number) => void;
+  /** True when the step lands in a new place. */
+  onReorder: (parentId: string, from: number, to: number) => boolean;
+  autoScroll: DragAutoScroll;
   pointRow?: (id: string, row: ReactNode) => ReactNode;
 };
 
@@ -296,10 +268,14 @@ function StepSiblingList({
   onOpen,
   onSetTargetDate,
   onReorder,
+  autoScroll,
   pointRow,
 }: StepSiblingListProps) {
   const siblings = childrenMap.get(parentId) ?? [];
-  const heightsRef = useRef<number[]>([]);
+  // By step id: a row keeps its height when it moves, and isn't measured again.
+  const heightsRef = useRef(new Map<string, number>());
+  const siblingHeights = () =>
+    siblings.map((item) => heightsRef.current.get(item.id) || DEFAULT_DRAGGABLE_ITEM_HEIGHT);
 
   return (
     <>
@@ -378,6 +354,7 @@ function StepSiblingList({
               onOpen={onOpen}
               onSetTargetDate={onSetTargetDate}
               onReorder={onReorder}
+              autoScroll={autoScroll}
               pointRow={pointRow}
             />
           ) : null;
@@ -402,18 +379,26 @@ function StepSiblingList({
           <DraggableItem
             key={goal.id}
             index={index}
-            itemHeight={heightsRef.current[index] || DEFAULT_DRAGGABLE_ITEM_HEIGHT}
+            autoScroll={autoScroll}
+            // The page goes on below the steps, so scrolling stops at the ends of this list.
+            getDragRange={() => {
+              const heights = siblingHeights();
+              const total = (rows: number[]) => rows.reduce((sum, height) => sum + height, 0);
+              return {
+                up: total(heights.slice(0, index)),
+                down: total(heights.slice(index + 1)),
+              };
+            }}
             onPress={() => onOpen(goal.id)}
             onDragStart={() => {}}
             onDragMove={() => {}}
-            onDragEnd={(from, _to, dy) => {
-              const to = siblingDropIndex(from, dy, heightsRef.current, siblings.length);
-              onReorder(parentId, from, to);
-            }}
+            onDragEnd={(from, _to, dy) =>
+              onReorder(parentId, from, nearestDropIndex(from, dy, siblingHeights()))
+            }
           >
             <View
               onLayout={(event) => {
-                heightsRef.current[index] = event.nativeEvent.layout.height;
+                heightsRef.current.set(goal.id, event.nativeEvent.layout.height);
               }}
             >
               {pointRow ? pointRow(goal.id, rowBody) : rowBody}
@@ -509,7 +494,16 @@ export default function GoalScreen({ navigation, route, section }: Props) {
   const addInputRef = useRef<TextInputInstance>(null);
   const focusAddRef = useRef(false);
   const editRef = useRef<GoalEditFormHandle>(null);
-  const scrollRef = useRef<ScrollViewInstance>(null);
+  const scrollHostRef = useRef<ViewInstance>(null);
+  const scrollOffset = useRef(0);
+  const getScrollOffset = useCallback(() => scrollOffset.current, []);
+  // Dragging a step near the top or bottom of the page scrolls it, as on Home.
+  const { scrollRef, autoScroll, onContentHeight } = useDragAutoScroll({
+    hostRef: scrollHostRef,
+    getOffset: getScrollOffset,
+    // With the keyboard up, the page already ends above it.
+    bottomInset: keyboardOpen ? 0 : reflectMode ? reflectBarHeight + tabBarHeight : tabBarHeight,
+  });
   const reflectPoint = useReflectPoint(scrollRef);
   const scrolledReminder = useRef(false);
   useEffect(() => {
@@ -627,25 +621,25 @@ export default function GoalScreen({ navigation, route, section }: Props) {
   );
 
   const reorderSiblings = useCallback(
-    (parentId: string, from: number, to: number) => {
+    (parentId: string, from: number, to: number): boolean => {
       if (readOnly || from === to) {
-        return;
+        return false;
       }
       const currentNodes = nodesRef.current;
       const siblings = currentNodes
         .filter((item) => item.parentId === parentId)
         .sort((a, b) => a.sortOrder - b.sortOrder);
       if (from < 0 || from >= siblings.length) {
-        return;
+        return false;
       }
       const clamped = Math.max(0, Math.min(siblings.length - 1, to));
       if (from === clamped) {
-        return;
+        return false;
       }
       const next = [...siblings];
       const [moved] = next.splice(from, 1);
       if (!moved) {
-        return;
+        return false;
       }
       next.splice(clamped, 0, moved);
       const ordered = next.map((item, index) => ({ ...item, sortOrder: index }));
@@ -668,6 +662,7 @@ export default function GoalScreen({ navigation, route, section }: Props) {
         );
         Alert.alert('Could not reorder steps', reorderErrorMessage(error));
       });
+      return true;
     },
     [goalId, readOnly],
   );
@@ -1395,6 +1390,7 @@ export default function GoalScreen({ navigation, route, section }: Props) {
               onOpen={openGoal}
               onSetTargetDate={readOnly ? undefined : openTargetDate}
               onReorder={reorderSiblings}
+              autoScroll={autoScroll}
               pointRow={
                 reflectMode
                   ? (id, row) => reflectPoint.anchor(REFLECT_POINT.step(id), row)
@@ -1442,8 +1438,14 @@ export default function GoalScreen({ navigation, route, section }: Props) {
           <Text style={styles.reflectionBarText}>{REFLECTION_COPY.backToReflection}</Text>
         </Pressable>
       ) : null}
+      <View ref={scrollHostRef} collapsable={false} style={[styles.container, reflectPage]}>
       <ScrollView
         ref={scrollRef}
+        onContentSizeChange={onContentHeight}
+        onScroll={(event) => {
+          scrollOffset.current = event.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
         style={[styles.container, reflectPage]}
         contentContainerStyle={[
           styles.content,
@@ -1614,6 +1616,7 @@ export default function GoalScreen({ navigation, route, section }: Props) {
         </>
         )}
       </ScrollView>
+      </View>
 
       {isStepNode ? (
         <StepStatusSheet

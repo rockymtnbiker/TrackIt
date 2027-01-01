@@ -38,11 +38,14 @@ export function edgeScrollSpeed(y: number, top: number, bottom: number): number 
   return intoTop > intoBottom ? -speed : speed;
 }
 
+/** How far a dragged row may travel up and down before scrolling stops: the ends of its list. */
+export type DragRange = { up: number; down: number };
+
 /** What DraggableItem needs to scroll its list while a row is dragged. */
 export type DragAutoScroll = {
   /** How far the list has scrolled since this drag began. Added to the dragged row's offset. */
   scrolled: SharedValue<number>;
-  begin: () => void;
+  begin: (range?: DragRange) => void;
   /** The finger's place in the window, and how far it has moved since the drag began. */
   move: (absoluteY: number, dy: number) => void;
   /** Stops scrolling and returns how far the list scrolled during the drag. */
@@ -76,6 +79,8 @@ export function useDragAutoScroll({
   const fingerY = useSharedValue<number | null>(null);
   /** Window positions of the visible list, and its scroll range. Null until measured. */
   const bounds = useSharedValue<{ top: number; bottom: number; max: number } | null>(null);
+  const fingerDy = useSharedValue(0);
+  const range = useSharedValue<DragRange | null>(null);
   const startOffset = useSharedValue(0);
   const scrolled = useSharedValue(0);
 
@@ -94,28 +99,38 @@ export function useDragAutoScroll({
       const seconds = Math.min(MAX_FRAME_MS, frame.timeSincePreviousFrame ?? 0) / 1000;
       const from = startOffset.value + scrolled.value;
       // Never past the ends, and never a jump if it began past one.
-      const to =
+      let to =
         speed < 0
           ? Math.max(Math.min(0, from), from + speed * seconds)
           : Math.min(Math.max(area.max, from), from + speed * seconds);
+      // Nor past the ends of the row's own list, when the page holds more than the list.
+      if (range.value) {
+        const travelled = fingerDy.value + scrolled.value;
+        to =
+          speed < 0
+            ? Math.max(to, from - Math.max(0, travelled + range.value.up))
+            : Math.min(to, from + Math.max(0, range.value.down - travelled));
+      }
       if (to === from) {
         return;
       }
       scrolled.value = to - startOffset.value;
       scrollTo(scrollRef, 0, to, false);
     },
-    [active, bounds, fingerY, scrollRef, scrolled, startOffset],
+    [active, bounds, fingerDy, fingerY, range, scrollRef, scrolled, startOffset],
   );
   const loop = useFrameCallback(onFrame, false);
 
   const autoScroll = useMemo<DragAutoScroll>(
     () => ({
       scrolled,
-      begin: () => {
+      begin: (dragRange) => {
         const id = ++dragId.current;
         armed.current = false;
         bounds.value = null;
         fingerY.value = null;
+        fingerDy.value = 0;
+        range.value = dragRange ?? null;
         scrolled.value = 0;
         startOffset.value = latest.current.getOffset();
         active.value = true;
@@ -134,6 +149,7 @@ export function useDragAutoScroll({
       move: (absoluteY, dy) => {
         if (armed.current || Math.abs(dy) >= START_DISTANCE) {
           armed.current = true;
+          fingerDy.value = dy;
           fingerY.value = absoluteY;
         }
       },
@@ -148,7 +164,7 @@ export function useDragAutoScroll({
         });
       },
     }),
-    [active, bounds, fingerY, hostRef, loop, scrolled, startOffset],
+    [active, bounds, fingerDy, fingerY, hostRef, loop, range, scrolled, startOffset],
   );
 
   const onContentHeight = useCallback((_width: number, height: number) => {

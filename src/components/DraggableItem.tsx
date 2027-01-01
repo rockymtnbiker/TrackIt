@@ -7,7 +7,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import type { DragAutoScroll } from '../lib/useDragAutoScroll';
+import type { DragAutoScroll, DragRange } from '../lib/useDragAutoScroll';
 
 export const DEFAULT_DRAGGABLE_ITEM_HEIGHT = 52;
 export const LONG_PRESS_MS = 400;
@@ -39,6 +39,8 @@ type Props = {
   onDragEnd: (fromIndex: number, toIndex: number, dy: number) => boolean | void;
   /** From useDragAutoScroll: scrolls the list while the row is held near its top or bottom. */
   autoScroll?: DragAutoScroll;
+  /** Stops auto-scroll at the ends of this row's list, on a page that holds more than the list. */
+  getDragRange?: () => DragRange;
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 };
@@ -53,6 +55,7 @@ export function DraggableItem({
   onDragMove,
   onDragEnd,
   autoScroll,
+  getDragRange,
   children,
   style,
 }: Props) {
@@ -73,6 +76,8 @@ export function DraggableItem({
   onDragEndRef.current = onDragEnd;
   const autoScrollRef = useRef(autoScroll);
   autoScrollRef.current = autoScroll;
+  const getDragRangeRef = useRef(getDragRange);
+  getDragRangeRef.current = getDragRange;
 
   const translateY = useSharedValue(0);
   const lifted = useSharedValue(0);
@@ -125,7 +130,7 @@ export function DraggableItem({
     dragSessionRef.current = true;
     dragging.value = 1;
     translateY.value = 0;
-    autoScrollRef.current?.begin();
+    autoScrollRef.current?.begin(getDragRangeRef.current?.());
     onDragStartRef.current();
   };
 

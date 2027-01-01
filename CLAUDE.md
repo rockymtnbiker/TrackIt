@@ -17,6 +17,7 @@ Read these before starting any slice (they live in docs/):
 The design canvas is online ("TrackIt — fresh-eyes layout and screens"). Rich will paste layout details for a screen when a slice needs them; ask him for the screen number if the docs are not enough. Do not guess a layout.
 
 ## How to work
+- Work directly on main in C:/Users/Richard/TrackIt. Rich is the only developer: don't create branches or worktrees. If a session starts in a worktree, move to that folder before changing anything.
 - One slice per prompt. Keep each slice small, leave the app working, and keep `npx tsc --noEmit` clean.
 - Primary buttons (Continue, Create goal and the like) are the last item inside the scrolling content, with bottom padding that clears the floating bar (useFloatingTabBarHeight); never pin them above the bar or the keyboard.
 - Use the theme tokens in src/theme (colors, space, radius, tap, fonts, text) for all new UI. Do not hardcode colors in new code. Minimum tap target 44.

@@ -1,9 +1,11 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
+import { useAuth } from '../../context/AuthContext';
+import { finishQuestionnaire } from '../../lib/reminders';
 import { useKeyboardOpen } from '../../lib/useKeyboardOpen';
 import type { YouStackParamList } from '../../navigation/YouStackNavigator';
 import { colors, fonts, space, tap, text } from '../../theme';
@@ -20,12 +22,17 @@ function openOutside(url: string) {
 }
 
 /**
- * Settings > Tester questionnaire: the Google Form in a WebView, with Done to go back to Settings.
+ * The feedback card on You, and its reminders: the Google Form in a WebView, with Done to go back
+ * to You. Once the page Google shows after Submit (/formResponse) loads, the card and the
+ * reminders are gone for good.
  * The form stays here; any other link opens in Safari (Google refuses sign-in inside a WebView).
  */
 export default function TesterQuestionnaireScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const keyboardOpen = useKeyboardOpen();
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const submitted = useRef(false);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
@@ -40,6 +47,14 @@ export default function TesterQuestionnaireScreen({ navigation }: Props) {
     }
     openOutside(next);
     return false;
+  };
+
+  // Only a page that loaded counts: a submit that failed leaves the card and the reminders.
+  const onLoaded = (url: string) => {
+    if (userId && !submitted.current && url.includes('/formResponse')) {
+      submitted.current = true;
+      void finishQuestionnaire(userId);
+    }
   };
 
   const fail = () => {
@@ -62,7 +77,7 @@ export default function TesterQuestionnaireScreen({ navigation }: Props) {
         <Pressable
           onPress={() => navigation.goBack()}
           accessibilityRole="button"
-          accessibilityLabel="Done, back to Settings"
+          accessibilityLabel="Done, back to You"
           style={({ pressed }) => [styles.headerSide, styles.done, pressed && styles.pressed]}
         >
           <Text style={styles.doneText}>Done</Text>
@@ -87,6 +102,7 @@ export default function TesterQuestionnaireScreen({ navigation }: Props) {
             originWhitelist={['https://*']}
             onShouldStartLoadWithRequest={onShouldStart}
             onOpenWindow={(event) => openOutside(event.nativeEvent.targetUrl)}
+            onLoad={(event) => onLoaded(event.nativeEvent.url)}
             onLoadEnd={() => setLoading(false)}
             onError={fail}
             onHttpError={(event) => {

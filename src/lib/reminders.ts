@@ -14,6 +14,13 @@ import {
 } from './goalTree';
 import { getNotificationPrefs } from './notificationPrefsApi';
 import { chatKey, groupChatKey, isChatOpen } from './openChat';
+import {
+  isQuestionnaireSubmitted,
+  QUESTIONNAIRE_ID_PREFIX,
+  questionnaireDayZero,
+  questionnaireNotes,
+  saveQuestionnaireSubmitted,
+} from './questionnaire';
 import { getSettings } from './settingsApi';
 import type { WeekStart } from './settingsApi';
 import { supabase } from './supabase';
@@ -37,6 +44,8 @@ const HANDLED_RESPONSE_KEY = 'trackit.last-reminder-response';
 const HORIZON_DAYS = 14;
 const PER_GOAL_HORIZON = 7;
 const MAX_PENDING = 60;
+/** iOS keeps 64 scheduled notifications. The questionnaire only uses what the others leave. */
+const IOS_PENDING_LIMIT = 64;
 const LOOKBACK_DAYS = 62;
 /** Gentle nudges (journey 10): every 8 days without opening the app, at most 5. */
 const NUDGE_EVERY_DAYS = 8;
@@ -76,7 +85,9 @@ function chatKeyFor(data: PushData | undefined): string | null {
 
 Notifications.setNotificationHandler({
   handleNotification: async (notification) => {
-    const hidden = isChatOpen(chatKeyFor(notification.request.content.data as PushData | undefined));
+    const data = notification.request.content.data as PushData | undefined;
+    const hidden =
+      isChatOpen(chatKeyFor(data)) || (data?.open === 'questionnaire' && onQuestionnaire());
     return {
       shouldShowBanner: !hidden,
       shouldShowList: !hidden,
@@ -94,7 +105,7 @@ type Note = {
   title: string;
   body: string;
   identifier?: string;
-  open?: 'do' | 'reflect';
+  open?: 'do' | 'reflect' | 'questionnaire';
 };
 
 let ticket = 0;
@@ -172,7 +183,64 @@ export async function markEveningPromptAsked(userId: string): Promise<void> {
 
 export async function cancelReminders(): Promise<void> {
   ticket += 1;
+  questionnaireTapped = false;
   await Notifications.cancelAllScheduledNotificationsAsync();
+  await dismissQuestionnaireReminders();
+}
+
+/** A questionnaire reminder opened the app, and the tabs are not on screen yet. */
+let questionnaireTapped = false;
+
+function onQuestionnaire(): boolean {
+  return navigationRef.isReady() && navigationRef.getCurrentRoute()?.name === 'TesterQuestionnaire';
+}
+
+/** The form over You, so Done lands on You. Waits for the tabs when the tap started the app. */
+function openQuestionnaire(): void {
+  if (!navigationRef.isReady() || !navigationRef.getRootState()?.routeNames?.includes('You')) {
+    questionnaireTapped = true;
+    return;
+  }
+  questionnaireTapped = false;
+  navigationRef.dispatch(
+    CommonActions.navigate({
+      name: 'You',
+      params: { screen: 'TesterQuestionnaire', initial: false },
+    }),
+  );
+}
+
+/** Once the tabs are on screen: the form, if a questionnaire reminder is what opened the app. */
+export function openTappedQuestionnaire(): void {
+  if (questionnaireTapped) {
+    openQuestionnaire();
+  }
+}
+
+/** Takes questionnaire reminders already delivered out of Notification Center. */
+async function dismissQuestionnaireReminders(): Promise<void> {
+  try {
+    const shown = await Notifications.getPresentedNotificationsAsync();
+    for (const { request } of shown) {
+      if (request.identifier.startsWith(QUESTIONNAIRE_ID_PREFIX)) {
+        await Notifications.dismissNotificationAsync(request.identifier);
+      }
+    }
+  } catch (error) {
+    console.warn('Failed to dismiss questionnaire reminders', error);
+  }
+}
+
+/** The form was submitted: its reminders go now and are never scheduled for this account again. */
+export async function finishQuestionnaire(userId: string): Promise<void> {
+  try {
+    await saveQuestionnaireSubmitted(userId);
+  } catch (error) {
+    console.warn('Failed to save the questionnaire as submitted', error);
+  }
+  await dismissQuestionnaireReminders();
+  // Cancels everything scheduled, stops a rebuild in progress, and puts the other reminders back.
+  await rebuildReminders();
 }
 
 /**
@@ -249,7 +317,7 @@ export async function handleReminderResponse(
   const data = response?.notification.request.content.data as PushData | undefined;
   const open = data?.open;
   const isPush = typeof open === 'string' && PUSH_OPENS.has(open);
-  if (!response || (!isPush && open !== 'do' && open !== 'reflect')) {
+  if (!response || (!isPush && open !== 'do' && open !== 'reflect' && open !== 'questionnaire')) {
     return;
   }
   const id = response.notification.request.identifier;
@@ -264,6 +332,12 @@ export async function handleReminderResponse(
   }
   if (open === 'reflect') {
     openReflect();
+    return;
+  }
+  if (open === 'questionnaire') {
+    if (await signedInUserId()) {
+      openQuestionnaire();
+    }
     return;
   }
   openDoToday();
@@ -503,6 +577,12 @@ function nudgeNotes(clock: string, today: string): Note[] {
   return notes;
 }
 
+/** From the session saved on the phone, so it works with no connection. */
+async function signedInUserId(): Promise<string | null> {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.user.id ?? null;
+}
+
 async function collectNotes(): Promise<Note[]> {
   const { data } = await supabase.auth.getUser();
   if (!data.user) {
@@ -563,6 +643,9 @@ async function collectNotes(): Promise<Note[]> {
 export async function rebuildReminders(): Promise<void> {
   const mine = ++ticket;
   try {
+    // Day 0 starts at the first login, whether or not notifications are allowed yet.
+    const userId = await signedInUserId();
+    const dayZero = userId ? await questionnaireDayZero(userId) : null;
     const permitted = (await notificationPermission()) === 'granted';
     if (mine !== ticket) {
       return;
@@ -571,7 +654,16 @@ export async function rebuildReminders(): Promise<void> {
     if (mine !== ticket || !permitted) {
       return;
     }
-    const notes = await collectNotes();
+    const notes = await collectNotes().catch((error: unknown) => {
+      console.warn('Failed to collect reminders', error);
+      return [] as Note[];
+    });
+    if (userId && dayZero != null && !(await isQuestionnaireSubmitted(userId))) {
+      const room = IOS_PENDING_LIMIT - notes.length;
+      for (const note of questionnaireNotes(userId, dayZero, Date.now(), room, __DEV__)) {
+        notes.push({ ...note, title: '', open: 'questionnaire' });
+      }
+    }
     if (mine !== ticket) {
       return;
     }

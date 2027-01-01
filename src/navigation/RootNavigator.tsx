@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useUnder13Notice } from '../lib/ageGate';
 import { getMyProfile } from '../lib/profileApi';
 import Under13Screen from '../screens/onboarding/Under13Screen';
-import { openDoToday } from '../lib/reminders';
+import { openDoToday, openTappedQuestionnaire } from '../lib/reminders';
 import { getMyConnections } from '../lib/communityApi';
 import { CommonActions } from '@react-navigation/native';
 import {
@@ -127,24 +127,8 @@ function OnboardedApp() {
       if (cancelled) {
         return;
       }
-      const group = takeGroupLanding();
-      if (group) {
-        // Slice 14c: a new user who joined a group ends onboarding on its home.
-        takeFreshGoalId();
-        openGroup(group.groupId);
-        return;
-      }
-      const landing = takePartnerLanding();
-      if (landing) {
-        // An invited friend's onboarding ends on their new partner's screen.
-        takeFreshGoalId();
-        void openPartner(landing);
-        return;
-      }
-      const goalId = takeFreshGoalId();
-      if (goalId) {
-        openDoToday(goalId);
-      }
+      openLanding();
+      openTappedQuestionnaire();
     });
     return () => {
       cancelled = true;
@@ -153,6 +137,28 @@ function OnboardedApp() {
   }, []);
 
   return <TabNavigator />;
+}
+
+/** Where onboarding ends, when it just did. */
+function openLanding(): void {
+  const group = takeGroupLanding();
+  if (group) {
+    // Slice 14c: a new user who joined a group ends onboarding on its home.
+    takeFreshGoalId();
+    openGroup(group.groupId);
+    return;
+  }
+  const landing = takePartnerLanding();
+  if (landing) {
+    // An invited friend's onboarding ends on their new partner's screen.
+    takeFreshGoalId();
+    void openPartner(landing);
+    return;
+  }
+  const goalId = takeFreshGoalId();
+  if (goalId) {
+    openDoToday(goalId);
+  }
 }
 
 /** People, then the home of the group joined during onboarding. */

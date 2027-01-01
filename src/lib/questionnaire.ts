@@ -1,0 +1,88 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { addDays } from '../utils/date';
+import { parseLocalDate, toLocalDateString } from './localDate';
+
+/**
+ * The tester questionnaire: the card on You and its reminders, until the form is submitted.
+ * Day 0 (the first login, or the first open of the update that added this) and whether it was
+ * submitted are kept per account, on this phone only. lib/reminders.ts schedules and cancels.
+ */
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Development only: one day is one minute, so the schedule can be watched in Expo Go. */
+const DEV_DAY_MS = 60 * 1000;
+const HORIZON_DAYS = 60;
+const FIRST_DAY = 2;
+const SECOND_DAY = 7;
+const EVERY_DAYS = 2;
+const NOON = 12;
+
+const FIRST_TEXT = "How's TrackIt going? Tap to give me your feedback.";
+const LATER_TEXT = 'Reminder: tap here to give your TrackIt feedback.';
+
+export const QUESTIONNAIRE_ID_PREFIX = 'questionnaire-';
+
+const dayZeroKey = (userId: string) => `trackit.questionnaire-day0.${userId}`;
+const submittedKey = (userId: string) => `trackit.questionnaire-submitted.${userId}`;
+
+/** Submitted since the app opened: known at once, before the phone's storage has caught up. */
+const submittedNow = new Set<string>();
+
+export type QuestionnaireNote = { at: number; body: string; identifier: string };
+
+/** When day 0 was, in milliseconds. Set the first time this runs for an account, then never again. */
+export async function questionnaireDayZero(userId: string): Promise<number> {
+  const saved = Number(await AsyncStorage.getItem(dayZeroKey(userId)));
+  if (Number.isFinite(saved) && saved > 0) {
+    return saved;
+  }
+  const now = Date.now();
+  await AsyncStorage.setItem(dayZeroKey(userId), String(now));
+  return now;
+}
+
+export async function isQuestionnaireSubmitted(userId: string): Promise<boolean> {
+  return submittedNow.has(userId) || (await AsyncStorage.getItem(submittedKey(userId))) != null;
+}
+
+export async function saveQuestionnaireSubmitted(userId: string): Promise<void> {
+  submittedNow.add(userId);
+  await AsyncStorage.setItem(submittedKey(userId), new Date().toISOString());
+}
+
+/** Noon, local time, that many days after day 0. In development, that many minutes after it. */
+function timeOfDay(dayZero: number, day: number, dev: boolean): number {
+  if (dev) {
+    return dayZero + day * DEV_DAY_MS;
+  }
+  const date = parseLocalDate(addDays(toLocalDateString(new Date(dayZero)), day));
+  date.setHours(NOON, 0, 0, 0);
+  return date.getTime();
+}
+
+/** Day 2, day 7, then every 2 days: the ones still ahead within 60 days of now, soonest first. */
+export function questionnaireNotes(
+  userId: string,
+  dayZero: number,
+  now: number,
+  room: number,
+  dev: boolean,
+): QuestionnaireNote[] {
+  const end = now + HORIZON_DAYS * (dev ? DEV_DAY_MS : DAY_MS);
+  const notes: QuestionnaireNote[] = [];
+  for (let day = FIRST_DAY; notes.length < room; day = day < SECOND_DAY ? SECOND_DAY : day + EVERY_DAYS) {
+    const at = timeOfDay(dayZero, day, dev);
+    if (at > end) {
+      break;
+    }
+    if (at > now) {
+      notes.push({
+        at,
+        body: day === FIRST_DAY ? FIRST_TEXT : LATER_TEXT,
+        // The account is part of it: a tap is ignored when its identifier was the last one handled.
+        identifier: `${QUESTIONNAIRE_ID_PREFIX}${userId}-${day}`,
+      });
+    }
+  }
+  return notes;
+}

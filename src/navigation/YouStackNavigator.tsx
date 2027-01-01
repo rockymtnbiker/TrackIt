@@ -30,7 +30,7 @@ export type YouStackParamList = {
   ChangePassword: undefined;
   MayaLevel: undefined;
   HelpFeedback: undefined;
-  /** Settings > Tester questionnaire: a Google Form in a WebView. */
+  /** The feedback card on You, and its reminders: a Google Form in a WebView. */
   TesterQuestionnaire: undefined;
   Badges: undefined;
   LearnVideos: undefined;

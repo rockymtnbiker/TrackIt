@@ -10,6 +10,7 @@ import { countShownEarned } from '../../constants/badges';
 import { appShareText, shareInviteText } from '../../lib/invitesApi';
 import { listEarnedBadges } from '../../lib/badges';
 import { getAllGoals } from '../../lib/goalTreeApi';
+import { isQuestionnaireSubmitted } from '../../lib/questionnaire';
 import { useMyIconLetters } from '../../lib/identity';
 import { getMyIdentity } from '../../lib/profileApi';
 import type { YouStackParamList } from '../../navigation/YouStackNavigator';
@@ -22,7 +23,8 @@ import { pastGoals } from './pastGoalText';
 type Props = NativeStackScreenProps<YouStackParamList, 'YouMain'>;
 
 /**
- * You (6): a top-level tab, so no back arrow, and the bottom bar shows with You active. The icon
+ * You (6): the feedback card until the tester questionnaire is submitted, then the icon and name.
+ * A top-level tab, so no back arrow, and the bottom bar shows with You active. The icon
  * opens Your icon (66), the name opens Screen name (65), then Past goals, Badges, Learn and
  * Settings. Which screens opened from You keep the bar is set in YouStackNavigator.
  */
@@ -35,6 +37,8 @@ export default function YouScreen({ navigation }: Props) {
   const [screenName, setScreenName] = useState('');
   const [pastCount, setPastCount] = useState<number | null>(null);
   const [badgeCount, setBadgeCount] = useState<number | null>(null);
+  /** Only once we know it wasn't submitted, so the card never flashes for someone who has. */
+  const [askFeedback, setAskFeedback] = useState(false);
   const [iconOpen, setIconOpen] = useState(false);
 
   useFocusEffect(
@@ -43,6 +47,13 @@ export default function YouScreen({ navigation }: Props) {
         return;
       }
       let live = true;
+      void isQuestionnaireSubmitted(userId)
+        .then((submitted) => {
+          if (live) {
+            setAskFeedback(!submitted);
+          }
+        })
+        .catch(() => {});
       void getMyIdentity()
         .then((identity) => {
           if (live) {
@@ -76,6 +87,23 @@ export default function YouScreen({ navigation }: Props) {
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + space.xl }]}
       >
+        {askFeedback ? (
+          <Pressable
+            onPress={() => navigation.navigate('TesterQuestionnaire')}
+            accessibilityRole="button"
+            accessibilityLabel="Tell me what you think. 8 questions, about 5 minutes. Your feedback shapes what I build next. Give feedback"
+            style={({ pressed }) => [styles.feedback, pressed && styles.pressed]}
+          >
+            <Text style={styles.feedbackTitle}>Tell me what you think</Text>
+            <Text style={styles.feedbackText}>
+              8 questions, about 5 minutes. Your feedback shapes what I build next.
+            </Text>
+            <View style={styles.feedbackButton}>
+              <Text style={styles.feedbackButtonText}>Give feedback</Text>
+            </View>
+          </Pressable>
+        ) : null}
+
         <Pressable
           onPress={() => setIconOpen(true)}
           disabled={!userId}
@@ -200,6 +228,37 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     // Same top padding as Home.
     paddingTop: space.sm,
+  },
+  feedback: {
+    borderRadius: radius.card,
+    backgroundColor: colors.blue,
+    padding: space.lg,
+    marginBottom: space.xl,
+  },
+  feedbackTitle: {
+    fontSize: 20,
+    fontWeight: fonts.bold,
+    color: colors.card,
+  },
+  feedbackText: {
+    fontSize: 15,
+    lineHeight: 21,
+    color: colors.card,
+    marginTop: space.xs,
+  },
+  feedbackButton: {
+    alignSelf: 'flex-start',
+    minHeight: tap,
+    justifyContent: 'center',
+    paddingHorizontal: space.xl,
+    marginTop: space.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.card,
+  },
+  feedbackButtonText: {
+    fontSize: 15,
+    fontWeight: fonts.semibold,
+    color: colors.blueText,
   },
   avatar: {
     alignSelf: 'center',

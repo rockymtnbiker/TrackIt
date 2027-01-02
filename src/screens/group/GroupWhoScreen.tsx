@@ -88,12 +88,15 @@ export default function GroupWhoScreen({ navigation, route }: Props) {
   const members = goal?.members ?? [];
   // One time (slice 14f): done or not, with no weeks to page through; always as of now.
   const once = goal?.kind === 'once';
+  // Adds up: each person's total so far, also with no weeks.
+  const addsUp = goal?.kind === 'addsUp';
+  const noWeeks = once || addsUp;
 
   useEffect(() => {
-    if (once && weekStart !== currentWeek) {
+    if (noWeeks && weekStart !== currentWeek) {
       setWeekStart(currentWeek);
     }
-  }, [once, weekStart, currentWeek]);
+  }, [noWeeks, weekStart, currentWeek]);
 
   return (
     <View style={[parts.screen, { paddingTop: insets.top + space.sm }]}>
@@ -128,7 +131,7 @@ export default function GroupWhoScreen({ navigation, route }: Props) {
           </ScrollView>
         ) : null}
 
-        {once ? null : (
+        {noWeeks ? null : (
         <View style={styles.weekRow}>
           <Pressable
             onPress={() => setWeekStart((value) => addDays(value, -7))}
@@ -168,7 +171,7 @@ export default function GroupWhoScreen({ navigation, route }: Props) {
         ) : goal ? (
           <>
             <View style={styles.groupRow}>
-              <Text style={styles.groupLabel}>Group</Text>
+              <Text style={styles.groupLabel}>{addsUp ? 'Group so far' : 'Group'}</Text>
               <Text style={styles.groupCount}>{countText(goal)}</Text>
             </View>
 
@@ -191,10 +194,10 @@ export default function GroupWhoScreen({ navigation, route }: Props) {
                             <Text style={member.hit ? styles.done : styles.count}>
                               {member.hit ? memberDoneText(member) : 'Not done yet'}
                             </Text>
-                          ) : member.hit ? (
+                          ) : member.hit && !addsUp ? (
                             <Text style={styles.done}>Done</Text>
                           ) : (
-                            <Text style={styles.count}>
+                            <Text style={member.hit ? styles.done : styles.count}>
                               {member.target != null
                                 ? `${formatAmount(member.done)} of ${formatAmount(member.target)}`
                                 : formatAmount(member.done)}
@@ -203,8 +206,10 @@ export default function GroupWhoScreen({ navigation, route }: Props) {
                         </View>
                         {once ? null : (
                           <>
-                            <MemberBar member={member} />
-                            <Text style={styles.days}>{daysText(member.days, isCurrent)}</Text>
+                            {addsUp && member.target == null ? null : <MemberBar member={member} />}
+                            {addsUp ? null : (
+                              <Text style={styles.days}>{daysText(member.days, isCurrent)}</Text>
+                            )}
                           </>
                         )}
                       </View>

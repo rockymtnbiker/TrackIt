@@ -111,8 +111,8 @@ export default function GroupHomeScreen({ navigation, route }: Props) {
 
   const admin = group?.role === 'admin';
   const goals = week?.goals ?? [];
-  // Only one-time goals (slice 14f): no weekly percent or streak, just the goal rows.
-  const onlyOnce = goals.length > 0 && goals.every((goal) => goal.kind === 'once');
+  // Only One time and Adds up goals: no weekly percent or streak, just the goal rows.
+  const noWeekly = goals.length > 0 && goals.every((goal) => goal.kind !== 'repeats');
   const single = goals.length === 1 ? goals[0] : null;
   const pct = single ? single.pct : (week?.overallPct ?? 0);
   const memberCount = week?.memberCount ?? group?.memberCount ?? 0;
@@ -159,7 +159,7 @@ export default function GroupHomeScreen({ navigation, route }: Props) {
             </>
           ) : (
             <>
-              {onlyOnce ? null : (
+              {noWeekly ? null : (
                 <View style={[parts.card, styles.firstCard]}>
                   <Text style={parts.eyebrow}>THIS WEEK</Text>
                   <View style={parts.bigRow}>
@@ -204,7 +204,9 @@ export default function GroupHomeScreen({ navigation, route }: Props) {
                   subtitle={
                     goal.kind === 'once'
                       ? doneCountText(goal)
-                      : `${formatAmount(goal.totalDone)} of ${formatAmount(goal.totalTarget)} · ${goal.pct}%`
+                      : goal.kind === 'addsUp'
+                        ? `${countText(goal)} so far${goal.totalTarget > 0 ? ` · ${goal.pct}%` : ''}`
+                        : `${formatAmount(goal.totalDone)} of ${formatAmount(goal.totalTarget)} · ${goal.pct}%`
                   }
                   right={<Pace onPace={isOnPace(goal, weekStart)} />}
                   onPress={() => navigation.navigate('GroupGoal', { groupId, groupGoalId: goal.groupGoalId })}

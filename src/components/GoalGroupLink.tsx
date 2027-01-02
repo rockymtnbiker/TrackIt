@@ -69,7 +69,9 @@ export function GoalGroupLink({
       setWeekLine(
         entry.kind === 'once'
           ? `Connected · ${memberDoneText(mine)}`
-          : `Connected · ${formatAmount(mine.done)} of ${formatAmount(mine.target ?? 0)} this week`,
+          : entry.kind === 'addsUp'
+            ? `Connected · ${formatAmount(mine.done)}${mine.target ? ` of ${formatAmount(mine.target)}` : ''} so far`
+            : `Connected · ${formatAmount(mine.done)} of ${formatAmount(mine.target ?? 0)} this week`,
       );
     } catch {
       setWeekLine('Connected');

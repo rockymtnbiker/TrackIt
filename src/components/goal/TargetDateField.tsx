@@ -16,12 +16,15 @@ export function TargetDateField({
   label = 'Target date (optional)',
   style,
   labelLeft = false,
+  locked = false,
 }: {
   value: string | null;
   onChange: (value: string | null) => void;
   label?: string;
   style?: StyleProp<ViewStyle>;
   labelLeft?: boolean;
+  /** Shown but can't be changed (a published group goal). */
+  locked?: boolean;
 }) {
   const [picking, setPicking] = useState(false);
   return (
@@ -30,6 +33,8 @@ export function TargetDateField({
         {labelLeft ? <Text style={styles.leftLabel}>{label}</Text> : null}
         <Pressable
           onPress={() => setPicking(true)}
+          disabled={locked}
+          accessibilityState={{ disabled: locked }}
           accessibilityRole="button"
           accessibilityLabel={
             value ? `${label}, ${formatTargetDate(value)}` : label
@@ -38,10 +43,10 @@ export function TargetDateField({
         >
           {labelLeft ? (
             <>
-              <Text style={[styles.dateLabel, !value && styles.muted]}>
-                {value ? formatTargetDate(value) : 'Pick a date'}
+              <Text style={[styles.dateLabel, (!value || locked) && styles.muted]}>
+                {value ? formatTargetDate(value) : locked ? 'None' : 'Pick a date'}
               </Text>
-              {value ? null : (
+              {value || locked ? null : (
                 <Ionicons name="calendar-outline" size={18} color={colors.muted} />
               )}
             </>
@@ -53,7 +58,7 @@ export function TargetDateField({
             </>
           )}
         </Pressable>
-        {value ? (
+        {value && !locked ? (
           <Pressable
             onPress={() => onChange(null)}
             accessibilityRole="button"

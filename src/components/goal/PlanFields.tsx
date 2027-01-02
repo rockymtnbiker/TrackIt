@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSettings } from '../../context/SettingsContext';
-import { WEEKDAY_INITIALS, WEEKDAY_NAMES } from '../../lib/goalDetailText';
+import { formatPlannedDays, WEEKDAY_INITIALS, WEEKDAY_NAMES } from '../../lib/goalDetailText';
 import {
   CADENCES,
   clampCount,
@@ -31,6 +31,7 @@ export function PlanFields({
   shape,
   hasSteps = false,
   connected = false,
+  published = false,
   onChange,
 }: {
   /** The saved goal or step; null while creating one. */
@@ -40,6 +41,8 @@ export function PlanFields({
   hasSteps?: boolean;
   /** Connected to a group goal: the type and unit are held until he disconnects. */
   connected?: boolean;
+  /** A published group goal: only the amount can change, and not a daily count's. */
+  published?: boolean;
   /** May ask about past logs first; `applied` runs once the change is made. */
   onChange: (changes: Partial<GoalShape>, applied?: () => void) => void;
 }) {
@@ -95,20 +98,25 @@ export function PlanFields({
     shape.kind === 'repeats' &&
     (shape.cadence === 'weekly' || (shape.cadence === 'monthly' && hasMonthlyDays(goal)));
   const sentence = goalSentence(goal, shape);
+  const amountLocked = published && isCount && shape.cadence === 'daily';
 
   return (
     <View style={styles.card}>
       <View style={styles.row}>
         <Text style={styles.label}>Type</Text>
-        <Segments
-          options={KINDS}
-          selected={shape.kind}
-          onSelect={pickKind}
-          disabled={(kind) =>
-            (connected && kind !== shape.kind) || (hasSteps && kind === 'repeats' && shape.kind !== 'repeats')
-          }
-          accessibilityLabel="Type"
-        />
+        {published ? (
+          <LockedValue label="Type" value={KINDS.find((item) => item.value === shape.kind)?.label ?? ''} />
+        ) : (
+          <Segments
+            options={KINDS}
+            selected={shape.kind}
+            onSelect={pickKind}
+            disabled={(kind) =>
+              (connected && kind !== shape.kind) || (hasSteps && kind === 'repeats' && shape.kind !== 'repeats')
+            }
+            accessibilityLabel="Type"
+          />
+        )}
       </View>
       {connected ? <Text style={styles.note}>Disconnect first to change the type.</Text> : null}
       {hasSteps ? (
@@ -120,12 +128,19 @@ export function PlanFields({
       {shape.kind === 'repeats' ? (
         <View style={styles.row}>
           <Text style={styles.label}>How often?</Text>
-          <Segments
-            options={CADENCES}
-            selected={shape.cadence}
-            onSelect={pickCadence}
-            accessibilityLabel="How often?"
-          />
+          {published ? (
+            <LockedValue
+              label="How often"
+              value={CADENCES.find((item) => item.value === shape.cadence)?.label ?? ''}
+            />
+          ) : (
+            <Segments
+              options={CADENCES}
+              selected={shape.cadence}
+              onSelect={pickCadence}
+              accessibilityLabel="How often?"
+            />
+          )}
         </View>
       ) : null}
 
@@ -136,56 +151,64 @@ export function PlanFields({
               ? 'How much in total, and of what?'
               : `How many each ${period}, and of what?`}
           </Text>
-          <View style={styles.amountRow}>
-            <View style={styles.stepper}>
-              <Pressable
-                onPress={() => setAmount(Math.round((amountValue ?? 0) - 1))}
-                accessibilityRole="button"
-                accessibilityLabel="Less"
-                style={({ pressed }) => [styles.stepButton, pressed && styles.pressed]}
-              >
-                <Ionicons name="remove" size={20} color={colors.text} />
-              </Pressable>
-              <TextInput
-                value={shape.amount}
-                onChangeText={(amount) => onChange({ amount: amount.replace(/[^0-9.]/g, '') })}
-                onEndEditing={() => {
-                  if (amountValue != null) {
-                    setAmount(isCount ? Math.round(amountValue) : amountValue);
-                  }
-                }}
-                keyboardType={isCount ? 'number-pad' : 'decimal-pad'}
-                style={styles.amountInput}
-                accessibilityLabel="Amount"
-                selectTextOnFocus
-              />
-              <Pressable
-                onPress={() => setAmount(Math.round((amountValue ?? 0) + 1))}
-                accessibilityRole="button"
-                accessibilityLabel="More"
-                style={({ pressed }) => [styles.stepButton, pressed && styles.pressed]}
-              >
-                <Ionicons name="add" size={20} color={colors.text} />
-              </Pressable>
+          {amountLocked ? (
+            <LockedValue label="Times a day" value={`${shape.amount} ${shape.amount === '1' ? 'time' : 'times'}`} />
+          ) : (
+            <View style={styles.amountRow}>
+              <View style={styles.stepper}>
+                <Pressable
+                  onPress={() => setAmount(Math.round((amountValue ?? 0) - 1))}
+                  accessibilityRole="button"
+                  accessibilityLabel="Less"
+                  style={({ pressed }) => [styles.stepButton, pressed && styles.pressed]}
+                >
+                  <Ionicons name="remove" size={20} color={colors.text} />
+                </Pressable>
+                <TextInput
+                  value={shape.amount}
+                  onChangeText={(amount) => onChange({ amount: amount.replace(/[^0-9.]/g, '') })}
+                  onEndEditing={() => {
+                    if (amountValue != null) {
+                      setAmount(isCount ? Math.round(amountValue) : amountValue);
+                    }
+                  }}
+                  keyboardType={isCount ? 'number-pad' : 'decimal-pad'}
+                  style={styles.amountInput}
+                  accessibilityLabel="Amount"
+                  selectTextOnFocus
+                />
+                <Pressable
+                  onPress={() => setAmount(Math.round((amountValue ?? 0) + 1))}
+                  accessibilityRole="button"
+                  accessibilityLabel="More"
+                  style={({ pressed }) => [styles.stepButton, pressed && styles.pressed]}
+                >
+                  <Ionicons name="add" size={20} color={colors.text} />
+                </Pressable>
+              </View>
+              {published ? (
+                <LockedValue label="Unit" value={shape.unit.trim() || 'times'} />
+              ) : (
+                <Pressable
+                  onPress={() => {
+                    if (connected) {
+                      Alert.alert('Disconnect first to change the unit.');
+                      return;
+                    }
+                    setUnitOpen(true);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Unit, ${shape.unit.trim() || 'times'}. Tap to change.`}
+                  style={({ pressed }) => [styles.unit, pressed && styles.pressed]}
+                >
+                  <Text style={styles.unitText} numberOfLines={1}>
+                    {shape.unit.trim() || 'times'}
+                  </Text>
+                  <Ionicons name="chevron-down" size={16} color={colors.muted} />
+                </Pressable>
+              )}
             </View>
-            <Pressable
-              onPress={() => {
-                if (connected) {
-                  Alert.alert('Disconnect first to change the unit.');
-                  return;
-                }
-                setUnitOpen(true);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`Unit, ${shape.unit.trim() || 'times'}. Tap to change.`}
-              style={({ pressed }) => [styles.unit, pressed && styles.pressed]}
-            >
-              <Text style={styles.unitText} numberOfLines={1}>
-                {shape.unit.trim() || 'times'}
-              </Text>
-              <Ionicons name="chevron-down" size={16} color={colors.muted} />
-            </Pressable>
-          </View>
+          )}
           {sentence ? <Text style={styles.sentence}>{sentence}</Text> : null}
           {note ? <Text style={styles.note}>{note}</Text> : null}
         </>
@@ -196,25 +219,36 @@ export function PlanFields({
           <Text style={styles.question}>
             Planned days (optional). A plan, not a rule: log any day.
           </Text>
-          <View style={styles.days}>
-            {weekdayOrder(settings.weekStart).map((day) => {
-              const selected = shape.plannedDays.includes(day);
-              return (
-                <Pressable
-                  key={day}
-                  onPress={() => toggleDay(day)}
-                  accessibilityRole="checkbox"
-                  accessibilityLabel={WEEKDAY_NAMES[day]}
-                  accessibilityState={{ checked: selected }}
-                  style={[styles.day, selected && styles.daySelected]}
-                >
-                  <Text style={[styles.dayText, selected && styles.dayTextSelected]}>
-                    {WEEKDAY_INITIALS[day]}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          {published ? (
+            <LockedValue
+              label="Planned days"
+              value={
+                shape.plannedDays.length > 0
+                  ? formatPlannedDays(shape.plannedDays, settings.weekStart)
+                  : 'Any day'
+              }
+            />
+          ) : (
+            <View style={styles.days}>
+              {weekdayOrder(settings.weekStart).map((day) => {
+                const selected = shape.plannedDays.includes(day);
+                return (
+                  <Pressable
+                    key={day}
+                    onPress={() => toggleDay(day)}
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={WEEKDAY_NAMES[day]}
+                    accessibilityState={{ checked: selected }}
+                    style={[styles.day, selected && styles.daySelected]}
+                  >
+                    <Text style={[styles.dayText, selected && styles.dayTextSelected]}>
+                      {WEEKDAY_INITIALS[day]}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
         </>
       ) : null}
 
@@ -228,7 +262,21 @@ export function PlanFields({
   );
 }
 
+/** A value that can't be changed after publishing. */
+function LockedValue({ label, value }: { label: string; value: string }) {
+  return (
+    <Text style={styles.lockedValue} accessibilityLabel={`${label}, ${value}, can't be changed`}>
+      {value}
+    </Text>
+  );
+}
+
 const styles = StyleSheet.create({
+  lockedValue: {
+    ...text.body,
+    color: colors.muted,
+    flexShrink: 1,
+  },
   card: {
     backgroundColor: colors.card,
     borderRadius: radius.md,

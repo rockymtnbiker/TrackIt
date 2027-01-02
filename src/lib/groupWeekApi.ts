@@ -6,7 +6,8 @@ import { supabase } from './supabase';
 /**
  * Slice 14a: the group home, group goal and Who did what screens read get_group_week and
  * get_group_goal_weeks (migration 20261211120000_group_week.sql). Totals are sums of what
- * members logged; with several goals the group percent is the average of the goals' percents.
+ * members logged; with several goals the group percent is the average of the repeating goals'
+ * percents. An Adds up goal's totals are everyone's so far, not one week's (migration 20270101120000).
  */
 
 export type GroupWeekMember = {
@@ -204,6 +205,9 @@ export function countText(goal: GroupWeekGoal): string {
   if (goal.kind === 'once') {
     return doneCountText(goal);
   }
+  if (goal.kind === 'addsUp' && goal.totalTarget <= 0) {
+    return `${formatAmount(goal.totalDone)} ${unitWord(goal)}`;
+  }
   return `${formatAmount(goal.totalDone)} of ${formatAmount(goal.totalTarget)} ${unitWord(goal)}`;
 }
 
@@ -230,10 +234,15 @@ export function isOnPace(goal: GroupWeekGoal, weekStart: string, today: string =
   return goal.totalDone >= expected;
 }
 
-/** "Each person aims for 3 a week." */
+/** "Each person aims for 3 a week."; adds up: "Each person aims for 500 dollars in total." */
 export function perPersonText(goal: GroupWeekGoal): string | null {
   const amount = goal.perPersonTarget;
   const unit = goal.unit ? ` ${goal.unit}` : '';
+  if (goal.kind === 'addsUp') {
+    return amount != null && amount > 0
+      ? `Each person aims for ${formatAmount(amount)}${unit} in total.`
+      : null;
+  }
   if (goal.repeatPeriod == null) {
     return null;
   }

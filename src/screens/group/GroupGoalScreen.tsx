@@ -38,7 +38,7 @@ import { todayLocal } from '../../lib/localDate';
 import { startOfWeek } from '../../lib/week';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
 import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
-import { colors, fonts, radius, space, tap } from '../../theme';
+import { colors, fonts, radius, space, tap, text } from '../../theme';
 import type { Goal } from '../../types/goal';
 import { CircleButton, Initial, NavRow, Pace, ProgressBar, parts } from './groupParts';
 
@@ -81,12 +81,9 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
       setBars(nextBars);
       // Slice 14e: my goals, to know whether one is connected and which ones can connect.
       setMyGoals(await getAllGoals().catch(() => [] as Goal[]));
-      if (nextGroup.role === 'admin') {
-        const templates = await listGroupGoals(groupId).catch(() => [] as GroupGoalTemplate[]);
-        setTemplate(templates.find((entry) => entry.id === groupGoalId) ?? null);
-      } else {
-        setTemplate(null);
-      }
+      // Its Why, and for admins the way into Edit.
+      const templates = await listGroupGoals(groupId).catch(() => [] as GroupGoalTemplate[]);
+      setTemplate(templates.find((entry) => entry.id === groupGoalId) ?? null);
     } catch (cause) {
       setError(groupErrorMessage(cause, 'Could not load this group goal.'));
     } finally {
@@ -107,6 +104,17 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
   const currentTarget = goal?.totalTarget ?? 0;
   // One time (slice 14f): a Done card instead of the week, and bars of people finished by week.
   const once = goal?.kind === 'once';
+  // Adds up: the total so far instead of the week, and bars of the running total.
+  const addsUp = goal?.kind === 'addsUp';
+  const why = template?.why ?? null;
+  const chartTitle = !goal
+    ? ''
+    : once
+      ? `FINISHED BY WEEK, OUT OF ${formatAmount(currentTarget)}`
+      : addsUp
+        ? `TOTAL ${unitWord(goal).toUpperCase()} BY WEEK${currentTarget > 0 ? `, OUT OF ${formatAmount(currentTarget)}` : ''}`
+        : `${unitWord(goal).toUpperCase()} PER WEEK, OUT OF ${formatAmount(currentTarget)}`;
+  const mostDone = Math.max(0, ...bars.map((bar) => bar.totalDone));
 
   // Slice 14e: my own goal connected to this group goal, or my copy of it.
   const connected =
@@ -215,9 +223,10 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
                 </Pressable>
               ) : null}
             </View>
+            {why ? <Text style={styles.why}>{why}</Text> : null}
             {aim ? <Text style={parts.subtitle}>{aim}</Text> : null}
-            {once && goal.targetEndDate ? (
-              <Text style={parts.subtitle}>{`Target date ${formatTargetDate(goal.targetEndDate)}`}</Text>
+            {(once || addsUp) && goal.targetEndDate ? (
+              <Text style={parts.subtitle}>{`Target end ${formatTargetDate(goal.targetEndDate)}`}</Text>
             ) : null}
 
             {once ? (
@@ -233,27 +242,35 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
             ) : (
             <View style={[parts.card, styles.firstCard]}>
               <View style={parts.cardHead}>
-                <Text style={parts.eyebrow}>THIS WEEK</Text>
+                <Text style={parts.eyebrow}>{addsUp ? 'TOTAL SO FAR' : 'THIS WEEK'}</Text>
                 <Pace onPace={isOnPace(goal, weekStart)} />
               </View>
               <View style={parts.bigRow}>
-                <Text style={parts.big}>{`${goal.pct}%`}</Text>
-                <Text style={parts.bigNote}>{countText(goal)}</Text>
+                {addsUp && goal.totalTarget <= 0 ? (
+                  <Text style={parts.big} numberOfLines={1} adjustsFontSizeToFit>
+                    {countText(goal)}
+                  </Text>
+                ) : (
+                  <>
+                    <Text style={parts.big}>{`${goal.pct}%`}</Text>
+                    <Text style={parts.bigNote}>{countText(goal)}</Text>
+                  </>
+                )}
               </View>
-              <ProgressBar pct={goal.pct} />
+              {addsUp && goal.totalTarget <= 0 ? null : <ProgressBar pct={goal.pct} />}
             </View>
             )}
 
             <View style={parts.card}>
               <Text style={parts.eyebrow}>
-                {once
-                  ? `FINISHED BY WEEK, OUT OF ${formatAmount(currentTarget)}`
-                  : `${unitWord(goal).toUpperCase()} PER WEEK, OUT OF ${formatAmount(currentTarget)}`}
+                {chartTitle}
               </Text>
               <View style={styles.chart}>
                 {bars.map((bar, index) => {
                   const current = index === bars.length - 1;
-                  const target = bar.totalTarget > 0 ? bar.totalTarget : currentTarget;
+                  // An Adds up goal with no set total is drawn against its tallest bar.
+                  const target =
+                    bar.totalTarget > 0 ? bar.totalTarget : currentTarget > 0 ? currentTarget : mostDone;
                   const height = target > 0 ? Math.min(1, bar.totalDone / target) * BAR_MAX : 0;
                   return (
                     <View
@@ -290,7 +307,7 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
                 </View>
               }
               title="Who did what"
-              subtitle="Day by day, by person"
+              subtitle={addsUp ? 'Total so far, by person' : 'Day by day, by person'}
               onPress={() => navigation.navigate('GroupWho', { groupId, groupGoalId })}
             />
             {connected || (mine && mine.goalId) ? null : (
@@ -310,7 +327,7 @@ export default function GroupGoalScreen({ navigation, route }: Props) {
                 <Text style={styles.editText}>Connect a goal you already have</Text>
               </Pressable>
             )}
-            {template ? (
+            {template && group?.role === 'admin' ? (
               <Pressable
                 onPress={() =>
                   navigation.navigate('GroupGoalForm', {
@@ -384,6 +401,11 @@ const styles = StyleSheet.create({
   },
   titleText: {
     flexShrink: 1,
+  },
+  why: {
+    ...text.body,
+    color: colors.muted,
+    marginTop: space.xs,
   },
   linkIcon: {
     width: tap,

@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useState } from 'react';
 import {
@@ -12,22 +11,17 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomSheet, SheetPrimaryButton, SheetQuietButton } from '../../components/BottomSheet';
-import { DatePickerModal } from '../../components/DatePickerModal';
 import { GoalNameInput } from '../../components/goal/GoalNameInput';
-import { RepeatFields } from '../../components/goal/RepeatFields';
+import { PlanFields } from '../../components/goal/PlanFields';
+import { TargetDateField } from '../../components/goal/TargetDateField';
 import { PrimaryButton, TextLinkButton } from '../../components/InviteParts';
 import { KeyboardSafe } from '../../components/KeyboardSafe';
-import { useSettings } from '../../context/SettingsContext';
-import { formatPlannedDays } from '../../lib/goalDetailText';
 import {
   ALL_DAYS,
-  CADENCES,
   clampCount,
   COUNT_MAX,
   formatAmount,
-  formatTargetDate,
   isCountUnit,
-  KINDS,
   parseAmount,
   repeatFieldsFor,
   type GoalShape,
@@ -47,16 +41,13 @@ import {
   type GroupGoalInput,
   type GroupGoalTemplate,
 } from '../../lib/groupsApi';
-import { parseLocalDate, toLocalDateString, todayLocal } from '../../lib/localDate';
-import { WHY_LABEL } from '../../lib/newGoal';
+import { DETAIL_LABELS } from '../../lib/goalDetailText';
+import { WHY_HEADING, WHY_LABEL, WHY_SUB } from '../../lib/newGoal';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
 import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import { colors, radius, space, tap, text } from '../../theme';
 
 type Props = NativeStackScreenProps<CommunityStackParamList, 'GroupGoalForm'>;
-
-/** Repeats, One time (slice 14f) and Adds up, as on the Create goal sheet. */
-const GROUP_KINDS = KINDS;
 
 type AddDraft = GoalShape & { title: string; why: string; targetDate: string | null };
 
@@ -135,14 +126,6 @@ function targetEditable(shape: GoalShape): boolean {
   return !(shape.kind === 'repeats' && shape.cadence === 'daily' && isCountUnit(shape.unit));
 }
 
-function targetLabel(shape: GoalShape): string {
-  if (shape.kind === 'addsUp') {
-    return 'How much in total?';
-  }
-  const period = CADENCES.find((cadence) => cadence.value === shape.cadence)?.period ?? 'week';
-  return `How much each ${period}?`;
-}
-
 /** The stored target for an edited amount: a daily amount is saved as the weekly total. */
 function storedTarget(shape: GoalShape, amount: string): number | null {
   const entered = parseAmount(amount);
@@ -158,15 +141,12 @@ function storedTarget(shape: GoalShape, amount: string): number | null {
   return entered;
 }
 
-function unitText(shape: GoalShape): string {
-  return shape.unit.trim() || 'times';
-}
-
 /**
  * Add a group goal (the Create goal boards 10 to 43b, with group wording) or edit one (slice 14d).
- * Editing changes only the name and the target; the rest is shown read-only. A new target starts
- * next week (next month for a monthly goal), set by the server. Close this goal archives it for
- * the group. Admins only: the server refuses anyone else.
+ * The same rows and order as a goal's Details. Editing changes the name, Why and the target, and
+ * the target end of a One time or Adds up goal; the rest is shown locked. A new target starts next
+ * week (next month for a monthly goal), or right away for Adds up, set by the server. Close this
+ * goal archives it for the group. Admins only: the server refuses anyone else.
  *
  * A new goal is saved as a draft or published. A draft (draftId) is seen only by the admin who
  * made it and opens with every field editable. Back to draft shows on a published goal only to its
@@ -177,17 +157,11 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
   const editing = groupGoalId != null;
   const insets = useSafeAreaInsets();
   const tabBarHeight = useFloatingTabBarHeight();
-  const { settings } = useSettings();
   const [draft, setDraft] = useState<AddDraft>(emptyDraft);
   const [template, setTemplate] = useState<GroupGoalTemplate | null>(null);
-  const [name, setName] = useState('');
-  const [amount, setAmount] = useState('');
-  /** Edit, one time only: the target date being set. */
-  const [editDate, setEditDate] = useState<string | null>(null);
   const [loading, setLoading] = useState(editing || draftId != null);
   /** The draft loaded into the form; its fields stay hidden until then. */
   const [draftLoaded, setDraftLoaded] = useState(draftId == null);
-  const [pickingDate, setPickingDate] = useState(false);
   const [saving, setSaving] = useState<'draft' | 'publish' | 'edit' | null>(null);
   const [closeOpen, setCloseOpen] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -211,9 +185,7 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
         const found = goals.find((goal) => goal.id === groupGoalId) ?? null;
         setTemplate(found);
         if (found) {
-          setName(found.title);
-          setAmount(shapeOf(found).amount);
-          setEditDate(found.targetEndDate);
+          setDraft(draftFrom(found));
         } else {
           setError('This group goal is no longer here.');
         }
@@ -292,10 +264,14 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
   const update = (changes: Partial<AddDraft>) => setDraft((current) => ({ ...current, ...changes }));
 
   const shape = template ? shapeOf(template) : null;
+  // An untouched amount is saved as it was: a daily amount shows rounded (50 a week is 7.14 a day),
+  // and sending that back would count as a new target.
+  const amountChanged =
+    shape != null && shape.kind !== 'once' && targetEditable(shape) && draft.amount !== shape.amount;
   const canSave = editing
     ? template != null &&
-      name.trim().length > 0 &&
-      (!shape || shape.kind === 'once' || !targetEditable(shape) || parseAmount(amount) != null) &&
+      draft.title.trim().length > 0 &&
+      (!shape || !amountChanged || parseAmount(draft.amount) != null) &&
       !saving
     : draftLoaded && draft.title.trim().length > 0 && !saving;
 
@@ -308,27 +284,22 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
     try {
       if (editing && template && shape) {
         const input: GroupGoalInput = {
-          title: name.trim(),
-          why: template.why,
+          title: draft.title.trim(),
+          why: draft.why.trim() || null,
           unit: template.unit,
-          targetAmount:
-            shape.kind !== 'once' && targetEditable(shape)
-              ? storedTarget(shape, amount)
-              : template.targetAmount,
+          targetAmount: amountChanged ? storedTarget(shape, draft.amount) : template.targetAmount,
           repeatPeriod: template.repeatPeriod,
           plannedDays: template.plannedDays,
           timesPerDay: template.timesPerDay,
-          // Only a one-time goal's date can change (slice 14f).
-          targetEndDate: shape.kind === 'once' ? editDate : template.targetEndDate,
+          // A repeating goal's target end stays as published.
+          targetEndDate: shape.kind === 'repeats' ? template.targetEndDate : draft.targetDate,
         };
         await updateGroupGoal(template.id, input);
       } else {
         const fields = repeatFieldsFor(draft);
-        const why = draft.why.trim();
         const input: GroupGoalInput = {
           title: draft.title.trim(),
-          // One time has no why (slice 14f).
-          why: draft.kind !== 'once' && why ? why : null,
+          why: draft.why.trim() || null,
           unit: fields.unit,
           targetAmount: fields.targetAmount,
           repeatPeriod: fields.repeatPeriod,
@@ -403,45 +374,18 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
   };
 
   const title = editing ? 'Edit group goal' : draftId ? 'Edit draft' : 'Add a group goal';
-  const monthly = shape?.kind === 'repeats' && shape.cadence === 'monthly';
-  const once = editing ? shape?.kind === 'once' : draft.kind === 'once';
-  const pickedDate = editing ? editDate : draft.targetDate;
-  const setPickedDate = (value: string | null) => {
-    if (editing) {
-      setEditDate(value);
-    } else {
-      update({ targetDate: value });
-    }
-  };
-
-  const dateRow = (
-    <View style={styles.dateRow}>
-      <Pressable
-        onPress={() => setPickingDate(true)}
-        accessibilityRole="button"
-        accessibilityLabel={
-          pickedDate
-            ? `Target date (optional), ${formatTargetDate(pickedDate)}`
-            : 'Target date (optional)'
-        }
-        style={({ pressed }) => [styles.dateButton, pressed && styles.pressed]}
-      >
-        <Ionicons name="calendar-outline" size={18} color={colors.muted} />
-        <Text style={styles.dateLabel}>Target date (optional)</Text>
-        {pickedDate ? <Text style={styles.dateValue}>{formatTargetDate(pickedDate)}</Text> : null}
-      </Pressable>
-      {pickedDate ? (
-        <Pressable
-          onPress={() => setPickedDate(null)}
-          accessibilityRole="button"
-          accessibilityLabel="Clear target date"
-          style={({ pressed }) => [styles.clearButton, pressed && styles.pressed]}
-        >
-          <Ionicons name="close-circle" size={20} color={colors.muted} />
-        </Pressable>
-      ) : null}
-    </View>
-  );
+  const published = editing && shape != null;
+  const editNote = !shape
+    ? null
+    : shape.kind === 'once'
+      ? 'Name, why and target end changes show right away.'
+      : shape.kind === 'addsUp'
+        ? 'Changes show right away. A new target applies right away too.'
+        : !targetEditable(shape)
+          ? 'Name and why changes show right away.'
+          : shape.cadence === 'monthly'
+            ? 'Name and why changes show right away. A new target starts next month.'
+            : 'Name and why changes show right away. A new target starts next week.';
 
   return (
     <KeyboardSafe style={styles.screen} keyboardVerticalOffset={0}>
@@ -466,140 +410,52 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
-        {editing ? (
-          loading ? (
-            <ActivityIndicator color={colors.blue} style={styles.loading} />
-          ) : template && shape ? (
-            <>
-              <Text style={styles.label}>What do you want to do?</Text>
-              <TextInput
-                value={name}
-                onChangeText={setName}
-                placeholderTextColor={colors.muted}
-                style={styles.input}
-                accessibilityLabel="Goal name"
-              />
-
-              {once ? (
-                <>
-                  {dateRow}
-                  <View style={styles.locked}>
-                    <LockedRow label="Kind of goal" value="One time" last />
-                  </View>
-                  <Text style={styles.note}>Name and target date changes show right away.</Text>
-                </>
-              ) : null}
-
-              {once ? null : targetEditable(shape) ? (
-                <>
-                  <Text style={styles.label}>{targetLabel(shape)}</Text>
-                  <View style={styles.amountRow}>
-                    <TextInput
-                      value={amount}
-                      onChangeText={(value) => setAmount(value.replace(/[^0-9.]/g, ''))}
-                      keyboardType={isCountUnit(shape.unit) ? 'number-pad' : 'decimal-pad'}
-                      style={[styles.input, styles.amountInput]}
-                      accessibilityLabel="Target"
-                      selectTextOnFocus
-                    />
-                    <Text style={styles.amountUnit}>{unitText(shape)}</Text>
-                  </View>
-                </>
-              ) : null}
-
-              {once ? null : (
-              <>
-              <View style={styles.locked}>
-                <LockedRow
-                  label="Kind of goal"
-                  value={GROUP_KINDS.find((kind) => kind.value === shape.kind)?.label ?? 'One time'}
-                />
-                {shape.kind === 'repeats' ? (
-                  <LockedRow
-                    label="How often"
-                    value={CADENCES.find((cadence) => cadence.value === shape.cadence)?.label ?? ''}
-                  />
-                ) : null}
-                {targetEditable(shape) ? (
-                  <LockedRow label="Unit" value={unitText(shape)} />
-                ) : (
-                  <LockedRow label="Times a day" value={shape.amount} />
-                )}
-                {shape.kind === 'repeats' && shape.cadence === 'weekly' ? (
-                  <LockedRow
-                    label="Planned days"
-                    value={
-                      shape.plannedDays.length > 0
-                        ? formatPlannedDays(shape.plannedDays, settings.weekStart)
-                        : 'Any day'
-                    }
-                  />
-                ) : null}
-                <LockedRow label="Why it matters" value={template.why ?? '—'} />
-                <LockedRow
-                  label="Target date"
-                  value={template.targetEndDate ? formatTargetDate(template.targetEndDate) : '—'}
-                  last
-                />
-              </View>
-              <Text style={styles.note}>
-                {monthly
-                  ? 'Name changes show right away. A new target starts next month.'
-                  : 'Name changes show right away. A new target starts next week.'}
-              </Text>
-              </>
-              )}
-            </>
-          ) : null
-        ) : loading ? (
+        {loading ? (
           <ActivityIndicator color={colors.blue} style={styles.loading} />
-        ) : !draftLoaded ? null : (
+        ) : (editing ? shape == null : !draftLoaded) ? null : (
           <>
-            <Text style={styles.label}>What do you want to do?</Text>
-            <GoalNameInput
-              value={draft.title}
-              onChangeText={(value) => update({ title: value })}
-              style={styles.input}
-              returnKeyType="next"
-              accessibilityLabel="Goal name"
-            />
-
-            {once ? null : (
-              <>
-                <Text style={styles.label}>{WHY_LABEL}</Text>
-                <TextInput
-                  value={draft.why}
-                  onChangeText={(why) => update({ why })}
-                  style={[styles.input, styles.multiline]}
-                  multiline
-                  accessibilityLabel={WHY_LABEL}
-                />
-              </>
-            )}
-
-            <Text style={styles.label}>What kind of goal?</Text>
-            <View style={styles.segments} accessibilityRole="radiogroup">
-              {GROUP_KINDS.map((kind) => {
-                const selected = draft.kind === kind.value;
-                return (
-                  <Pressable
-                    key={kind.value}
-                    onPress={() => update({ kind: kind.value })}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    style={[styles.segment, selected && styles.segmentSelected]}
-                  >
-                    <Text style={[styles.segmentText, selected && styles.segmentTextSelected]}>
-                      {kind.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+            {/* The same rows, in the same order, as a goal's Details (ItemDetailsTab). */}
+            <View style={styles.nameCard}>
+              <Text style={styles.nameLabel}>Name</Text>
+              <GoalNameInput
+                value={draft.title}
+                onChangeText={(value) => update({ title: value })}
+                style={styles.nameInput}
+                returnKeyType="next"
+                accessibilityLabel="Name"
+              />
             </View>
 
-            {once ? null : <RepeatFields shape={draft} onChange={update} />}
+            <View>
+              <Text style={styles.whyHeading}>{WHY_HEADING}</Text>
+              <Text style={styles.whySub}>{WHY_SUB}</Text>
+              <TextInput
+                value={draft.why}
+                onChangeText={(why) => update({ why })}
+                style={styles.whyInput}
+                multiline
+                accessibilityLabel={WHY_LABEL}
+              />
+            </View>
 
-            {dateRow}
+            <TargetDateField
+              labelLeft
+              label={DETAIL_LABELS.targetEnd}
+              value={draft.targetDate}
+              onChange={(targetDate) => update({ targetDate })}
+              locked={published && shape?.kind === 'repeats'}
+            />
+
+            <PlanFields
+              goal={null}
+              shape={draft}
+              published={published}
+              onChange={(changes, applied) => {
+                update(changes);
+                applied?.();
+              }}
+            />
+            {editNote ? <Text style={styles.note}>{editNote}</Text> : null}
           </>
         )}
 
@@ -653,20 +509,6 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
         </View>
       </ScrollView>
 
-      {pickingDate ? (
-        <DatePickerModal
-          title="Target date"
-          value={pickedDate ? parseLocalDate(pickedDate) : null}
-          minimumDate={parseLocalDate(todayLocal())}
-          rollForward
-          onConfirm={(date) => {
-            setPickedDate(toLocalDateString(date));
-            setPickingDate(false);
-          }}
-          onCancel={() => setPickingDate(false)}
-        />
-      ) : null}
-
       <BottomSheet
         visible={closeOpen}
         title={`Close ${template?.title ?? 'this goal'} for the group?`}
@@ -707,19 +549,6 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
   );
 }
 
-function LockedRow({ label, value, last = false }: { label: string; value: string; last?: boolean }) {
-  return (
-    <View
-      style={[styles.lockedRow, !last && styles.lockedDivider]}
-      accessible
-      accessibilityLabel={`${label}, ${value}, can't be changed`}
-    >
-      <Text style={styles.lockedLabel}>{label}</Text>
-      <Text style={styles.lockedValue}>{value}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
@@ -755,130 +584,54 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: space.lg,
     paddingTop: space.sm,
+    gap: space.md,
   },
   loading: {
     marginTop: space.xxl,
   },
-  label: {
-    ...text.label,
+  nameCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: tap,
+    backgroundColor: colors.card,
+    borderRadius: radius.md,
+  },
+  nameLabel: {
+    ...text.body,
     color: colors.muted,
-    marginTop: space.lg,
+    paddingLeft: space.md,
+  },
+  nameInput: {
+    flex: 1,
+    fontSize: 16,
+    color: colors.text,
+    minHeight: tap,
+    paddingHorizontal: space.md,
+  },
+  whyHeading: {
+    ...text.rowTitle,
+    color: colors.text,
+  },
+  whySub: {
+    ...text.rowSub,
+    color: colors.muted,
     marginBottom: space.sm,
   },
-  input: {
-    ...text.body,
+  whyInput: {
     fontSize: 16,
     color: colors.text,
     backgroundColor: colors.card,
     borderRadius: radius.md,
-    paddingHorizontal: space.md,
-    paddingVertical: space.md,
-    minHeight: tap,
-  },
-  multiline: {
+    padding: space.md,
     minHeight: 72,
     textAlignVertical: 'top',
-  },
-  amountRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-  },
-  amountInput: {
-    width: 120,
-  },
-  amountUnit: {
-    ...text.body,
-    color: colors.text,
-  },
-  locked: {
-    marginTop: space.xl,
-    backgroundColor: colors.card,
-    borderRadius: radius.md,
-    paddingHorizontal: space.md,
-  },
-  lockedRow: {
-    minHeight: tap,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space.md,
-    paddingVertical: space.sm,
-  },
-  lockedDivider: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.line,
-  },
-  lockedLabel: {
-    ...text.body,
-    color: colors.muted,
-  },
-  lockedValue: {
-    ...text.body,
-    color: colors.muted,
-    flexShrink: 1,
-    textAlign: 'right',
   },
   note: {
     ...text.rowSub,
     color: colors.muted,
-    marginTop: space.sm,
-  },
-  segments: {
-    flexDirection: 'row',
-    backgroundColor: colors.fill,
-    borderRadius: radius.md,
-    padding: 2,
-  },
-  segment: {
-    flex: 1,
-    minHeight: tap,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.md - 2,
-  },
-  segmentSelected: {
-    backgroundColor: colors.card,
-  },
-  segmentText: {
-    ...text.pill,
-    color: colors.muted,
-  },
-  segmentTextSelected: {
-    color: colors.text,
-  },
-  dateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: space.xl,
-    backgroundColor: colors.card,
-    borderRadius: radius.md,
-  },
-  dateButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    minHeight: tap,
-    paddingHorizontal: space.md,
-  },
-  dateLabel: {
-    ...text.body,
-    color: colors.text,
-    flex: 1,
-  },
-  dateValue: {
-    ...text.body,
-    color: colors.blueText,
-  },
-  clearButton: {
-    width: tap,
-    height: tap,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   actions: {
-    marginTop: space.xl,
+    marginTop: space.md,
   },
   error: {
     ...text.rowSub,

@@ -13,6 +13,8 @@ export const WHY_SUB =
 /** The same line on a step's Details. */
 export const WHY_SUB_STEP =
   'What does achieving this step mean to you? I want to achieve this step so that…';
+/** The same line on the group goal form. */
+export const WHY_SUB_GROUP = 'What does achieving this goal mean to the group? … so that…';
 export const WHY_LABEL = `${WHY_HEADING} ${WHY_SUB}`;
 
 /** A new top-level goal as the Create sheet (and onboarding's First goal) fills it in. */

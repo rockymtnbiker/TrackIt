@@ -42,7 +42,7 @@ import {
   type GroupGoalTemplate,
 } from '../../lib/groupsApi';
 import { DETAIL_LABELS } from '../../lib/goalDetailText';
-import { WHY_HEADING, WHY_LABEL, WHY_SUB } from '../../lib/newGoal';
+import { WHY_HEADING, WHY_SUB_GROUP } from '../../lib/newGoal';
 import type { CommunityStackParamList } from '../../navigation/CommunityStackNavigator';
 import { useFloatingTabBarHeight } from '../../navigation/FloatingTabBar';
 import { colors, radius, space, tap, text } from '../../theme';
@@ -428,13 +428,13 @@ export default function GroupGoalFormScreen({ navigation, route }: Props) {
 
             <View>
               <Text style={styles.whyHeading}>{WHY_HEADING}</Text>
-              <Text style={styles.whySub}>{WHY_SUB}</Text>
+              <Text style={styles.whySub}>{WHY_SUB_GROUP}</Text>
               <TextInput
                 value={draft.why}
                 onChangeText={(why) => update({ why })}
                 style={styles.whyInput}
                 multiline
-                accessibilityLabel={WHY_LABEL}
+                accessibilityLabel={`${WHY_HEADING} ${WHY_SUB_GROUP}`}
               />
             </View>
 
